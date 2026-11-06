@@ -1,0 +1,48 @@
+# Checks that run on every `git commit` (one-time setup: README.md -> "Pre-commit").
+# Hook versions checked 2026-11-04 (ADR-0001). Keep ruff's rev equal to the ruff pin
+# in backend/requirements-dev.in so the hook and `ruff` inside Docker agree.
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-added-large-files
+        args: ["--maxkb=500"]
+      - id: check-merge-conflict
+      - id: check-yaml
+      - id: check-toml
+      - id: detect-private-key
+      # Vendored files stay byte-identical to their release (scripts/fetch_leaflet.py checks them).
+      - id: end-of-file-fixer
+        exclude: '^backend/apps/capture/static/team/leaflet'
+      - id: mixed-line-ending
+        exclude: '^backend/apps/capture/static/team/leaflet'
+      - id: trailing-whitespace
+        args: ["--markdown-linebreak-ext=md"]
+        exclude: '^backend/apps/capture/static/team/leaflet'
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.3
+    hooks:
+      - id: ruff-check
+        args: ["--fix"]
+      - id: ruff-format
+
+  - repo: local
+    hooks:
+      - id: forbid-env-files
+        name: never commit .env files (they hold secrets)
+        language: fail
+        entry: ".env files hold secrets. Keep them local; commit only .env.example."
+        files: '(^|/)\.env(\..+)?$'
+        exclude: '(^|/)\.env\.example$'
+      - id: only-project-files
+        name: only project files go to git (backend/, scripts/ and the root config files)
+        language: fail
+        entry: "Only backend/, scripts/ and the root config files go to git; everything else stays local. A new top-level file or folder needs Tejas's OK (then add it here)."
+        files: '.*'
+        exclude: '^(backend/|scripts/|\.editorconfig$|\.env\.example$|\.gitattributes$|\.gitignore$|\.pre-commit-config\.yaml$|README\.md$|docker-compose\.yml$|ruff\.toml$)'
+      - id: no-video-files
+        name: no video files in git
+        language: fail
+        entry: "Video files stay local; they are never committed."
+        files: '(?i)\.(mp4|webm|mov|mkv)$'

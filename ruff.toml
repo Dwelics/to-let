@@ -1,0 +1,6 @@
+# Ruff settings for Python files outside backend/ (for example scripts/).
+# backend/ has its own settings in backend/pyproject.toml; this file reuses them.
+extend = "backend/pyproject.toml"
+
+# Host helper scripts run on the laptop's Python (3.13 on Tejas's machine).
+target-version = "py313"

@@ -1,0 +1,268 @@
+"""Django settings for the To-Let backend.
+
+One settings file for every environment. Values that differ between laptops,
+staging and production (secrets, hosts, service addresses) come from
+environment variables; see .env.example in the repository root.
+DJANGO_ENV=production switches on HTTPS-only settings and refuses unsafe values
+(config/safety.py).
+"""
+
+from pathlib import Path
+
+from django.core.exceptions import ImproperlyConfigured
+
+from config.env import env_bool, env_int, env_list, env_str
+from config.safety import production_problems
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+# --- Environment -------------------------------------------------------------
+DJANGO_ENV = env_str("DJANGO_ENV", "dev")
+if DJANGO_ENV not in {"dev", "test", "production"}:
+    raise ImproperlyConfigured(f"DJANGO_ENV must be dev, test or production, got {DJANGO_ENV!r}.")
+IS_PRODUCTION = DJANGO_ENV == "production"
+
+SECRET_KEY = env_str("DJANGO_SECRET_KEY")
+DEBUG = env_bool("DJANGO_DEBUG", default=False)
+ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", default=["localhost", "127.0.0.1"])
+CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
+
+# --- Applications (modular monolith, plan §13.1) -----------------------------
+INSTALLED_APPS = [
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    "django.contrib.gis",
+    "django.contrib.postgres",
+    "rest_framework",
+    "apps.core",
+    "apps.accounts",
+    "apps.listings",
+    "apps.privacy",
+    "apps.media",
+    "apps.geo",
+    "apps.ops",
+    "apps.capture",
+    "apps.review",
+]
+
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    # Adds a Content-Security-Policy only where a view asks for one (the team app, P3-I10);
+    # SECURE_CSP stays empty, so other pages are unchanged.
+    "django.middleware.csp.ContentSecurityPolicyMiddleware",
+]
+
+ROOT_URLCONF = "config.urls"
+WSGI_APPLICATION = "config.wsgi.application"
+
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
+            ],
+        },
+    },
+]
+
+# --- Database: PostgreSQL + PostGIS -------------------------------------------
+DATABASES = {
+    "default": {
+        "ENGINE": "django.contrib.gis.db.backends.postgis",
+        "NAME": env_str("POSTGRES_DB"),
+        "USER": env_str("POSTGRES_USER"),
+        "PASSWORD": env_str("POSTGRES_PASSWORD"),
+        "HOST": env_str("POSTGRES_HOST", "localhost"),
+        "PORT": env_int("POSTGRES_PORT", default=5432),
+        "CONN_MAX_AGE": env_int("POSTGRES_CONN_MAX_AGE", default=60),
+        "CONN_HEALTH_CHECKS": True,
+    }
+}
+# Primary keys: Django 6.x defaults to BigAutoField, so DEFAULT_AUTO_FIELD is not set.
+
+# --- Users and passwords -------------------------------------------------------
+# Custom user model from the first migration (ADR-0001 §4.8); fields come in P3-I02/P3-I03.
+AUTH_USER_MODEL = "accounts.User"
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+]
+
+# --- Language and time (D-21: English + Kannada) -------------------------------
+LANGUAGE_CODE = "en-in"
+LANGUAGES = [("en", "English"), ("kn", "Kannada")]
+TIME_ZONE = "Asia/Kolkata"
+USE_I18N = True
+# Our own date and number formats for India (Django's "en" prints US dates; its "kn" has no
+# digit grouping). Money always goes through apps/core/money.py (D-36).
+FORMAT_MODULE_PATH = ["config.formats"]
+USE_TZ = True
+
+# --- Static files ---------------------------------------------------------------
+STATIC_URL = "static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
+
+# --- Object storage over the S3 API (dev: RustFS; production: R2/S3 at deploy) ---
+S3_ENDPOINT_URL = env_str("S3_ENDPOINT_URL", "")
+S3_REGION = env_str("S3_REGION", "us-east-1")
+S3_ACCESS_KEY_ID = env_str("S3_ACCESS_KEY_ID")
+S3_SECRET_ACCESS_KEY = env_str("S3_SECRET_ACCESS_KEY")
+S3_MEDIA_BUCKET = env_str("S3_MEDIA_BUCKET", "tolet-media")
+S3_ADDRESSING_STYLE = env_str("S3_ADDRESSING_STYLE", "path")
+# How phones and browsers reach the storage (upload/view links are signed for this host).
+# Empty = the same as S3_ENDPOINT_URL (true for R2/S3). Dev: http://localhost:9000 (compose).
+S3_PUBLIC_ENDPOINT_URL = env_str("S3_PUBLIC_ENDPOINT_URL", "") or S3_ENDPOINT_URL
+# Web pages allowed to upload straight to the bucket (bucket CORS, set by `init_storage`).
+S3_CORS_ALLOWED_ORIGINS = env_list("S3_CORS_ALLOWED_ORIGINS")
+
+# --- Personal-data protection (ADR-0002) ------------------------------------------
+# First key encrypts, every key decrypts (rotation). LOSING THE KEYS = LOSING THE DATA.
+PII_ENCRYPTION_KEYS = env_list("PII_ENCRYPTION_KEYS")
+if not PII_ENCRYPTION_KEYS:
+    raise ImproperlyConfigured(
+        "Set PII_ENCRYPTION_KEYS (run: python scripts/make_env.py --update; see .env.example)."
+    )
+PII_HASH_KEY = env_str("PII_HASH_KEY")
+
+# --- Cache: DRF rate limits keep their counters here --------------------------------
+# Dev runs one process, so local memory is fine. Production must use a cache that every
+# worker shares (DatabaseCache costs ₹0; Redis later): with local memory each worker counts
+# separately, and a dummy cache switches rate limits off completely (config/safety.py).
+CACHES = {
+    "default": {
+        "BACKEND": env_str("DJANGO_CACHE_BACKEND", "django.core.cache.backends.locmem.LocMemCache"),
+        "LOCATION": env_str("DJANGO_CACHE_LOCATION", "tolet-dev"),
+    }
+}
+
+# --- API: Django REST Framework 3.18 (ADR-0001) + phone-OTP login (ADR-0003) ----------
+REST_FRAMEWORK = {
+    # App: short-lived bearer tokens. Web: the Django session cookie (CSRF-checked).
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "apps.accounts.authentication.AppTokenAuthentication",
+        "rest_framework.authentication.SessionAuthentication",
+    ],
+    # Secure by default: an endpoint is open only if it says so (AllowAny).
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
+    "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
+    # Per client IP (apps/accounts/throttles.py). Per-phone limits are in the OTP_* settings.
+    "DEFAULT_THROTTLE_RATES": {
+        "otp_request": "20/hour",
+        "otp_verify": "40/hour",
+        "token_refresh": "60/hour",
+        # Upload starts per user (apps/media/api.py). A full home is ~20-40 files [E].
+        "media_upload": "300/hour",
+        # Field-app changes per staff member (apps/capture/api.py); ~40 calls a board [E].
+        "team_write": "1200/hour",
+        # Team sign-in tries per IP (apps/capture/api.py; also 10 wrong passwords a name/hour).
+        "team_signin": "30/hour",
+    },
+    # Use only the real client address. DRF's default (None) trusts any X-Forwarded-For
+    # header, so a client could fake a new IP on every request and dodge the rate limits.
+    # Behind a proxy (Cloudflare, nginx) set DJANGO_NUM_PROXIES at deploy time (P4-L01).
+    "NUM_PROXIES": env_int("DJANGO_NUM_PROXIES", default=0),
+    "TEST_REQUEST_DEFAULT_FORMAT": "json",
+}
+
+# --- Phone-OTP login (ADR-0003) -------------------------------------------------------
+# NIST SP 800-63B §3.1.3: codes of 6+ random digits, used once, valid at most 10 minutes;
+# wrong tries must be limited, and a new code must not reset the wrong-try count.
+OTP_SENDER_BACKEND = env_str("OTP_SENDER_BACKEND", "apps.accounts.otp.ConsoleOtpSender")
+OTP_CODE_TTL_SECONDS = 300
+OTP_MAX_ATTEMPTS_PER_CODE = 5
+OTP_RESEND_COOLDOWN_SECONDS = 60
+OTP_MAX_SENDS_PER_PHONE_PER_DAY = 10
+OTP_MAX_FAILURES_PER_PHONE_PER_DAY = 10
+# Cost cap on paid SMS (plan §13.1 rule 6): codes for all phones together, rolling 24 hours.
+OTP_MAX_SENDS_PER_DAY = env_int("OTP_MAX_SENDS_PER_DAY", default=2000)
+
+# App tokens (RFC 9700 §4.14: rotate refresh tokens, expire them when unused).
+APP_ACCESS_TOKEN_TTL_SECONDS = 3600
+APP_REFRESH_TOKEN_IDLE_DAYS = 30
+# A phone that lost our reply may retry with its old refresh token for this long.
+APP_REFRESH_RETRY_GRACE_SECONDS = 60
+
+# TEMPORARY: placeholder until the real privacy notice is written (P2-D08). Every login
+# records which notice version the person accepted. Production refuses "dev-" versions.
+PRIVACY_NOTICE_VERSION = "dev-draft-0"
+
+# --- Email (Django 6.1 MAILERS). Dev prints emails to the console (₹0 profile) -----
+MAILERS = {
+    "default": {
+        "BACKEND": env_str(
+            "DJANGO_MAILER_BACKEND", "django.core.mail.backends.console.EmailBackend"
+        ),
+    },
+}
+
+# --- Admin = ops console (P3-I07) ------------------------------------------------
+ADMIN_URL = env_str("DJANGO_ADMIN_URL", "admin/")
+
+# --- The team's phone app (P3-I10) ---------------------------------------------------
+# The number behind "Help" in the team app (call + WhatsApp). Empty = Help shows only our
+# hours (set it before the first real try in the street).
+TEAM_HELP_PHONE = env_str("TEAM_HELP_PHONE", "")
+# The street map behind the pin on F1-03 (P3-I15): an https tile address with {z}/{x}/{y}.
+# OpenStreetMap's own tiles are free for light use under their usage policy (ADR-0007 §5c):
+# the credit on the map, a Referer, no offline caching. Empty = no street map (the area's
+# outline only). A busier deployment picks another tile source here (P4-L01).
+TEAM_MAP_TILES = env_str("TEAM_MAP_TILES", "https://tile.openstreetmap.org/{z}/{x}/{y}.png")
+
+# --- Logging: plain lines to the console (Docker collects them) ------------------
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {"plain": {"format": "%(asctime)s %(levelname)s %(name)s: %(message)s"}},
+    "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "plain"}},
+    "root": {"handlers": ["console"], "level": env_str("DJANGO_LOG_LEVEL", "INFO")},
+}
+
+# --- Production: refuse unsafe values, then force HTTPS ----------------------------
+if IS_PRODUCTION:
+    _problems = production_problems(
+        debug=DEBUG,
+        secret_key=SECRET_KEY,
+        allowed_hosts=ALLOWED_HOSTS,
+        s3_endpoint_url=S3_ENDPOINT_URL,
+        s3_public_endpoint_url=S3_PUBLIC_ENDPOINT_URL,
+        s3_cors_allowed_origins=S3_CORS_ALLOWED_ORIGINS,
+        mailer_backends=[mailer["BACKEND"] for mailer in MAILERS.values()],
+        pii_encryption_keys=PII_ENCRYPTION_KEYS,
+        pii_hash_key=PII_HASH_KEY,
+        otp_sender_backend=OTP_SENDER_BACKEND,
+        cache_backends=[cache["BACKEND"] for cache in CACHES.values()],
+        privacy_notice_version=PRIVACY_NOTICE_VERSION,
+    )
+    if _problems:
+        raise ImproperlyConfigured("Unsafe production settings:\n- " + "\n- ".join(_problems))
+
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_SSL_REDIRECT = True
+    # Container health checks call these over plain HTTP inside the host.
+    SECURE_REDIRECT_EXEMPT = [r"^healthz$", r"^readyz$"]
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    # Start small; raise to one year once HTTPS is proven at deploy time (P4-L01).
+    SECURE_HSTS_SECONDS = env_int("DJANGO_SECURE_HSTS_SECONDS", default=3600)
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = env_bool(
+        "DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS", default=False
+    )
+    SECURE_HSTS_PRELOAD = env_bool("DJANGO_SECURE_HSTS_PRELOAD", default=False)

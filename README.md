@@ -1,0 +1,256 @@
+# To-Let
+
+Rental home discovery for Bengaluru (pilot: **HSR Layout**). Rent and lease (bhogya) listings with
+"last confirmed" freshness, the full move-in cost up front, and owner anti-spam.
+
+> **Status:** P3 backend foundations. Local development only (₹0 budget, decision D-15). Nothing is deployed.
+
+## Folder layout
+
+| Path | What it is |
+|---|---|
+| `docs/` | **Local only — not in git** (Tejas's decision): the project brain (context, plan, session logs, the session prompt, data model, simplicity standard, copy deck, screen designs, ADRs). Links to `docs/` below work only on Tejas's laptop. The app and its tests run without it; `check_docs.py`, `check_copy_deck.py`, `render_designs.py` and the browser tests need it |
+| `local/` | **Local only — not in git:** personal tools and their output |
+| `backend/` | Django code: apps in `backend/apps/`, settings in `backend/config/`, tests next to the code |
+| `scripts/` | Small helpers that run on your laptop (`make_env.py`, `check_docs.py`, `check_copy_deck.py`, `render_designs.py`) |
+| `docker-compose.yml` | Local stack: `web` (Django), `db` (PostgreSQL + PostGIS), `storage` (RustFS, S3-compatible) |
+| `.env.example` | Template for your own `.env` (never commit `.env`) |
+
+## First-time setup (Windows PowerShell; the same commands work in a Mac/Linux terminal)
+
+You need Docker Desktop (running), Git, and Python 3.12+ (only for the helper script and pre-commit).
+
+```powershell
+cd C:\Tej\to-let
+python scripts/make_env.py                 # creates .env with random dev passwords
+docker compose up -d --build --wait        # first run downloads images (a few minutes)
+```
+
+Check that it works:
+- http://localhost:8000/healthz shows `{"status": "ok"}` (Django is up)
+- http://localhost:8000/readyz shows `"database": "ok"` and `"storage": "ok"`
+
+### After pulling new code (every time)
+
+```powershell
+python scripts/make_env.py --update        # adds any NEW settings to your .env (keeps your values)
+docker compose up -d --build --wait        # rebuilds and applies new database migrations
+docker compose exec web pytest             # everything should pass
+```
+
+### Pre-commit (once per laptop)
+
+```powershell
+python -m venv .venv
+.venv\Scripts\python -m pip install pre-commit==4.7.0
+.venv\Scripts\pre-commit install
+```
+
+After this, every `git commit` runs ruff (lint + format) and checks for secrets, `.env` files,
+big files and whitespace. To run every check by hand: `.venv\Scripts\python -m pre_commit run --all-files`.
+(On Windows, use `python -m pre_commit` like this. On 2026-11-04, the `pre-commit.exe` launcher
+failed to build the ruff environment, while `python -m pre_commit` worked. The git hook already uses it.)
+
+## Daily commands
+
+| Task | Command |
+|---|---|
+| Start everything | `docker compose up -d --build --wait` |
+| Stop (keeps your data) | `docker compose down` |
+| Follow the Django logs | `docker compose logs -f web` |
+| Run the tests | `docker compose exec web pytest` |
+| Lint + format check | `docker compose exec web ruff check .` then `docker compose exec web ruff format --check .` |
+| Auto-fix lint + format | `docker compose exec web ruff check --fix .` then `docker compose exec web ruff format .` |
+| New migration after a model change | `docker compose exec web python manage.py makemigrations` |
+| Admin login for http://localhost:8000/admin/ | `docker compose exec web python manage.py createsuperuser` |
+| Django shell | `docker compose exec web python manage.py shell` |
+| Database shell | `docker compose exec db psql -U tolet -d tolet` |
+| Storage console | http://localhost:9001/rustfs/console/ (login = `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` from your `.env`) |
+| Branch coverage of the listing lifecycle (target ≥95%) | `docker compose exec web sh -c "coverage run --branch -m pytest -q apps/listings && coverage report -m --include=apps/listings/lifecycle.py"` |
+| Check the docs agree with each other and the code | `python scripts/check_docs.py` |
+| See dev login codes (OTP) | `docker compose logs web --tail 20` (lines start with `DEV ONLY - login code`) |
+| Delete old login records (until background jobs exist) | `docker compose exec web python manage.py purge_auth_records` |
+| Process uploaded video clips + delete abandoned uploads (until background jobs exist) | `docker compose exec web python manage.py process_media` |
+| Load or refresh the HSR locality shapes (safe to re-run; `--dry-run` only checks) | `docker compose exec web python manage.py load_localities` |
+| Download the OSM locality shapes again (on the laptop, needs internet) | `python scripts/fetch_osm_localities.py` |
+| Wipe ALL local data (database + files) | `docker compose down -v` (cannot be undone) |
+
+## Listing states
+
+A listing's states (draft → review → published → paused / expired → rented / removed) change
+**only** through `backend/apps/listings/lifecycle.py`, which also writes the history
+(`AvailabilityEvent`, `AuditLog`; the database refuses edits to both). The admin shows the states
+read-only. Rules, timers and the 10 example scenarios: `docs/lifecycle-v1.md`.
+
+## Photos and videos (media)
+
+Rules and reasons: `docs/adr/0004-media-pipeline.md`. In short:
+- The phone or browser asks `POST /api/v1/listings/<id>/media` for an upload link, PUTs the file straight
+  to storage (RustFS on `http://localhost:9000` in dev), then calls `POST /api/v1/media/<id>/finish`.
+- Photos are ready at once: WebP copies **without any metadata** (no GPS, no camera details). The camera's
+  GPS point is kept **encrypted**, only to compare with the map pin.
+- Clips become 720p H.264 **without audio or metadata** when `process_media` runs (command above).
+- The To-Let board photo is **staff only** (it shows the owner's number). Staff need the owner's
+  `media_capture` consent before photos/videos of the home.
+- **Voice notes** (P3-I14) are our team's own words about a home, **staff only and never public**.
+  They are ready at once: a private AAC copy (`voice.m4a`, no metadata) that every browser plays.
+  Reviewers listen through a logged link on the listing's page in the ops console ("listen").
+- The first build after Session 006 adds ffmpeg to the image (about 450 MB more, a few minutes once).
+
+## Ops console (staff only)
+
+`http://localhost:8000/admin/` is our team's **back office** (`docs/adr/0006-ops-console.md`). Seekers and owners never see it.
+
+**Simple enough for anyone (D-34).** Every screen for seekers, owners and field staff follows the simplicity standard in `docs/plan.md` §10. Screenshots of this console, kept as examples to avoid on user screens, are in `docs/screens/p3-i07-ops-console/`.
+
+**Roles** are groups defined in code (`backend/apps/ops/roles.py`):
+- Field team;
+- Reviewer;
+- Ops admin.
+
+Give a teammate a role by ticking the group on their user page. Superusers can do everything.
+
+**Phones, exact addresses and map pins are hidden.** Click **Show** to see one; every Show is in the audit log (ops admin: Core → Audit logs).
+
+**A listing's page has a "Review and status" panel.** Its buttons call `apps/listings/lifecycle.py`, which checks your role and writes the history.
+
+## Words and screen designs (D-34)
+
+- **Every word users see** lives in `docs/copy-deck-v1.md`, in English + Kannada.
+  - Screens show `error.<code>` from it, never the API's English `detail`.
+  - Check it with `python scripts/check_copy_deck.py`. `scripts/check_docs.py` runs it too.
+- **The rules** (sizes, colours, icons, banned words, Kannada and number formats, voice): `docs/simplicity-standard-v1.md`.
+- **The screen designs** (53 screens, 5 flows, English + Kannada) are in `docs/screens/designs/`. Start with its `README.md`.
+  - They are drawn from the copy deck and checked automatically.
+  - To redraw after a change (one-time venv; uses the Edge you have):
+
+```powershell
+cd C:\Tej\to-let
+python -m venv .venv-design
+.venv-design\Scripts\python -m pip install playwright==1.64.1 pillow
+.venv-design\Scripts\python scripts\render_designs.py
+```
+
+## The team's phone app (P3-I10)
+
+**Open:** http://localhost:8000/team/ (on this laptop). It works offline; drafts and photos stay on the phone until they are sent (`docs/adr/0007-field-capture-app.md`).
+- **Sign in:** a staff account with the **Field team** role, its staff password. (Make one in the ops console: Users → add, tick *Staff status* and the *Field team* group. That writes to your dev DB.)
+- **What it is:** plain JavaScript in `backend/apps/capture/static/team/`, no build step. Words come from the copy deck (`copy.generated.js`), icons from `icons.js`.
+- **After changing the copy deck:** `python scripts\check_copy_deck.py --write` rewrites the app's words (the deck check fails while they are stale).
+- **Icons:** `python scripts\fetch_team_icons.py` (internet; only the icons listed in that script).
+- **Voice notes (F1-19):** hold the round mic to speak, let go to stop (at most 2 minutes). The mic
+  shows only where the browser can record: `localhost` or HTTPS. The browser asks for the
+  microphone the first time.
+- **The street map (F1-03):** OpenStreetMap tiles (`TEAM_MAP_TILES` in `.env`; empty = no map),
+  drawn by Leaflet 1.9.4 (vendored: `python scripts\fetch_leaflet.py` downloads it and checks its
+  hash). "Move the pin" lets you drag the map under the pin. OSM's tiles are for light use only:
+  keep the credit on the map, never cache tiles for offline use (ADR-0007 §5c).
+- **The browser test** (Edge at phone size, faked location, a fake microphone, map tiles answered inside the browser, offline in the middle; temporary test DB + bucket, never `tolet`):
+
+```powershell
+cd C:\Tej\to-let
+.venv-design\Scripts\python scripts\e2e_team_app.py
+.venv-design\Scripts\python scripts\e2e_team_app.py --shots   # + screenshots in docs\screens\p3-i10-team-app
+```
+
+- **On a real phone:** a phone needs HTTPS for its location and for working offline. See ADR-0007 §4 for the first real try (a temporary tunnel, or staging).
+
+## The simple review screen (P3-I11)
+
+**Open:** http://localhost:8000/review/ (on this laptop; a phone or a laptop both work). One home at a time, the oldest first: **Show to seekers**, **Send back** (a reason + a note) or **Reject**; rare actions under **More** (`docs/adr/0006-ops-console.md` §8).
+- **Sign in:** a staff account with the **Reviewer** role (or Ops admin). The Field team role alone is refused. (Tick the *Reviewer* group on the person's page in the ops console. That writes to your dev DB.)
+- **What it is:** plain JavaScript in `backend/apps/review/static/review/`, reusing the team app's parts and words (`static/team`); the review API is `/api/v1/review/…` (`docs/data-model-v1.md` §6). Every button goes through the lifecycle, so roles and the audit are the back office's.
+- **Logged:** opening the board photo, playing a voice note and "Call the owner" (the number) each write an audit row.
+- **The browser test** (Edge at phone size; 6 made-up homes with real photos, a video and a voice note in a temporary test DB + bucket, never `tolet`). Don't run it at the same time as pytest (both use pytest's temporary test database):
+
+```powershell
+cd C:\Tej\to-let
+.venv-design\Scripts\python scripts\e2e_review.py
+.venv-design\Scripts\python scripts\e2e_review.py --shots   # + screenshots in docs\screens\p3-i11-review
+```
+
+## Field capture API (team, P3-I13)
+
+The team's phone app (P3-I10) talks to `/api/v1/team/…` (`docs/adr/0007-field-capture-app.md`):
+- **Sign-in:** `POST /api/v1/team/signin` (staff name + password, CSRF-checked; 10 wrong passwords lock that name for an hour), `POST …/signout`, `GET …/me`, `GET …/areas` (our area shapes, for the pin step offline).
+- **Who:** staff with the **Field team** role, logged in with their staff password (session cookie + CSRF).
+- **A draft** is created by `PUT /api/v1/team/drafts/<uuid made on the phone>` once it has a pin, a size and a type. Sending the same answers again changes nothing.
+- **Separate calls:** the owner's permissions (`…/consents`), the call's answer about when the home is free (`…/availability`), and Send (`…/submit`). Each is safe to repeat.
+- **Answers carry codes** (`error`, `fields`, `missing`). Screens show the copy-deck words for them.
+- The full table is in `docs/data-model-v1.md` §6.
+
+## Places and location privacy
+
+Rules and reasons: `docs/adr/0005-geo-location-masking.md`. In short:
+
+- **The exact map pin (`Home.location`) is staff-only.**
+  - The public sees `Home.public_point`: the centre of the ~500 m grid cell that holds the pin.
+  - PostgreSQL computes it itself; nobody can write it.
+  - Every pin is within 360 m of its public point.
+- **Public search uses only the public point.** In code: `Listing.objects.confirmed_available()` followed by `.near(point, metres)`, `.inside(polygon)`, `.in_locality(locality)` or `.nearest_first(point)`.
+- **HSR Layout and its 7 sectors** are OpenStreetMap data (© OpenStreetMap contributors, ODbL). See `backend/apps/geo/data/README.md`.
+  - Load them once with `load_localities` (command above).
+  - In the admin, a home's map pin must lie in its locality. A pin in another sector is refused, and the error names the right one.
+  - Any public map must show "© OpenStreetMap contributors".
+
+Try it (after `load_localities`):
+
+```powershell
+docker compose exec web python manage.py shell -c "from apps.geo.geocoding import get_geocoder; print([p.name for p in get_geocoder().search('hsr sec 2')])"
+```
+
+## Try the login API (dev)
+
+Phone-OTP login, explained in `docs/adr/0003-phone-otp-auth.md`. In dev the code is not sent by SMS:
+it is written to the `web` log. PowerShell (`curl` there is a different program, so use `Invoke-RestMethod`):
+
+```powershell
+$api = "http://localhost:8000/api/v1"
+Invoke-RestMethod -Method Post "$api/auth/otp/request" -ContentType "application/json" -Body '{"phone": "98765 43210"}'
+docker compose logs web --tail 5     # find: DEV ONLY - login code for +91 ••••••3210: 123456
+$login = Invoke-RestMethod -Method Post "$api/auth/otp/verify" -ContentType "application/json" -Body '{"phone": "98765 43210", "code": "123456", "privacy_notice_version": "dev-draft-0"}'
+Invoke-RestMethod "$api/me" -Headers @{ Authorization = "Bearer $($login.access_token)" }
+```
+
+Mac/Linux/Git Bash: `curl -s -X POST localhost:8000/api/v1/auth/otp/request -H 'Content-Type: application/json' -d '{"phone":"98765 43210"}'`
+(same JSON bodies). All endpoints: `docs/data-model-v1.md` §6. Wrong codes, limits and errors return
+`{"detail": "...", "error": "<code>"}`.
+
+## Add or upgrade a Python package
+
+1. Edit `backend/requirements.in` (runtime) or `backend/requirements-dev.in` (tests/lint). Use exact pins (`==`).
+2. Regenerate the hash-locked files, then rebuild:
+
+   ```powershell
+   docker compose run --rm --no-deps web uv pip compile requirements.in --generate-hashes --python-version 3.14 --no-header -o requirements.txt
+   docker compose run --rm --no-deps web uv pip compile requirements-dev.in -c requirements.txt --generate-hashes --python-version 3.14 --no-header -o requirements-dev.txt
+   docker compose up -d --build --wait
+   ```
+
+3. If you change ruff's version, change its `rev:` in `.pre-commit-config.yaml` too.
+
+## Settings and secrets
+
+- Every setting comes from environment variables (`backend/config/settings.py`; template: `.env.example`).
+- `DJANGO_ENV=production` refuses unsafe values: debug on, weak secret key, `*` hosts, non-HTTPS
+  storage (also the public storage address for phones), upload origins that are not the real
+  https:// website, console email, the console/memory OTP sender, a local-memory or dummy cache
+  (they break rate limits), and the draft privacy notice (`backend/config/safety.py`). New dev-only
+  backends must be added there.
+- Behind a proxy (Cloudflare, nginx), set `DJANGO_NUM_PROXIES` to the real number of proxies, or the
+  per-IP login limits count the wrong address (ADR-0003 §2.2).
+- Never commit `.env`, keys, or research data with personal information. `.gitignore` and a
+  pre-commit check block them.
+- Phone numbers and addresses are **encrypted in the database** with `PII_ENCRYPTION_KEYS`
+  (ADR-0002). **Losing those keys = losing that data.** Dev data is fake, but once real data
+  exists, back up the keys separately from database backups, and never change `PII_HASH_KEY`.
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `error during connect` / `dockerDesktopLinuxEngine` | Docker Desktop is not running. Start it and wait for "Engine running". |
+| `Set POSTGRES_DB in .env` | You have no `.env` yet. Run `python scripts/make_env.py`. |
+| `port is already allocated` | Another project uses that port. Change `WEB_HOST_PORT`, `DB_HOST_PORT` or `STORAGE_*_HOST_PORT` in `.env`. |
+| `password authentication failed` after re-creating `.env` | The old database volume still has the old password. `docker compose down -v` (wipes local data), then start again. |
+| Apple Silicon Mac: `db` is slow | The PostGIS image is amd64-only and runs under emulation. It works, only slower. |

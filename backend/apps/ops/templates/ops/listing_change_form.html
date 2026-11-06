@@ -1,0 +1,9 @@
+{% extends "admin/change_form.html" %}
+{% comment %}The listing page of the ops console: the review panel sits above the edit form,
+full width and outside the form (its buttons are separate POST forms). In Django 6.1 the
+object-tools block shares a row with the page title, so the panel goes in `content`.
+Views: apps/ops/console.py.{% endcomment %}
+{% block content %}
+  {% if review %}{% include "ops/review_panel.html" %}{% endif %}
+  {{ block.super }}
+{% endblock %}

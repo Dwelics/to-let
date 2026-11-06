@@ -1,0 +1,31 @@
+"""Top-level URL routes."""
+
+from django.conf import settings
+from django.contrib import admin
+from django.urls import include, path
+
+from apps.capture import views as team_views
+from apps.core import views as core_views
+from apps.review import views as review_views
+
+# The Django admin is the team's ops console (P3-I07, ADR-0006).
+admin.site.site_header = "To-Let ops console"
+admin.site.site_title = "To-Let ops console"
+admin.site.index_title = "Ops console"
+
+urlpatterns = [
+    path("healthz", core_views.healthz, name="healthz"),
+    path("readyz", core_views.readyz, name="readyz"),
+    # JSON API for the app and the website (contract: docs/data-model-v1.md §6).
+    path("api/v1/", include("apps.accounts.urls")),
+    path("api/v1/", include("apps.media.urls")),
+    path("api/v1/", include("apps.capture.urls")),
+    path("api/v1/", include("apps.review.urls")),
+    # The team's offline phone app (P3-I10, ADR-0007): the page, its service worker, manifest.
+    path("team/", team_views.team_app, name="team-app"),
+    path("team/sw.js", team_views.team_service_worker, name="team-sw"),
+    path("team/manifest.webmanifest", team_views.team_manifest, name="team-manifest"),
+    # The simple review screen for reviewers (P3-I11, F5 designs).
+    path("review/", review_views.review_app, name="review-app"),
+    path(settings.ADMIN_URL, admin.site.urls),
+]

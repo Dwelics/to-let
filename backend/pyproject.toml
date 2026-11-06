@@ -1,0 +1,50 @@
+# Tool settings for the To-Let backend. Dependencies live in requirements*.in / *.txt
+# (locked with uv, see README.md). Versions checked 2026-11-04 in ADR-0001.
+[project]
+name = "tolet-backend"
+version = "0.1.0"
+description = "To-Let backend: Django modular monolith (rent + lease listings, Bengaluru)"
+requires-python = ">=3.14,<3.15"
+
+[tool.ruff]
+target-version = "py314"
+line-length = 100
+# Generated migrations are not hand-written code.
+extend-exclude = ["**/migrations/*.py"]
+# Respect the excludes even when pre-commit passes file names directly.
+force-exclude = true
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes (unused imports, undefined names)
+    "I",   # import sorting
+    "B",   # bugbear (likely bugs)
+    "UP",  # pyupgrade (modern syntax)
+    "DJ",  # flake8-django
+    "S",   # bandit (security)
+    "SIM", # simplify
+    "C4",  # comprehensions
+    "PT",  # pytest style
+    "N",   # naming
+    "RUF", # ruff-specific
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests may use assert, fake passwords, local URLs, subprocesses and non-secret random test data.
+"**/tests/**" = ["S101", "S105", "S106", "S310", "S311", "S603"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["apps", "config"]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings"
+testpaths = ["apps", "tests"]
+python_files = ["test_*.py"]
+addopts = "-ra --strict-markers --strict-config"
+markers = [
+    "integration: talks to the real db/storage containers (run inside docker compose)",
+]
+# Treat warnings as errors so deprecations surface early; relax per warning only with a reason.
+filterwarnings = ["error"]

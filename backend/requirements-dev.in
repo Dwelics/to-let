@@ -1,0 +1,10 @@
+# Development-only tools (tests + lint). Runtime pins come from requirements.txt
+# through "-c requirements.txt" when this file is compiled (README.md -> "Dependencies").
+-r requirements.in
+pytest==9.2.0
+pytest-django==4.14.0
+# Keep equal to the ruff-pre-commit rev in ../.pre-commit-config.yaml
+ruff==0.17.3
+# Branch coverage (P3-I04 asks for >=95% on the lifecycle module). 7.16.2 is from 2026-09-27;
+# 7.17.1 and 7.17.2 were only 1-2 days old when checked on 2026-11-05.
+coverage==7.16.2

@@ -1,0 +1,26 @@
+# Store text files with LF in the repo and check them out with LF everywhere.
+# The app runs in Linux containers, where CRLF breaks shell scripts.
+* text=auto eol=lf
+
+# Windows-only scripts keep CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Vendored files stay byte-identical to their release (scripts/fetch_leaflet.py; Leaflet's CSS
+# and licence come with CRLF).
+backend/apps/capture/static/team/leaflet* -text
+
+# Binary files: never touch line endings.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.avif binary
+*.ico binary
+*.pdf binary
+*.mp4 binary
+*.mov binary
+*.zip binary
+*.gz binary

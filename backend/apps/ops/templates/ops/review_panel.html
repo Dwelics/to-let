@@ -1,0 +1,67 @@
+<div id="ops-review" class="module">
+  <style>
+    #ops-review { padding: 12px 16px; margin-bottom: 20px; border: 1px solid var(--hairline-color); border-radius: 6px; }
+    #ops-review h2 { margin: -12px -16px 12px; border-radius: 6px 6px 0 0; }
+    #ops-review h3 { margin: 16px 0 6px; font-size: 0.95rem; }
+    #ops-review ul.ops-checks { margin: 0; padding-left: 0; list-style: none; }
+    #ops-review ul.ops-checks li { list-style: none; padding: 2px 0; }
+    #ops-review .ops-status { font-size: 0.95rem; }
+    #ops-review .ops-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+    #ops-review form.ops-action { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px; padding: 8px; border: 1px solid var(--hairline-color); border-radius: 6px; background: var(--darkened-bg); }
+    #ops-review form.ops-action label { display: flex; flex-direction: column; font-size: 0.75rem; color: var(--body-quiet-color); gap: 2px; }
+    #ops-review button.ops-danger { background: var(--delete-button-bg, #ba2121); }
+    #ops-review table { width: 100%; margin-bottom: 8px; }
+  </style>
+  <h2>Review and status</h2>
+  <p class="ops-status">
+    <strong>{{ original.get_publication_state_display }}</strong>{% if original.state_reason %} ({{ original.get_state_reason_display }}){% endif %}
+    · {{ original.get_availability_state_display }}
+    · last confirmed: {% if review.confirmed_days is None %}never{% else %}{{ review.confirmed_days }} day{{ review.confirmed_days|pluralize }} ago ({{ original.get_last_confirmed_source_display }}){% endif %}
+    · verification: {{ original.get_verification_level_display }}
+  </p>
+
+  <h3>Checks before publishing</h3>
+  <ul class="ops-checks">
+    <li>{% if review.has_pin %}✅ Map pin set{% else %}❌ No map pin yet (needed to publish){% endif %}</li>
+    <li>{% if review.missing %}❌ Missing: {{ review.missing|join:", " }}{% else %}✅ Board photo and photos are ready{% endif %}</li>
+    <li>{% if review.duplicates %}⚠️ Possible duplicate homes:
+      {% for home, metres in review.duplicates %}<a href="{% url 'admin:listings_home_change' home.pk %}">Home #{{ home.pk }}</a> ({{ metres }} m){% if not forloop.last %}, {% endif %}{% endfor %}
+      {% else %}✅ No other home with the same BHK within {{ review.duplicate_radius_m }} m{% endif %}</li>
+  </ul>
+
+  <h3>Actions</h3>
+  {% if review.buttons %}
+  <div class="ops-actions">
+    {% for button in review.buttons %}
+    <form method="post" action="{% url 'admin:listings_listing_action' original.pk button.name %}" class="ops-action">
+      {% csrf_token %}
+      {% for field in button.form %}<label>{{ field.label }} {{ field }}</label>{% endfor %}
+      <button type="submit" class="button{% if button.danger %} ops-danger{% endif %}">{{ button.label }}</button>
+    </form>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p>No actions for your role while the listing is {{ original.get_publication_state_display|lower }}.</p>
+  {% endif %}
+
+  <h3>Verification checks (evidence ladder)</h3>
+  {% if review.verifications %}
+  <table>
+    <thead><tr><th>When</th><th>Level</th><th>Result</th><th>Document</th><th>By</th><th>Note</th></tr></thead>
+    <tbody>
+    {% for check in review.verifications %}
+      <tr><td>{{ check.checked_at|date:"d M Y H:i" }}</td><td>{{ check.get_level_display }}</td><td>{{ check.get_result_display }}</td><td>{% if check.document_type %}{{ check.get_document_type_display }} ··{{ check.document_last4 }}{% else %}-{% endif %}</td><td>{{ check.checked_by }}</td><td>{{ check.note|default:"-" }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p>No checks yet.</p>
+  {% endif %}
+  {% if review.verify_form %}
+  <form method="post" action="{% url 'admin:listings_listing_action' original.pk 'verify' %}" class="ops-action">
+    {% csrf_token %}
+    {% for field in review.verify_form %}<label>{{ field.label }} {{ field }}</label>{% endfor %}
+    <button type="submit" class="button">Record check</button>
+  </form>
+  {% endif %}
+</div>

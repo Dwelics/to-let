@@ -1,0 +1,83 @@
+# ---------------------------------------------------------------------------
+# Secrets and local config: NEVER commit (plan §13.9, context.md §3.5)
+# ---------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+secrets/
+
+# ---------------------------------------------------------------------------
+# Local only: never in git (also blocked by the pre-commit hook
+# "only-project-files": only backend/, scripts/ and the root config files go in)
+# - docs/   the project's working notes. The app and pytest don't need them;
+#           the docs/copy-deck checks and the browser tests run only where
+#           docs/ exists.
+# - local/  personal tools and their output
+# - videos  screen recordings, anywhere
+# ---------------------------------------------------------------------------
+docs/
+local/
+*.mp4
+*.webm
+*.mov
+*.mkv
+test-results/
+playwright-report/
+
+# ---------------------------------------------------------------------------
+# Research data with personal info (owner phone numbers, addresses, photos).
+# Only blank templates may be committed.
+# ---------------------------------------------------------------------------
+research/**/raw/
+research/**/*.csv
+research/**/*.xlsx
+research/**/*.jpg
+research/**/*.jpeg
+research/**/*.png
+research/**/*.mp4
+!research/templates/*.csv
+
+# ---------------------------------------------------------------------------
+# Python / tooling
+# ---------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+.venv/
+.venv-*/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+*.egg-info/
+
+# ---------------------------------------------------------------------------
+# Django
+# ---------------------------------------------------------------------------
+backend/staticfiles/
+backend/media/
+*.sqlite3
+
+# ---------------------------------------------------------------------------
+# Docker: personal overrides stay local
+# ---------------------------------------------------------------------------
+docker-compose.override.yml
+
+# ---------------------------------------------------------------------------
+# Editors / OS
+# ---------------------------------------------------------------------------
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini

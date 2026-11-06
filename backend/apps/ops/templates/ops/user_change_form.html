@@ -1,0 +1,12 @@
+{% extends "admin/change_form.html" %}
+{% comment %}A user's page: "End all app logins" (apps/ops/console.py AppSessionsMixin). Above the
+edit form and outside it, because it is its own POST.{% endcomment %}
+{% block content %}
+  {% if original and perms.accounts.manage_app_sessions %}
+  <form method="post" action="{% url 'admin:accounts_user_end_sessions' original.pk %}" style="margin: 0 0 16px;">
+    {% csrf_token %}
+    <button type="submit" class="button">End all app logins of this user</button>
+  </form>
+  {% endif %}
+  {{ block.super }}
+{% endblock %}

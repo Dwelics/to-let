@@ -1,0 +1,20 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b57d0">
+<meta name="referrer" content="same-origin">
+<meta name="robots" content="noindex">
+<title>To-Let review</title>
+<link rel="icon" href="{% static 'team/icon-192.png' %}">
+<link rel="stylesheet" href="{% static 'team/team.css' %}">
+<link rel="stylesheet" href="{% static 'review/review.css' %}">
+<script type="module" src="{% static 'review/app.js' %}"></script>
+</head>
+{# The simple review screen (P3-I11, F5 designs). This page is the same for everyone and holds no data: the screen asks the review API. #}
+<body data-help-phone="{{ help_phone }}">
+<div id="app" class="app" aria-live="polite"></div>
+<noscript><p class="noscript">To-Let review needs JavaScript. Please use Chrome.</p></noscript>
+</body>
+</html>

@@ -1,0 +1,96 @@
+# To-Let local development stack: the ₹0 profile from docs/adr/0001-stack-and-local-first.md
+#
+#   First time:  python scripts/make_env.py        (creates .env with random dev secrets)
+#   Start:       docker compose up -d --build --wait
+#   Stop:        docker compose down               (add -v ONLY to wipe all local data)
+#
+# Every port is bound to 127.0.0.1, so nothing is reachable from other machines.
+name: tolet
+
+services:
+  db:
+    # PostgreSQL 18.6 + PostGIS 3.6.4 (checked 2026-11-04). amd64-only image.
+    image: postgis/postgis:18-3.6
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env - run python scripts/make_env.py}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env - run python scripts/make_env.py}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env - run python scripts/make_env.py}
+    volumes:
+      # PostgreSQL 18 images keep data in /var/lib/postgresql/18/docker, so mount the parent.
+      - db-data:/var/lib/postgresql
+    ports:
+      - "127.0.0.1:${DB_HOST_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    restart: unless-stopped
+
+  storage:
+    # RustFS 1.0.4: S3-compatible object storage (Apache-2.0). Replaces MinIO, whose free
+    # images stopped in Oct 2025 (ADR-0001 §4.4). Dev only; production uses R2/S3 (D-15).
+    image: rustfs/rustfs:1.0.4
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY_ID:?Set S3_ACCESS_KEY_ID in .env - run python scripts/make_env.py}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_ACCESS_KEY:?Set S3_SECRET_ACCESS_KEY in .env - run python scripts/make_env.py}
+      RUSTFS_CONSOLE_ENABLE: "true"
+      # The console is only reachable from this laptop; allow only its own address.
+      RUSTFS_CONSOLE_CORS_ALLOWED_ORIGINS: "http://localhost:${STORAGE_CONSOLE_HOST_PORT:-9001}"
+    volumes:
+      - storage-data:/data
+    ports:
+      - "127.0.0.1:${STORAGE_API_HOST_PORT:-9000}:9000"
+      - "127.0.0.1:${STORAGE_CONSOLE_HOST_PORT:-9001}:9001"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:9000/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./backend
+      target: dev
+    # Dev only: apply migrations, make sure the media bucket exists, then serve with autoreload.
+    command: >
+      sh -c "python manage.py migrate --noinput
+      && python manage.py init_storage
+      && python manage.py runserver 0.0.0.0:8000"
+    env_file: .env
+    environment:
+      # Inside the Docker network the services are reached by name.
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      S3_ENDPOINT_URL: http://storage:9000
+      # Phones/browsers on this laptop reach the storage here; upload and photo links are
+      # signed for this address (ADR-0004). Web pages from these origins may upload directly.
+      S3_PUBLIC_ENDPOINT_URL: http://localhost:${STORAGE_API_HOST_PORT:-9000}
+      S3_CORS_ALLOWED_ORIGINS: http://localhost:${WEB_HOST_PORT:-8000},http://127.0.0.1:${WEB_HOST_PORT:-8000}
+    volumes:
+      - ./backend:/app
+    ports:
+      - "127.0.0.1:${WEB_HOST_PORT:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      storage:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import sys, urllib.request; sys.exit(urllib.request.urlopen('http://localhost:8000/healthz', timeout=3).status != 200)"
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+    restart: unless-stopped
+
+volumes:
+  db-data:
+  storage-data:
