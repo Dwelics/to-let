@@ -104,6 +104,10 @@ DATABASES = {
 # --- Users and passwords -------------------------------------------------------
 # Custom user model from the first migration (ADR-0001 §4.8); fields come in P3-I02/P3-I03.
 AUTH_USER_MODEL = "accounts.User"
+# Staff passwords: Django's own check plus one guess limit for every staff sign-in page, the
+# back office's included (apps/accounts/staff_signin.py, P3-I19). The only backend, so a page
+# that checks a password can't skip the limit (tests/test_security_baseline.py).
+AUTHENTICATION_BACKENDS = ["apps.accounts.staff_signin.GuardedModelBackend"]
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
@@ -178,8 +182,9 @@ REST_FRAMEWORK = {
         "media_upload": "300/hour",
         # Field-app changes per staff member (apps/capture/api.py); ~40 calls a board [E].
         "team_write": "1200/hour",
-        # Team sign-in tries per IP (apps/capture/api.py; also 10 wrong passwords a name/hour).
-        "team_signin": "30/hour",
+        # Staff sign-in tries per IP, every page together: the team app, the review screen and
+        # the back office (apps/accounts/staff_signin.py; also 10 wrong passwords lock a name).
+        "staff_signin": "30/hour",
     },
     # Use only the real client address. DRF's default (None) trusts any X-Forwarded-For
     # header, so a client could fake a new IP on every request and dodge the rate limits.

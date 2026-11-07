@@ -9,6 +9,8 @@ not in ROUTES below, so nobody can add one without saying who may call it:
   can't use the review API; a reviewer can't change field drafts;
 - a signed-in browser can't change anything without the CSRF token;
 - open routes that take input are rate-limited;
+- every staff sign-in page, the back office's (Django admin) included, shares one guess limit
+  per name and one per address (P3-I19), and every password check goes through it;
 - every answer carries the security headers; our pages carry a strict CSP; API answers are
   never cached;
 - open routes never show personal data (checked against seeded test data).
@@ -19,10 +21,14 @@ from __future__ import annotations
 import uuid
 
 import pytest
+from django.contrib import admin
 from django.contrib.gis.geos import MultiPolygon, Polygon
+from django.core.cache import cache
+from django.test import Client
 from django.urls import URLPattern, URLResolver, get_resolver, reverse
 from rest_framework.test import APIClient
 
+from apps.accounts import staff_signin
 from apps.accounts.models import User
 from apps.core.models import AuditLog
 from apps.listings.models import Listing, PublicationState
@@ -266,6 +272,84 @@ def test_the_websites_code_login_needs_the_csrf_token(settings):
 @pytest.mark.parametrize("name", routes(SIGN_IN, CODE_LOGIN))
 def test_open_routes_that_take_input_are_rate_limited(name):
     assert view_class(name).throttle_classes, f"{name} has no rate limit"
+
+
+# --- One guess limit for every staff sign-in page (P3-I19) ---------------------------------------
+# The same staff password works on the team app, the review screen and the back office (the
+# Django admin at DJANGO_ADMIN_URL), so a limit on one page alone is got round on another.
+STAFF_PAGES = ("team", "review", "admin")
+STAFF_PASSWORD = "x" * 12  # make_staff
+
+
+@pytest.fixture
+def fresh_counters():
+    cache.clear()  # the counts live in the cache
+    yield
+    cache.clear()
+
+
+def try_sign_in(page: str, username: str, password: str) -> str:
+    """One try on a page, as a browser makes it: "in", "wrong", "locked" or "too many"."""
+    if page == "admin":
+        client = Client()
+        body = client.post(
+            reverse("admin:login"),
+            {"username": username, "password": password, "next": reverse("admin:index")},
+        ).content.decode()
+        if "_auth_user_id" in client.session:
+            return "in"
+        if staff_signin.LOCKED_WORDS in body:
+            return "locked"
+        return "too many" if staff_signin.ADDRESS_WORDS in body else "wrong"
+    client = APIClient(enforce_csrf_checks=True)
+    client.get(f"/{page}/")  # the CSRF cookie
+    response = client.post(
+        f"/api/v1/{page}/signin",
+        {"username": username, "password": password},
+        format="json",
+        HTTP_X_CSRFTOKEN=client.cookies["csrftoken"].value,
+    )
+    if response.status_code == 200:
+        return "in"
+    error = response.json()["error"]
+    return {"wrong_password": "wrong", "signin_locked": "locked", "throttled": "too many"}[error]
+
+
+@pytest.mark.usefixtures("fresh_counters")
+@pytest.mark.parametrize("locked_on", STAFF_PAGES)
+def test_ten_wrong_passwords_on_any_staff_page_lock_the_name_on_every_page(locked_on):
+    member = make_staff(FIELD_TEAM, REVIEWER)
+    for _ in range(staff_signin.FAILURES_PER_NAME):
+        assert try_sign_in(locked_on, member.username, "guess") == "wrong"
+
+    answers = {page: try_sign_in(page, member.username, STAFF_PASSWORD) for page in STAFF_PAGES}
+
+    assert answers == dict.fromkeys(STAFF_PAGES, "locked")  # even the right password waits
+    assert try_sign_in(locked_on, make_staff(FIELD_TEAM, REVIEWER).username, STAFF_PASSWORD) == "in"
+
+
+@pytest.mark.usefixtures("fresh_counters")
+def test_one_limit_of_tries_per_address_for_every_staff_page(settings):
+    settings.REST_FRAMEWORK = {
+        **settings.REST_FRAMEWORK,
+        "DEFAULT_THROTTLE_RATES": {
+            **settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"],
+            "staff_signin": "3/hour",
+        },
+    }
+    member = make_staff(FIELD_TEAM, REVIEWER)
+    for page in STAFF_PAGES:  # one try on each page uses up the address's three
+        assert try_sign_in(page, member.username, "guess") == "wrong"
+
+    answers = {page: try_sign_in(page, member.username, STAFF_PASSWORD) for page in STAFF_PAGES}
+
+    assert answers == dict.fromkeys(STAFF_PAGES, "too many")
+
+
+def test_every_password_check_goes_through_the_guess_limit(settings):
+    # The only backend: a page added later that calls authenticate() gets the name lock too.
+    assert settings.AUTHENTICATION_BACKENDS == ["apps.accounts.staff_signin.GuardedModelBackend"]
+    assert admin.site.login_form is staff_signin.AdminSignInForm
 
 
 # --- Headers -------------------------------------------------------------------------------------

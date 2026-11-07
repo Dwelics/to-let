@@ -280,6 +280,7 @@ export const COPY = {
   "error.permission_denied": {"en": "You can't do this.", "kn": "ಇದನ್ನು ಮಾಡಲು ನಿಮಗೆ ಅನುಮತಿ ಇಲ್ಲ."},
   "error.privacy_notice_outdated": {"en": "We changed how we use your data. Please read it and agree to continue.", "kn": "ನಿಮ್ಮ ಮಾಹಿತಿ ಬಳಸುವ ರೀತಿಯನ್ನು ಬದಲಿಸಿದ್ದೇವೆ. ಮುಂದುವರಿಯಲು ಅದನ್ನು ಓದಿ ಒಪ್ಪಿ."},
   "error.server": {"en": "Something went wrong on our side. Please try again.", "kn": "ನಮ್ಮ ಕಡೆ ಏನೋ ತೊಂದರೆ ಆಯಿತು. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ."},
+  "error.signin_locked": {"en": "Too many wrong passwords. For your safety, this name is locked for one hour. Then try again, or ask the team admin.", "kn": "ತುಂಬಾ ತಪ್ಪು ಪಾಸ್‌ವರ್ಡ್‌ಗಳು. ನಿಮ್ಮ ಸುರಕ್ಷತೆಗಾಗಿ, ಈ ಹೆಸರು ಒಂದು ಗಂಟೆ ಲಾಕ್ ಆಗಿದೆ. ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ, ಅಥವಾ ತಂಡದ ಅಡ್ಮಿನ್ ಅನ್ನು ಕೇಳಿ."},
   "error.staff_account": {"en": "Team accounts can't be used here. Use the team page.", "kn": "ತಂಡದ ಖಾತೆಗಳನ್ನು ಇಲ್ಲಿ ಬಳಸಲು ಆಗುವುದಿಲ್ಲ. ತಂಡದ ಪುಟ ಬಳಸಿ."},
   "error.throttled": {"en": "Too many tries. Please wait a minute and try again.", "kn": "ತುಂಬಾ ಪ್ರಯತ್ನಗಳು. ಒಂದು ನಿಮಿಷ ಕಾದು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ."},
   "error.too_large": {"en": "This file is too big. Take a new photo, or a shorter video.", "kn": "ಈ ಫೈಲ್ ತುಂಬಾ ದೊಡ್ಡದು. ಹೊಸ ಫೋಟೋ ಅಥವಾ ಚಿಕ್ಕ ವಿಡಿಯೋ ತೆಗೆಯಿರಿ."},

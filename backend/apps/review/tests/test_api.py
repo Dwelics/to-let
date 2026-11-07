@@ -165,7 +165,7 @@ class TestSignIn:
         response = self._sign_in(browser, reviewer.username)  # even the right password waits
 
         assert response.status_code == 429
-        assert response.json()["error"] == "throttled"
+        assert response.json()["error"] == "signin_locked"
 
     def test_me_sets_the_csrf_cookie(self, api):
         response = api.get("/api/v1/review/me")
