@@ -21,12 +21,10 @@ copy-deck words for the codes, never "detail".
 
 from __future__ import annotations
 
-import hashlib
 import json
 from uuid import UUID
 
 from django.contrib.auth import authenticate, login, logout
-from django.core.cache import cache
 from django.core.exceptions import ImproperlyConfigured
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -39,7 +37,7 @@ from rest_framework.settings import api_settings
 from rest_framework.throttling import SimpleRateThrottle
 from rest_framework.views import APIView
 
-from apps.accounts.throttles import IpRateThrottle
+from apps.accounts import staff_signin
 from apps.capture import service
 from apps.capture.serializers import (
     AvailabilitySerializer,
@@ -144,20 +142,8 @@ class TeamView(CodedErrors, APIView):
 
 
 #  --- Signing in (P3-I10) -----------------------------------------------------------------------
-
-# Wrong passwords for one staff name, per hour, before that name must wait (guessing guard on
-# top of the per-IP limit; the admin login gets staff 2FA in P4-L01).
-SIGNIN_FAILURES_PER_NAME = 10
-SIGNIN_FAILURE_WINDOW_SECONDS = 3600
-
-
-class TeamSignInThrottle(IpRateThrottle):
-    scope = "team_signin"
-
-
-def _failure_key(username: str) -> str:
-    # A hash, so the cache never holds staff names in clear.
-    return "team-signin-fail:" + hashlib.sha256(username.strip().lower().encode()).hexdigest()
+# The guess limits (per name and per address) are shared by every staff sign-in page, the back
+# office's included: apps/accounts/staff_signin.py (P3-I19). Staff 2FA comes in P4-L01.
 
 
 def is_field_team(user) -> bool:
@@ -166,13 +152,14 @@ def is_field_team(user) -> bool:
 
 class TeamSignInView(CodedErrors, APIView):
     """The staff name and password (ADR-0003: staff never use the phone-OTP login). Answers
-    `wrong_password`, `no_role` (a staff member without the Field team role) or `throttled`.
-    The review screen (P3-I11) signs in the same way, with its own role (`allowed`); the
-    wrong-password count per name is shared, so the two pages give no extra guesses."""
+    `wrong_password`, `no_role` (a staff member without the Field team role), `signin_locked`
+    (10 wrong passwords for this name: an hour) or `throttled` (too many tries from this
+    address). The review screen (P3-I11) signs in the same way, with its own role (`allowed`);
+    both limits are shared with the back office's sign-in, so no page gives extra guesses."""
 
     authentication_classes = ()
     permission_classes = (AllowAny,)
-    throttle_classes = (TeamSignInThrottle,)
+    throttle_classes = (staff_signin.StaffSignInThrottle,)
     allowed = staticmethod(is_field_team)
 
     def post(self, request: Request) -> Response:
@@ -184,16 +171,13 @@ class TeamSignInView(CodedErrors, APIView):
             serializer.validated_data["username"],
             serializer.validated_data["password"],
         )
-        key = _failure_key(name)
-        if cache.get(key, 0) >= SIGNIN_FAILURES_PER_NAME:
-            raise exceptions.Throttled(wait=SIGNIN_FAILURE_WINDOW_SECONDS)
+        if staff_signin.is_locked(name):  # the plain answer; the backend refuses it anyway
+            raise staff_signin.SignInLocked(wait=staff_signin.LOCK_SECONDS)
+        # The backend counts a wrong password and clears the count on a right one.
         user = authenticate(request._request, username=name, password=password)
         if user is None:
-            cache.add(key, 0, SIGNIN_FAILURE_WINDOW_SECONDS)
-            cache.incr(key)
             body = {"detail": "Wrong name or password.", "error": "wrong_password"}
             return Response(body, status=400)
-        cache.delete(key)
         if not self.allowed(user):
             body = {"detail": "Your team role doesn't allow this.", "error": "no_role"}
             return Response(body, status=403)

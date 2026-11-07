@@ -4,6 +4,7 @@ from django.conf import settings
 from django.contrib import admin
 from django.urls import include, path
 
+from apps.accounts.staff_signin import AdminSignInForm
 from apps.capture import views as team_views
 from apps.core import views as core_views
 from apps.review import views as review_views
@@ -12,6 +13,8 @@ from apps.review import views as review_views
 admin.site.site_header = "To-Let ops console"
 admin.site.site_title = "To-Let ops console"
 admin.site.index_title = "Ops console"
+# Its sign-in shares the team pages' guess limits (P3-I19).
+admin.site.login_form = AdminSignInForm
 
 urlpatterns = [
     path("healthz", core_views.healthz, name="healthz"),

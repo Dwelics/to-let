@@ -203,7 +203,8 @@ def python_files(apps: Path) -> list[Path]:
 
 
 def raised_error_codes(apps: Path) -> set[str]:
-    """`code="..."` arguments, and `code = "..."` attributes of exception classes."""
+    """`code="..."` arguments, and `code = "..."` / `default_code = "..."` (DRF exceptions)
+    attributes of exception classes."""
     codes = set()
     for path in python_files(apps):
         tree = ast.parse(path.read_text(encoding="utf-8"))
@@ -216,7 +217,8 @@ def raised_error_codes(apps: Path) -> set[str]:
                 for item in node.body:
                     if (
                         isinstance(item, ast.Assign)
-                        and [getattr(t, "id", None) for t in item.targets] == ["code"]
+                        and [getattr(t, "id", None) for t in item.targets]
+                        in (["code"], ["default_code"])
                         and isinstance(item.value, ast.Constant)
                     ):
                         codes.add(item.value.value)

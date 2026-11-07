@@ -12,7 +12,7 @@ from django.contrib.gis.geos import MultiPolygon, Polygon
 from django.core.cache import cache
 from rest_framework.test import APIClient
 
-from apps.capture import api as team_api
+from apps.accounts import staff_signin
 from apps.capture import views
 from apps.listings.tests.factories import make_locality
 from apps.media import rules
@@ -289,18 +289,20 @@ class TestSignIn:
 
     def test_ten_wrong_passwords_lock_that_name_for_an_hour(self, team):
         client = browser()
-        for _ in range(team_api.SIGNIN_FAILURES_PER_NAME):
+        for _ in range(staff_signin.FAILURES_PER_NAME):
             assert sign_in(client, team.username, "guess").status_code == 400
 
         response = sign_in(client, team.username)  # even the right password must wait
 
-        assert (response.status_code, response.json()["error"]) == (429, "throttled")
+        assert (response.status_code, response.json()["error"]) == (429, "signin_locked")
+        assert response["Retry-After"] == "3600"
+        assert client.get("/api/v1/team/me").json()["error"] == "not_authenticated"
         assert other_member_still_signs_in()
 
     def test_the_wrong_password_count_holds_no_name(self, team):
         sign_in(browser(), team.username, "guess")
 
-        key = team_api._failure_key(team.username)
+        key = staff_signin._key(team.username)
         assert team.username not in key
         assert cache.get(key) == 1
 
@@ -310,21 +312,23 @@ class TestSignIn:
 
         sign_in(client, team.username)
 
-        assert cache.get(team_api._failure_key(team.username)) is None
+        assert cache.get(staff_signin._key(team.username)) is None
 
     def test_tries_per_address_are_limited(self, team, settings):
         settings.REST_FRAMEWORK = {
             **settings.REST_FRAMEWORK,
             "DEFAULT_THROTTLE_RATES": {
                 **settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"],
-                "team_signin": "2/hour",
+                "staff_signin": "2/hour",
             },
         }
         client = browser()
         sign_in(client, team.username, "guess")
         sign_in(client, team.username, "guess")
 
-        assert sign_in(client, team.username).status_code == 429
+        response = sign_in(client, team.username)
+
+        assert (response.status_code, response.json()["error"]) == (429, "throttled")
 
     def test_sign_out_ends_the_session(self, team):
         client = browser()
