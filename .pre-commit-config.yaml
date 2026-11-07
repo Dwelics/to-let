@@ -36,11 +36,11 @@ repos:
         files: '(^|/)\.env(\..+)?$'
         exclude: '(^|/)\.env\.example$'
       - id: only-project-files
-        name: only project files go to git (backend/, scripts/ and the root config files)
+        name: only project files go to git (backend/, scripts/, .github/workflows/ and the root config files)
         language: fail
-        entry: "Only backend/, scripts/ and the root config files go to git; everything else stays local. A new top-level file or folder needs Tejas's OK (then add it here)."
+        entry: "Only backend/, scripts/, .github/workflows/ and the root config files go to git; everything else stays local. A new top-level file or folder needs Tejas's OK (then add it here)."
         files: '.*'
-        exclude: '^(backend/|scripts/|\.editorconfig$|\.env\.example$|\.gitattributes$|\.gitignore$|\.pre-commit-config\.yaml$|README\.md$|docker-compose\.yml$|ruff\.toml$)'
+        exclude: '^(backend/|scripts/|\.github/workflows/|\.editorconfig$|\.env\.example$|\.gitattributes$|\.gitignore$|\.pre-commit-config\.yaml$|README\.md$|docker-compose\.yml$|ruff\.toml$)'
       - id: no-video-files
         name: no video files in git
         language: fail

@@ -13,6 +13,7 @@ Rental home discovery for Bengaluru (pilot: **HSR Layout**). Rent and lease (bho
 | `local/` | **Local only — not in git:** personal tools and their output |
 | `backend/` | Django code: apps in `backend/apps/`, settings in `backend/config/`, tests next to the code |
 | `scripts/` | Small helpers that run on your laptop (`make_env.py`, `check_docs.py`, `check_copy_deck.py`, `render_designs.py`) |
+| `.github/workflows/` | CI: GitHub Actions checks every push and pull request (see "CI" below) |
 | `docker-compose.yml` | Local stack: `web` (Django), `db` (PostgreSQL + PostGIS), `storage` (RustFS, S3-compatible) |
 | `.env.example` | Template for your own `.env` (never commit `.env`) |
 
@@ -129,6 +130,8 @@ Give a teammate a role by ticking the group on their user page. Superusers can d
 
 **Phones, exact addresses and map pins are hidden.** Click **Show** to see one; every Show is in the audit log (ops admin: Core → Audit logs).
 
+**A phone number locked after 100 wrong login codes in a row** (P3-I12): when someone calls, an ops admin opens Accounts → Phone login locks, types the caller's number in the search box, ticks the row and picks **Unlock the login of the selected numbers**. The lock and the unlock are in the audit log.
+
 **A listing's page has a "Review and status" panel.** Its buttons call `apps/listings/lifecycle.py`, which checks your role and writes the history.
 
 ## Words and screen designs (D-34)
@@ -232,6 +235,14 @@ Invoke-RestMethod "$api/me" -Headers @{ Authorization = "Bearer $($login.access_
 Mac/Linux/Git Bash: `curl -s -X POST localhost:8000/api/v1/auth/otp/request -H 'Content-Type: application/json' -d '{"phone":"98765 43210"}'`
 (same JSON bodies). All endpoints: `docs/data-model-v1.md` §6. Wrong codes, limits and errors return
 `{"detail": "...", "error": "<code>"}`.
+
+## CI (GitHub Actions)
+
+Every push to `main` and every pull request runs `.github/workflows/ci.yml` on GitHub: it builds the same
+Docker image, starts PostGIS and the storage from `docker-compose.yml` with throw-away secrets
+(`scripts/make_env.py`), then runs ruff, `makemigrations --check` and the whole pytest suite. Results:
+the repo's **Actions** tab. The browser tests and the doc checks need `docs/` (local only), so they stay
+on the laptop. Cost: GitHub's free monthly allowance for private repos (it stops at the limit, never charges).
 
 ## Add or upgrade a Python package
 

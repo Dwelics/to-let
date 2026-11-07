@@ -1,0 +1,56 @@
+# Checks every push to main and every pull request (task P3-I09).
+# It runs exactly what a laptop runs: the same Docker image, PostGIS and storage from
+# docker-compose.yml, with random throw-away secrets made by scripts/make_env.py for each run.
+# No repository secrets are used. Cost: GitHub's free monthly allowance for private repos
+# (without a payment method, GitHub stops the runs at the limit; it never charges).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch cancels the older run.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Lint, migrations, tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Get the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Make throw-away secrets for this run
+        run: python3 scripts/make_env.py
+
+      - name: Let the image's user (uid 1000) write caches in the mounted code
+        run: chmod -R a+rwX backend
+
+      - name: Build the image
+        run: docker compose build web
+
+      - name: Start the database and the storage
+        run: docker compose up -d --wait db storage
+
+      - name: Lint (ruff)
+        run: docker compose run --rm -T --no-deps web sh -c "ruff check . && ruff format --check ."
+
+      - name: Every model change has its migration
+        run: docker compose run --rm -T web python manage.py makemigrations --check --dry-run
+
+      - name: Tests (pytest)
+        run: docker compose run --rm -T web pytest -q -p no:cacheprovider
+
+      - name: Service logs (only when a step failed)
+        if: failure()
+        run: docker compose logs --no-color --tail 100 db storage
