@@ -64,6 +64,8 @@ MIDDLEWARE = [
     # Adds a Content-Security-Policy only where a view asks for one (the team app, P3-I10);
     # SECURE_CSP stays empty, so other pages are unchanged.
     "django.middleware.csp.ContentSecurityPolicyMiddleware",
+    # JSON API answers are never cached by a browser or a proxy (P3-T01).
+    "apps.core.middleware.ApiNoStoreMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"

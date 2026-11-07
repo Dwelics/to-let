@@ -108,15 +108,22 @@ def _invalid(fields: dict[str, str]) -> CaptureError:
 # --- Drafts ----------------------------------------------------------------------------------
 
 
-def find(client_ref: UUID) -> Listing:
+def find(client_ref: UUID, *, by: User) -> Listing:
+    """The draft with this reference, if `by` captured it. A draft belongs to the teammate who
+    captured it: another teammate's draft answers "No such draft", the same as one that doesn't
+    exist (P3-T01, object-level authorization)."""
     listing = (
         Listing.objects.select_related("home__locality", "lister")
-        .filter(client_ref=client_ref)
+        .filter(client_ref=client_ref, created_by=by)
         .first()
     )
     if listing is None:
-        raise CaptureError("No such draft.", code="not_found", status=404)
+        raise _no_such_draft()
     return listing
+
+
+def _no_such_draft() -> CaptureError:
+    return CaptureError("No such draft.", code="not_found", status=404)
 
 
 def save_draft(client_ref: UUID, data: dict, *, by: User) -> tuple[Listing, bool]:
@@ -130,6 +137,8 @@ def save_draft(client_ref: UUID, data: dict, *, by: User) -> tuple[Listing, bool
             .first()
         )
         created = listing is None
+        if not created and listing.created_by_id != by.pk:
+            raise _no_such_draft()  # another teammate's draft (see find)
         if created:
             _require_basics(data)
             home = Home(home_type=data["home"]["home_type"], bhk=data["home"]["bhk"])

@@ -261,7 +261,7 @@ class DraftView(TeamView):
     write_needs = WRITE
 
     def get(self, request: Request, client_ref: UUID) -> Response:
-        return Response(service.draft_json(service.find(client_ref)))
+        return Response(service.draft_json(service.find(client_ref, by=request.user)))
 
     def put(self, request: Request, client_ref: UUID) -> Response:
         serializer = DraftSerializer(data=request.data)
@@ -275,7 +275,7 @@ class ConsentView(TeamView):
     write_needs = CONSENT
 
     def post(self, request: Request, client_ref: UUID) -> Response:
-        listing = service.find(client_ref)
+        listing = service.find(client_ref, by=request.user)
         serializer = ConsentSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         answer = serializer.validated_data
@@ -293,7 +293,7 @@ class AvailabilityView(TeamView):
     # READ is enough here: the lifecycle checks update_availability itself.
 
     def post(self, request: Request, client_ref: UUID) -> Response:
-        listing = service.find(client_ref)
+        listing = service.find(client_ref, by=request.user)
         serializer = AvailabilitySerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         answer = serializer.validated_data
@@ -312,5 +312,5 @@ class SubmitView(TeamView):
     # READ is enough here: the lifecycle checks submit_listing itself.
 
     def post(self, request: Request, client_ref: UUID) -> Response:
-        listing = service.send(service.find(client_ref), by=request.user)
+        listing = service.send(service.find(client_ref, by=request.user), by=request.user)
         return Response(service.draft_json(listing))
