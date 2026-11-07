@@ -21,6 +21,7 @@ let running = null;
 let timer = null;
 let failures = 0;
 let again = false; // a file needs another try soon (an upload link ran out)
+let dirty = false; // something changed while the queue was running: run once more right after
 const listeners = new Set();
 export const status = { offline: false, signedOut: false, lastRun: null };
 
@@ -35,18 +36,26 @@ function retryLater() {
   timer = setTimeout(() => syncNow(status.user), wait);
 }
 
-/** Run the queue now (one run at a time; a second call waits for the running one). */
+/** Run the queue now (one run at a time). A call while it runs waits for it, and the queue then
+ * runs once more: a change made meanwhile (an answer, a voice note, Send) may have come after
+ * the running pass looked, and must not wait for the next tap. */
 export function syncNow(user) {
   status.user = user;
   if (!user) return Promise.resolve();
-  if (running) return running;
+  if (running) {
+    dirty = true;
+    return running;
+  }
   running = (async () => {
     clearTimeout(timer);
     again = false;
     try {
-      for (const draft of await allDrafts()) {
-        if (draft.user === user) await syncDraft(draft.ref);
-      }
+      do {
+        dirty = false;
+        for (const draft of await allDrafts()) {
+          if (draft.user === user) await syncDraft(draft.ref);
+        }
+      } while (dirty);
       failures = 0;
       status.offline = false;
       status.signedOut = false;

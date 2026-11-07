@@ -7,7 +7,8 @@
  * and the photos. */
 import { Offline, Refused, api, signedOut } from "./api.js";
 import {
-  CONTACT_PURPOSES, MEDIA_PURPOSE, STEPS, draftFromServer, missing, newDraft, nextStep, previousStep, stepFor,
+  CONTACT_PURPOSES, MEDIA_PURPOSE, STEPS, draftFromServer, filesFromServer, missing, newDraft, nextStep, previousStep,
+  roomFiles, stepFor,
 } from "./draft.js";
 import { areaFor, distanceM } from "./geo.js";
 import { getLanguage, inr, otherLanguage, setLanguage, t, todayIso } from "./i18n.js";
@@ -46,8 +47,15 @@ const state = {
   hasTiles: Boolean(document.body.dataset.tiles), // a tile address is set on the server
   online: navigator.onLine,
   moving: false, // "Move the pin" is on
+  room: null, // F1-17-room (P3-I18): the room whose photos show ("video" for the short video)
 };
 const urls = new Map(); // file id -> object URL of its photo or voice note (freed when the draft closes)
+// P3-I18: short-lived links to the small pictures (and the voice note) of files our side already
+// has but this phone no longer holds. Kept in memory only, never saved; each one is logged there.
+const links = new Map(); // media id -> {url, at}
+const asked = new Map(); // media id -> when we last asked (a link not given yet isn't asked again at once)
+const LINK_LIFE_MS = 50 * 60 * 1000; // the server's links live an hour (apps/media/rules.py VIEW_URL_TTL)
+const ASK_AGAIN_MS = 60 * 1000;
 let pendingTake = null;
 
 /* ---- Drawing ---------------------------------------------------------------------------- */
@@ -58,6 +66,7 @@ function build() {
     case "list": return screens.listScreen(state);
     case "step": return screens.stepScreen(state);
     case "photo_check": return screens.photoCheckScreen(state);
+    case "room": return screens.roomScreen(state);
     case "sent": return screens.sentScreen(state);
     case "offline": return screens.offlineScreen(state);
     case "consent": return screens.consentErrorScreen(state);
@@ -90,6 +99,51 @@ function render() {
   for (const bar of app.querySelectorAll("[data-pct]")) bar.style.width = `${bar.dataset.pct}%`;
   const holder = app.querySelector("[data-map]");
   if (holder) showStreetMap(holder);
+  loadLinks();
+}
+
+/* ---- Pictures our side has, for a home reopened from there (P3-I18) -------------------------- */
+
+function linkFor(file) {
+  const link = file.media?.id ? links.get(file.media.id) : null;
+  return link && Date.now() - link.at < LINK_LIFE_MS ? link.url : null;
+}
+
+/** The files the open screen shows as pictures (or plays): the board photo on F1-02, the voice
+ * note on F1-19, one room's photos (or the video) on F1-17-room. */
+function shownFiles() {
+  if (!state.draft) return [];
+  if (state.view === "room") return roomFiles(state.files, state.room);
+  if (state.view !== "step") return [];
+  if (state.draft.step === "board") return state.files.filter((f) => f.kind === "board_photo");
+  if (state.draft.step === "note") return state.files.filter((f) => f.kind === "voice_note");
+  return [];
+}
+
+/** Ask our side for links to what the open screen shows but this phone no longer holds (a home
+ * reopened from there, or photos sent before the app was reopened). Only those files, only
+ * when online; the server logs every link it gives. No answer: the icons stay. */
+async function loadLinks() {
+  const ref = state.draft?.ref;
+  if (!ref || !state.draft.server || !navigator.onLine) return;
+  const now = Date.now();
+  const wanted = shownFiles()
+    .filter((f) => f.media?.id && f.state === "sent" && !f.url && now - (asked.get(f.media.id) || 0) > ASK_AGAIN_MS)
+    .map((f) => f.media.id);
+  if (!wanted.length) return;
+  wanted.forEach((id) => asked.set(id, now));
+  let answer;
+  try {
+    answer = await api("POST", `team/drafts/${ref}/media-links`, { media: wanted });
+  } catch (error) {
+    if (signedOut(error)) syncStatus.signedOut = true;
+    return;
+  }
+  const at = Date.now();
+  for (const [id, url] of Object.entries(answer.links || {})) links.set(id, { url, at });
+  if (state.draft?.ref !== ref) return;
+  state.files = await withUrls(await liveFiles(ref));
+  renderSoon();
 }
 
 /* ---- The street map on F1-03 (P3-I15) --------------------------------------------------------- */
@@ -143,15 +197,20 @@ function renderSoon() {
 
 /* ---- Loading what the screens show -------------------------------------------------------- */
 
+/** A draft's files as the screens show them: not those deleted here and waiting for the queue to
+ * delete them on our side too ("removing"). */
+const liveFiles = async (ref) => (await store.filesOf(ref)).filter((f) => f.state !== "removing");
+
 async function loadDraft(ref) {
   state.draft = (await store.getDraft(ref)) || null;
-  state.files = state.draft ? await withUrls(await store.filesOf(ref)) : [];
+  state.files = state.draft ? await withUrls(await liveFiles(ref)) : [];
 }
 
+/** Each file's picture: its blob on this phone, else a link from our side (P3-I18), else none. */
 async function withUrls(files) {
   for (const file of files) {
     if (file.blob && !urls.has(file.id) && file.kind !== "clip") urls.set(file.id, URL.createObjectURL(file.blob));
-    file.url = urls.get(file.id) || null;
+    file.url = urls.get(file.id) || linkFor(file);
   }
   return files;
 }
@@ -165,7 +224,7 @@ async function loadList() {
   const drafts = (await store.allDrafts()).filter((d) => d.user === state.me?.user);
   drafts.sort((x, y) => y.updatedAt.localeCompare(x.updatedAt));
   state.local = [];
-  for (const draft of drafts) state.local.push({ draft, files: await withUrls(await store.filesOf(draft.ref)) });
+  for (const draft of drafts) state.local.push({ draft, files: await withUrls(await liveFiles(draft.ref)) });
   state.serverDrafts = (await store.getMeta(`server:${state.me?.user}`, [])) || [];
   state.waiting = await waitingCount(state.me?.user);
 }
@@ -408,7 +467,7 @@ async function next() {
 
 async function back() {
   const quiet = { push: false }; // going back never adds history
-  if (["photo_check", "consent", "offline", "signout"].includes(state.view)) {
+  if (["photo_check", "consent", "offline", "signout", "room"].includes(state.view)) {
     if (state.draft) await goTo(state.draft.step, quiet);
     else await show("list");
     return;
@@ -451,8 +510,37 @@ async function open(ref) {
 async function openServer(ref) {
   const server = (state.serverDrafts || []).find((s) => s.client_ref === ref);
   if (!server?.editable) return;
+  // Its files first, then the draft, so a draft on this phone always has them (P3-I18). A file
+  // already here (e.g. deleted and waiting to go) stays as it is.
+  for (const file of filesFromServer(server)) {
+    if (!(await store.getFile(file.id))) await store.putFile(file);
+  }
   await store.putDraft(draftFromServer(server, state.me.user));
   await open(ref);
+}
+
+/** F1-17-room (P3-I18): one room's photos (or the short video): see them, delete one that is
+ * not good, take another. Back returns to the checklist (F1-17). */
+async function showRoom(room) {
+  leaveVoice();
+  if (!(state.view === "room" && state.room === room)) pushHistory();
+  state.view = "room";
+  state.room = room;
+  state.showMissing = false;
+  render();
+  app.querySelector(".content")?.scrollTo(0, 0);
+}
+
+/** Delete one photo or video: here at once; one our side already has is deleted there too by
+ * the queue (audited there as media.remove). */
+async function deleteMedia(id) {
+  const file = state.files.find((f) => f.id === id);
+  if (!file) return;
+  await dropFile(file);
+  await change((d) => (d.updatedAt = new Date().toISOString()));
+  state.files = await withUrls(await liveFiles(state.draft.ref));
+  state.waiting = await waitingCount(state.me.user);
+  render();
 }
 
 /* ---- The pin: the phone's location --------------------------------------------------------------- */
@@ -526,17 +614,18 @@ async function fileChosen(input) {
     state: "waiting",
   };
   if (kind === "board_photo") {
-    // One board photo: a new shot replaces one that has not gone yet.
-    for (const old of state.files.filter((f) => f.kind === "board_photo" && f.state !== "sent")) await store.deleteFile(old.id);
+    // One board photo: a new shot replaces the old one (deleted on our side too, if it went).
+    for (const old of state.files.filter((f) => f.kind === "board_photo")) await dropFile(old);
   }
   const flags = kind === "photo" ? await checkPhoto(chosen) : [];
   record.kept = kind !== "photo" || flags.length === 0;
   await store.putFile(record);
   await change((d) => (d.updatedAt = new Date().toISOString()));
-  state.files = await withUrls(await store.filesOf(state.draft.ref));
+  state.files = await withUrls(await liveFiles(state.draft.ref));
   state.waiting = await waitingCount(state.me.user);
   if (flags.length) {
-    state.check = { fileId: record.id, flags };
+    // From a room's own screen (F1-17-room), the photo check leads back there.
+    state.check = { fileId: record.id, flags, room: state.view === "room" ? state.room : null };
     state.view = "photo_check";
     render();
     return;
@@ -551,10 +640,12 @@ async function keepPhoto(keep) {
   if (!keep && file) take("photo", file.room); // "Take again" opens the camera at once (same tap)
   if (keep) await store.patchFile(id, (f) => (f.kept = true));
   else await store.deleteFile(id);
-  state.files = await withUrls(await store.filesOf(state.draft.ref));
+  state.files = await withUrls(await liveFiles(state.draft.ref));
+  const room = state.check.room;
   state.check = null;
   kick(200);
-  await goTo("photos");
+  if (room) return showRoom(room);
+  return goTo("photos");
 }
 
 /* ---- The voice note (F1-19, P3-I14) -------------------------------------------------------------- */
@@ -620,7 +711,7 @@ async function saveVoice(ref, { blob, type, seconds }) {
   kick(); // the queue sends it soon
   if (state.draft?.ref !== ref) return;
   state.draft = await store.getDraft(ref);
-  state.files = await withUrls(await store.filesOf(ref));
+  state.files = await withUrls(await liveFiles(ref));
   render();
 }
 
@@ -646,7 +737,7 @@ async function deleteVoice(id) {
   await dropFile(file);
   await change((d) => (d.updatedAt = new Date().toISOString())); // the queue deletes it there
   state.voice = { status: "idle" };
-  state.files = await withUrls(await store.filesOf(state.draft.ref));
+  state.files = await withUrls(await liveFiles(state.draft.ref));
   render();
 }
 
@@ -794,6 +885,8 @@ async function signOut(confirmed) {
     return show("signout");
   }
   await api("POST", "team/signout", {}).catch(() => null);
+  links.clear();
+  asked.clear();
   state.me = null;
   await store.setMeta("me", null);
   state.signin = {};
@@ -871,6 +964,8 @@ app.addEventListener("click", async (event) => {
     case "voice_play": return togglePlay(target.dataset.id);
     case "fix_voice": return playFixVoice();
     case "voice_delete": return deleteVoice(target.dataset.id);
+    case "room": return showRoom(target.dataset.room);
+    case "media_delete": return deleteMedia(target.dataset.id);
     case "new": return startNew();
     case "open": return open(target.dataset.ref);
     case "open_server": return openServer(target.dataset.ref);
@@ -1025,6 +1120,10 @@ window.toletTeam = {
     moving: state.moving,
     // How far the pin was moved by hand from the phone's location (metres), or null.
     movedBy: state.draft?.a.location?.moved && state.draft.a.gps ? distanceM(state.draft.a.gps, state.draft.a.location) : null,
+    room: state.view === "room" ? state.room : null,
+    // The open board's files as the screens show them (P3-I18): from our side or this phone,
+    // and whether a picture shows. No numbers, no links.
+    files: state.files.map((f) => ({ kind: f.kind, room: f.room, state: f.state, fromServer: Boolean(f.fromServer), picture: Boolean(f.url) })),
   }),
   /** What is playing now: how far it got (seconds), so the test hears it play. */
   audio: () => (player ? { time: player.currentTime, duration: player.duration, paused: player.paused } : null),

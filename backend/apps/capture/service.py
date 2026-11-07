@@ -33,12 +33,24 @@ from apps.listings.models import (
     Source,
 )
 from apps.media import pipeline
-from apps.media.models import ListingMedia, MediaKind, MediaStatus
+from apps.media.models import VOICE_KINDS, ListingMedia, MediaKind, MediaStatus
 from apps.privacy.models import ConsentMethod, ConsentPurpose, ConsentRecord
 
 # The phone may change a draft only before Send, or after a reviewer sent it back.
 EDITABLE_STATES = frozenset({PublicationState.DRAFT, PublicationState.NEEDS_CORRECTION})
 SENT_STATES = frozenset({PublicationState.SUBMITTED, PublicationState.IN_REVIEW})
+# What a home reopened on the phone lists from our side (P3-I18): the teammate's own captures.
+# Not the reviewer's spoken note (it plays through fix_voice_url), not unfinished or failed files.
+PHONE_MEDIA_KINDS = (
+    MediaKind.PHOTO,
+    MediaKind.CLIP,
+    MediaKind.BOARD_PHOTO,
+    MediaKind.VOICE_NOTE,
+)
+PHONE_MEDIA_STATES = (MediaStatus.UPLOADED, MediaStatus.PROCESSING, MediaStatus.READY)
+# The phone's browser must not keep these files after the screen closes: the board photo shows
+# the owner's number, and the phone forgets a home's photos once it is sent (ADR-0007 §5a).
+PHONE_LINK_CACHE = "private, no-store"
 # The permissions read aloud on the capture call (F1-15, F1-16; D-26, D-37).
 CAPTURE_PURPOSES = (
     ConsentPurpose.CONTACT_CALL,
@@ -408,6 +420,59 @@ def fix_voice_url(listing: Listing, *, by: User) -> str:
     return link
 
 
+def phone_media(listing: Listing) -> list[dict]:
+    """The home's photos, videos, board photo and our teammate's voice note, for the phone to
+    list when the home is reopened from our side (P3-I18: after a Send back, or on a new phone).
+    Codes only: the pictures themselves come through media_links, each one logged."""
+    if listing.publication_state not in EDITABLE_STATES:
+        return []
+    items = listing.media.filter(kind__in=PHONE_MEDIA_KINDS, status__in=PHONE_MEDIA_STATES)
+    return [
+        {
+            "id": media.public_id,
+            "kind": media.kind,
+            "room": media.room,
+            "room_number": media.room_number,
+            "status": media.status,
+            "duration_seconds": media.duration_seconds,
+        }
+        for media in items.order_by("position", "pk")
+    ]
+
+
+def media_links(listing: Listing, wanted: list[str], *, by: User) -> dict[str, str]:
+    """Short-lived links to what the phone shows of the teammate's own home while it can still
+    be changed (the caller found it with `find(..., by=)`): the small picture of a photo, a
+    video or the board photo, and the sound of the teammate's voice note. Never an original or
+    a big copy. The field team has no private-media permission: this narrow rule covers only
+    their own home, and every link is logged (`media.view_own_capture`, P3-I18). Items not
+    ready yet, not this home's or not the phone's kinds get no link."""
+    if listing.publication_state not in EDITABLE_STATES:
+        raise CaptureError(
+            "This home was sent already; a reviewer must send it back first.",
+            code="not_editable",
+            status=409,
+        )
+    items = listing.media.filter(
+        public_id__in=set(wanted), kind__in=PHONE_MEDIA_KINDS, status=MediaStatus.READY
+    ).order_by("position", "pk")
+    links: dict[str, str] = {}
+    with transaction.atomic():  # every link given is logged, or none is given
+        for media in items:
+            copy = "voice" if media.kind in VOICE_KINDS else "thumb"
+            link = pipeline.view_url(media, copy, cache_control=PHONE_LINK_CACHE)
+            if not link:
+                continue
+            audit.record(
+                actor=by,
+                action="media.view_own_capture",
+                target=media,
+                changes={"listing": listing.public_id, "copy": copy},
+            )
+            links[media.public_id] = link
+    return links
+
+
 def _last_send_back(listing: Listing):
     return (
         audit.history_for(listing)
@@ -459,6 +524,7 @@ def draft_json(listing: Listing) -> dict:
         "listing": {name: _plain(getattr(listing, name)) for name in LISTING_FIELDS},
         "consents": {purpose: purpose in active for purpose in CAPTURE_PURPOSES},
         "missing": lifecycle.missing_for_submit(listing),
+        "media": phone_media(listing),
         "fix": fix_note(listing),
         "editable": listing.publication_state in EDITABLE_STATES,
         "updated_at": listing.updated_at.isoformat(),

@@ -9,6 +9,9 @@ GET  team/drafts/{client_ref}             one draft
 PUT  team/drafts/{client_ref}             create it (pin + size + type) or change answers
 POST team/drafts/{client_ref}/consents    the owner's spoken Yes / No to one permission
 POST team/drafts/{client_ref}/availability  when the home is free, as told on the call
+POST team/drafts/{client_ref}/fix-voice   the reviewer's spoken note of a sent-back home (P3-I17)
+POST team/drafts/{client_ref}/media-links  the small pictures (and the voice note) of my own
+                                          home, each link logged (P3-I18)
 POST team/drafts/{client_ref}/submit      Send (lifecycle.submit)
 
 Staff with the Field team role only (ADR-0006), logged in with the staff password (session
@@ -42,11 +45,13 @@ from apps.capture.serializers import (
     AvailabilitySerializer,
     ConsentSerializer,
     DraftSerializer,
+    MediaLinksSerializer,
     SignInSerializer,
 )
 from apps.capture.service import CaptureError
 from apps.listings.lifecycle import TransitionError
 from apps.listings.models import Locality
+from apps.media import rules
 
 # What each kind of call needs (the Field team role holds all of them; apps/ops/roles.py).
 READ = ("listings.view_listing",)
@@ -315,6 +320,19 @@ class FixVoiceView(TeamView):
     def post(self, request: Request, client_ref: UUID) -> Response:
         listing = service.find(client_ref, by=request.user)
         return Response({"url": service.fix_voice_url(listing, by=request.user)})
+
+
+class MediaLinksView(TeamView):
+    """The small pictures (and the voice note) of the teammate's own home, for the screens of a
+    home reopened from our side (P3-I18): `{"links": {id: url}, "expires_in"}`, each link
+    logged. POST, so a link is never kept by a cache."""
+
+    def post(self, request: Request, client_ref: UUID) -> Response:
+        listing = service.find(client_ref, by=request.user)
+        serializer = MediaLinksSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        links = service.media_links(listing, serializer.validated_data["media"], by=request.user)
+        return Response({"links": links, "expires_in": int(rules.VIEW_URL_TTL.total_seconds())})
 
 
 class SubmitView(TeamView):

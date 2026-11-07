@@ -316,6 +316,20 @@ button.rowitem { cursor: pointer; }
 .shot.small { height: 10rem; }
 /* Room rows (F1-17): still 48 px targets, a little closer together. */
 .rows.rooms .rowitem { min-height: 3rem; padding: 0.125rem 0; }
+/* One room's photos (F1-17-room, P3-I18): big enough to judge a photo, Delete beside it. */
+.media-row { padding: 0.5rem 0; }
+.media-img {
+  width: 9.5rem;
+  height: 7.125rem;
+  flex: none;
+  border-radius: 0.625rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--placeholder);
+  color: var(--on-placeholder);
+  object-fit: cover;
+}
 .pinmap { width: 100%; height: 9rem; border-radius: 0.75rem; background: #e4ebe6; flex: none; }
 .pinmap .area { fill: rgba(11, 87, 208, 0.08); stroke: #0b57d0; stroke-width: 2; vector-effect: non-scaling-stroke; }
 .pinmap .acc { fill: rgba(11, 87, 208, 0.18); }

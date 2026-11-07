@@ -12,7 +12,8 @@ end. TEST DATA ONLY: one Field team member with the password the script chose.
 
 Talk to it on stdin, one command per line; each answer is one JSON line on stdout:
 - report                 what the server holds now (listings, permissions, photos, voice notes,
-                         audit)
+                         audit; P3-I18: the links the phone got to its own files, and the
+                         files deleted)
 - withdraw_photos <ref>  the owner's photo permission is withdrawn (for screen F1-23)
 - send_back <ref>        a reviewer sends that home back with a typed note (P3-I16) and a
                          spoken note (P3-I17: a made-up tone, processed like a real one)
@@ -123,6 +124,12 @@ def report() -> dict:
                     listing.media.values_list("kind", "room", "status"),
                     key=lambda row: (row[0], row[1]),
                 ),
+                # P3-I18: which files exactly (a photo deleted on the phone must be gone here).
+                "media_ids": list(
+                    listing.media.order_by("position", "pk").values_list(
+                        "kind", "room", "public_id"
+                    )
+                ),
                 "voice_notes": [
                     voice_note(note) for note in listing.media.filter(kind="voice_note")
                 ],
@@ -137,7 +144,28 @@ def report() -> dict:
             "actor__username", flat=True
         )
     )
-    return {"listings": listings, "audit_changes": audit, "listens": listens}
+    # P3-I18: every link the phone got to a home's own files (one audit row each), and every
+    # file deleted (who, which kind).
+    kinds = dict(ListingMedia.objects.values_list("pk", "kind"))
+    own_views = [
+        [row.actor.username, kinds.get(int(row.target_id), "gone"), row.changes.get("copy")]
+        for row in AuditLog.objects.filter(action="media.view_own_capture")
+        .select_related("actor")
+        .order_by("pk")
+    ]
+    removed = [
+        [row.actor.username, str(row.changes.get("media", ["?"])[0]).split(":")[0]]
+        for row in AuditLog.objects.filter(action="media.remove")
+        .select_related("actor")
+        .order_by("pk")
+    ]
+    return {
+        "listings": listings,
+        "audit_changes": audit,
+        "listens": listens,
+        "own_views": own_views,
+        "removed": removed,
+    }
 
 
 def voice_note(note: ListingMedia) -> dict:

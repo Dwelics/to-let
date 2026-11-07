@@ -71,6 +71,7 @@ ROUTES: dict[str, str] = {
     "team-draft-availability": TEAM,
     "team-draft-submit": TEAM,
     "team-draft-fix-voice": TEAM,
+    "team-draft-media-links": TEAM,
     "review-me": REVIEW,
     "review-queue": REVIEW,
     "review-home": REVIEW,
@@ -212,9 +213,11 @@ def test_a_teammate_cannot_open_or_change_another_teammates_draft():
         other.post(f"{draft}/consents", {}, format="json"),
         other.post(f"{draft}/availability", {}, format="json"),
         other.post(f"{draft}/submit", {}, format="json"),
+        other.post(f"{draft}/fix-voice", {}, format="json"),
+        other.post(f"{draft}/media-links", {"media": ["abc123def456"]}, format="json"),
     ]
 
-    assert [a.status_code for a in answers] == [404] * 5  # the same as "no such draft"
+    assert [a.status_code for a in answers] == [404] * 7  # the same as "no such draft"
     listing = Listing.objects.select_related("home").get(client_ref=ref)
     assert (listing.home.bhk, listing.publication_state) == ("2bhk", PublicationState.DRAFT)
     assert not ConsentRecord.objects.exists()

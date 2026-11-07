@@ -185,13 +185,20 @@ class TestStreetMap:
     # scripts/fetch_leaflet.py: Leaflet 1.9.4's dist/leaflet.js, checked against npm + jsDelivr.
     LEAFLET_SHA256 = "db49d009c841f5ca34a888c96511ae936fd9f5533e90d8b2c4d57596f4e5641a"
 
-    def test_the_map_tiles_are_the_only_images_from_elsewhere(self, client, settings):
+    def test_the_map_tiles_and_our_storage_are_the_only_images_from_elsewhere(
+        self, client, settings
+    ):
         settings.TEAM_MAP_TILES = self.OSM
+        settings.S3_PUBLIC_ENDPOINT_URL = "https://media.example.in/bucket"
 
         response = client.get("/team/")
 
         policy = response["Content-Security-Policy"]
-        assert "img-src 'self' blob: data: https://tile.openstreetmap.org;" in policy
+        # Our storage: the small pictures of a home reopened from our side (P3-I18).
+        assert (
+            "img-src 'self' blob: data: https://media.example.in https://tile.openstreetmap.org;"
+            in policy
+        )
         assert f'data-tiles="{self.OSM}"' in response.content.decode()
 
     @pytest.mark.parametrize(
@@ -199,10 +206,14 @@ class TestStreetMap:
     )
     def test_no_https_tile_address_means_no_street_map(self, client, settings, address):
         settings.TEAM_MAP_TILES = address
+        settings.S3_PUBLIC_ENDPOINT_URL = "https://media.example.in/bucket"
 
         response = client.get("/team/")
 
-        assert "img-src 'self' blob: data:;" in response["Content-Security-Policy"]
+        assert (
+            "img-src 'self' blob: data: https://media.example.in;"
+            in response["Content-Security-Policy"]
+        )
         assert 'data-tiles=""' in response.content.decode()
 
     def test_a_new_tile_address_gives_a_new_version(self, settings):

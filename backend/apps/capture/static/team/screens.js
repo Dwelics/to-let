@@ -2,7 +2,7 @@
  * (docs/screens/designs/F1-field-capture/README.md). Each returns {id, top, body, bottom} and
  * how the design checks should read it (kind, steps, scroll). Pure drawing: app.js keeps the
  * state and handles the taps. */
-import { CONTACT_PURPOSES, MEDIA_PURPOSE, ROOMS, missing, position, stepsLeft } from "./draft.js";
+import { CONTACT_PURPOSES, MEDIA_PURPOSE, ROOMS, missing, position, roomFiles, stepsLeft } from "./draft.js";
 import { formatDate, has, inr, likelyDates, months, otherLanguage, t, todayIso } from "./i18n.js";
 import { distanceM, pinDrawing } from "./geo.js";
 import {
@@ -159,9 +159,13 @@ export function listScreen(state) {
 
 function boardStep(state) {
   const board = state.files.find((f) => f.kind === "board_photo");
+  // A board photo our side has but this phone no longer holds shows once its small picture
+  // arrives (P3-I18); until then (or without internet) the screen says it is sent.
   const picture = board?.url
     ? `<div class="photo shot" data-input><img src="${esc(board.url)}" alt="${esc(t("choice.media_kind.board_photo"))}"></div>`
-    : `<div class="photo viewfinder" data-input><div class="frame"></div>${icon("photo_camera", "big-icon")}</div>`;
+    : board
+      ? `<div class="photo shot small" data-input>${icon("photo_camera", "big-icon")}</div>` + fact("check_circle", t("capture.board.sent"), "ok")
+      : `<div class="photo viewfinder" data-input><div class="frame"></div>${icon("photo_camera", "big-icon")}</div>`;
   return {
     id: "F1-02",
     body:
@@ -507,9 +511,16 @@ function photosOkStep() {
 
 const ROOM_ICON = { hall: "weekend", bedroom: "bed", kitchen: "kitchen", bathroom: "bathtub" };
 
+/** The tap on a checklist row: a room with photos opens its own screen (see them, delete one,
+ * take another, P3-I18); a room without any opens the camera at once. */
+const rowAction = (has, room, kind) =>
+  has ? `data-action="room" data-room="${room}"` : `data-action="take" data-kind="${kind}" data-room="${kind === "clip" ? "other" : room}"`;
+
 function photosStep(state) {
   const photos = state.files.filter((f) => f.kind === "photo" && f.kept);
-  const rows = ROOMS.map((room) => {
+  // Rooms beyond the checklist's four can come from our side (a home reopened, P3-I18).
+  const extra = [...new Set(photos.map((f) => f.room))].filter((room) => room && !ROOMS.includes(room));
+  const rows = [...ROOMS, ...extra].map((room) => {
     const mine = photos.filter((f) => f.room === room);
     const failed = mine.find((f) => f.state === "failed");
     const good = mine.filter((f) => f.state !== "failed").length;
@@ -518,7 +529,7 @@ function photosStep(state) {
       : good
         ? ["check_circle", t("capture.photos.done", { n: good }), "ok"]
         : ["radio_button_unchecked", t("capture.photos.todo"), "muted"];
-    return `<button type="button" class="rowitem" data-action="take" data-kind="photo" data-room="${room}">${icon(ROOM_ICON[room])}<div class="grow strong">${esc(t(`choice.room.${room}`))}</div>${fact(statusIcon, status, cls)}</button>`;
+    return `<button type="button" class="rowitem" ${rowAction(mine.length > 0, room, "photo")}>${icon(ROOM_ICON[room] || "photo_camera")}<div class="grow strong">${esc(t(`choice.room.${room}`))}</div>${fact(statusIcon, status, cls)}</button>`;
   });
   const nextRoom = ROOMS.find((room) => !photos.some((f) => f.room === room && f.state !== "failed"));
   const clip = state.files.find((f) => f.kind === "clip");
@@ -529,7 +540,7 @@ function photosStep(state) {
       ? ["warning", t(clip.error || "error.server"), "bad"]
       : ["check_circle", t("capture.photos.video_added"), "ok"];
   rows.push(
-    `<button type="button" class="rowitem" data-action="take" data-kind="clip" data-room="other">${icon("videocam")}<div class="grow strong">${esc(t("capture.photos.video"))}</div>${fact(clipIcon, clipStatus, clipCls)}</button>`,
+    `<button type="button" class="rowitem" ${rowAction(Boolean(clip), "video", "clip")}>${icon("videocam")}<div class="grow strong">${esc(t("capture.photos.video"))}</div>${fact(clipIcon, clipStatus, clipCls)}</button>`,
   );
   const main = nextRoom
     ? button("primary", "photo_camera", t("capture.photos.take_room", { room: t(`choice.room.${nextRoom}`) }), { action: "take", kind: "photo", room: nextRoom })
@@ -572,6 +583,51 @@ export function photoCheckScreen(state) {
     bottom:
       button("primary", "photo_camera", t("capture.camera.retake"), { action: "retake" }) +
       button("outline", "check", t("capture.camera.keep"), { action: "keep" }),
+  };
+}
+
+/* F1-17-room (P3-I18): one room's photos (or the short video), opened from its row on F1-17.
+ * The teammate sees what was taken, deletes one that is not good and takes another, e.g. the
+ * photo a reviewer asked to redo. Photos our side already has show as small pictures through
+ * logged links (app.js); without internet an icon stands in, and Delete still works. */
+
+function mediaRow(file, name) {
+  const picture = file.url
+    ? `<img class="media-img" src="${esc(file.url)}" alt="${esc(name)}">`
+    : `<div class="media-img">${icon(file.kind === "clip" ? "videocam" : "photo_camera", "big-icon")}</div>`;
+  const status = file.state === "failed"
+    ? fact("warning", t(file.error || "error.server"), "bad")
+    : file.kind === "clip"
+      ? fact("check_circle", t("capture.photos.video_added"), "ok")
+      : "";
+  const words = t("capture.photos.delete");
+  const remove =
+    `<button type="button" class="btn-link danger" data-action="media_delete" data-id="${esc(file.id)}" aria-label="${esc(`${words} · ${name}`)}">` +
+    `${icon("delete")}<span>${esc(words)}</span></button>`;
+  return `<div class="rowitem media-row">${picture}<div class="grow">${status}</div>${remove}</div>`;
+}
+
+export function roomScreen(state) {
+  const video = state.room === "video";
+  const roomWord = video ? t("capture.photos.video_title") : t(`choice.room.${state.room}`);
+  const items = roomFiles(state.files, state.room);
+  const rows = items.map((file, index) => mediaRow(file, `${roomWord} · ${index + 1}`));
+  const main = video
+    ? button("primary", "videocam", t("capture.photos.take_video"), { action: "take", kind: "clip", room: "other" })
+    : button("primary", "photo_camera", t("capture.photos.take_room", { room: roomWord }), { action: "take", kind: "photo", room: state.room });
+  return {
+    id: "F1-17-room",
+    kind: "app",
+    steps: true,
+    tight: true,
+    scroll: items.length > 1,
+    top: top(),
+    body:
+      stageBar("photos") +
+      title(video ? roomWord : t("capture.photos.room_title", { room: roomWord })) +
+      p(t("capture.photos.room_hint"), "muted") +
+      (rows.length ? `<div class="rows" data-input>${rows.join("")}</div>` : p(t("capture.photos.todo"), "muted")),
+    bottom: main,
   };
 }
 
@@ -665,7 +721,8 @@ function checkStep(state) {
   const second = lease
     ? `${t("choice.listing_type.lease")} · ${askOwner(a.lease_months, months(a.lease_months))}`
     : askOwner(a.deposit, t("listing.deposit", { amount: inr(a.deposit) }));
-  const photos = draft.imported
+  // A home reopened from our side counts the photos that came along too (P3-I18).
+  const photos = draft.imported && !draft.serverMedia
     ? t("capture.photos.title")
     : t("listing.photo_count", { n: files.filter((f) => f.kind === "photo" && f.kept && f.state !== "failed").length });
   // "1 voice note · Your note" (as designed), or the step's question when there is neither.

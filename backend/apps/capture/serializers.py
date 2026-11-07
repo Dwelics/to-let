@@ -21,6 +21,7 @@ from apps.listings.models import (
     VisitTime,
     WaterSource,
 )
+from apps.media import rules
 
 MAX_AMOUNT = 100_000_000  # ₹10 crore: anything bigger is a typo
 
@@ -128,6 +129,16 @@ class AvailabilitySerializer(serializers.Serializer):
     available_from = serializers.DateField(allow_null=True, required=False)
     occupied_until = serializers.DateField(allow_null=True, required=False)
     occurred_at = serializers.DateTimeField()
+
+
+class MediaLinksSerializer(serializers.Serializer):
+    """The items of the home whose pictures (or voice note) the phone's screen shows (P3-I18)."""
+
+    media = serializers.ListField(
+        child=serializers.CharField(max_length=12),
+        allow_empty=False,
+        max_length=rules.MAX_MEDIA_PER_LISTING,
+    )
 
 
 class SignInSerializer(serializers.Serializer):

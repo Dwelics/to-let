@@ -51,13 +51,15 @@ export function newDraft(user) {
 }
 
 /** A home a reviewer sent back (needs fixing): made editable on this phone from the server's
- * answers. The full owner number and the exact pin stay on the server. */
+ * answers. The full owner number and the exact pin stay on the server. Its photos, videos,
+ * board photo and voice note come along as files (filesFromServer, P3-I18). */
 export function draftFromServer(server, user) {
   const draft = newDraft(user);
   const { home, listing, lister } = server;
   const a = draft.a;
   draft.ref = server.client_ref;
   draft.imported = true;
+  draft.serverMedia = Array.isArray(server.media); // its files are on this phone: count them here
   draft.server = server;
   if (lister) {
     a.role = lister.role;
@@ -107,6 +109,41 @@ export function draftFromServer(server, user) {
   for (const step of STEPS) if (step !== "check") draft.done[step] = true;
   draft.step = "check";
   return draft;
+}
+
+/** What our side already has of a home reopened on this phone (P3-I18): its photos, videos,
+ * board photo and our teammate's voice note, as files that are already "sent" and hold no
+ * picture (the screens get small pictures through short-lived links, each one logged).
+ * Deleting one marks it "removing", and the queue deletes it on our side too. */
+export function filesFromServer(server) {
+  return (server.media || []).map((item, order) => ({
+    id: `server-${item.id}`, // the same id every time: opening the home again adds nothing
+    ref: server.client_ref,
+    kind: item.kind,
+    room: item.room || "",
+    blob: null,
+    type: "",
+    size: 0,
+    seconds: item.duration_seconds,
+    order,
+    takenAt: server.updated_at,
+    kept: true,
+    state: "sent",
+    media: { id: item.id, kind: item.kind, status: item.status },
+    fromServer: true,
+  }));
+}
+
+const byOrder = (x, y) =>
+  (x.fromServer ? 0 : 1) - (y.fromServer ? 0 : 1) || (x.order ?? 0) - (y.order ?? 0) || String(x.takenAt).localeCompare(String(y.takenAt));
+
+/** One room's kept photos, or the short videos ("video"): those from our side first, then the
+ * ones taken on this phone, in the order they were made (F1-17-room, P3-I18). */
+export function roomFiles(files, room) {
+  const mine = room === "video"
+    ? files.filter((f) => f.kind === "clip")
+    : files.filter((f) => f.kind === "photo" && f.kept && f.room === room);
+  return mine.sort(byOrder);
 }
 
 /** The draft can go to the server: it has a pin (or the server has one), a size and a type. */
@@ -179,10 +216,11 @@ export function availabilityBody(free) {
 
 const photoCount = (files) => files.filter((f) => f.kind === "photo" && f.state !== "failed").length;
 
-/** What Send still needs, as the API's item codes (copy deck missing.*). A home sent back by
- * a reviewer uses the server's list (its photos are on the server, not on this phone). */
+/** What Send still needs, as the API's item codes (copy deck missing.*). A home reopened from
+ * the server counts its files here too (they came along, P3-I18); one opened before that uses
+ * the server's list. */
 export function missing(draft, files) {
-  if (draft.imported && draft.server) return draft.server.missing || [];
+  if (draft.imported && draft.server && !draft.serverMedia) return draft.server.missing || [];
   const a = draft.a;
   const items = [];
   if (!a.phone && !draft.server?.lister) items.push({ code: "lister" });
