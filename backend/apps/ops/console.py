@@ -200,7 +200,11 @@ class ListingConsoleMixin:
 
 
 # The files only staff with the right role may open, each opening logged.
-PRIVATE_COPIES = {"board": MediaKind.BOARD_PHOTO, "voice": MediaKind.VOICE_NOTE}
+# "voice": our teammate's voice note or the reviewer's spoken note (P3-I17).
+PRIVATE_COPIES = {
+    "board": (MediaKind.BOARD_PHOTO,),
+    "voice": (MediaKind.VOICE_NOTE, MediaKind.REVIEW_NOTE),
+}
 
 
 def open_private_media(user, listing: Listing, media: ListingMedia, what: str) -> str:
@@ -208,8 +212,8 @@ def open_private_media(user, listing: Listing, media: ListingMedia, what: str) -
     photo, or the voice note our reviewers listen to (P3-I14). The back office's link and the
     simple review screen (P3-I11) both come here, so the rules and the audit are the same.
     Raises Http404 (wrong kind) or PermissionDenied (role; the refusal is logged too)."""
-    if what not in ("original", *PRIVATE_COPIES) or PRIVATE_COPIES.get(what, media.kind) != (
-        media.kind
+    if what not in ("original", *PRIVATE_COPIES) or media.kind not in PRIVATE_COPIES.get(
+        what, (media.kind,)
     ):
         raise Http404("No such file.")
     if not user.has_perm("media.view_private_media"):

@@ -14,7 +14,8 @@ Talk to it on stdin, one command per line; each answer is one JSON line on stdou
 - report                 what the server holds now (listings, permissions, photos, voice notes,
                          audit)
 - withdraw_photos <ref>  the owner's photo permission is withdrawn (for screen F1-23)
-- send_back <ref>        a reviewer sends that home back with a note (P3-I16)
+- send_back <ref>        a reviewer sends that home back with a typed note (P3-I16) and a
+                         spoken note (P3-I17: a made-up tone, processed like a real one)
 - quit (or end of input) stop, and clean up
 """
 
@@ -130,7 +131,13 @@ def report() -> dict:
     audit = json.dumps(
         [row.changes for row in AuditLog.objects.filter(action__startswith="capture.")], default=str
     )
-    return {"listings": listings, "audit_changes": audit}
+    # P3-I17: who listened to a reviewer's spoken note (each listen is one audit row).
+    listens = list(
+        AuditLog.objects.filter(action="media.view_review_note").values_list(
+            "actor__username", flat=True
+        )
+    )
+    return {"listings": listings, "audit_changes": audit, "listens": listens}
 
 
 def voice_note(note: ListingMedia) -> dict:
@@ -183,18 +190,36 @@ SEND_BACK_NOTE = "Take the bedroom photo again, in daylight."
 
 
 def send_back(ref: str) -> str:
-    """A reviewer (made here; TEST DATA ONLY) sends the home back to fix, with a note."""
+    """A reviewer (made here; TEST DATA ONLY) sends the home back to fix, with a typed note and
+    a spoken one (P3-I17): a made-up tone, sent and processed the way the review screen does."""
     from apps.listings import lifecycle
+    from apps.media.tests import samples
     from apps.ops.roles import REVIEWER
 
     reviewer, _ = User.objects.get_or_create(
         username="e2e-reviewer", defaults={"is_staff": True, "first_name": "Asha"}
     )
     reviewer.groups.set(Group.objects.filter(name=REVIEWER))
+    reviewer = User.objects.get(pk=reviewer.pk)  # fresh permissions
     listing = Listing.objects.get(client_ref=ref)
+    with tempfile.TemporaryDirectory() as folder:
+        data = samples.make_recording(Path(folder) / "spoken.webm", seconds=3.0).read_bytes()
+    spoken, _ticket = pipeline.start_upload(
+        listing, by=reviewer, kind="review_note", content_type="audio/webm", size_bytes=len(data)
+    )
+    storage.s3_client().put_object(
+        Bucket=settings.S3_MEDIA_BUCKET, Key=spoken.original_key, Body=data
+    )
+    spoken = pipeline.finish_upload(spoken, by=reviewer)
     if listing.publication_state == "submitted":
         lifecycle.start_review(listing, by=reviewer)
-    lifecycle.request_correction(listing, by=reviewer, reason="media_problem", note=SEND_BACK_NOTE)
+    lifecycle.request_correction(
+        listing,
+        by=reviewer,
+        reason="media_problem",
+        note=SEND_BACK_NOTE,
+        voice_note=spoken.public_id,
+    )
     return listing.publication_state
 
 

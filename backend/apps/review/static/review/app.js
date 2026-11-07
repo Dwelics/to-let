@@ -4,9 +4,12 @@
  * Rules kept here: one home at a time, the longest-waiting first; every decision is one call
  * to the review API, which goes through the same lifecycle as the back office; the board
  * photo, the voice note and the owner's number open only through logged calls, never kept
- * on the phone; nothing is saved on the phone except the language. */
-import { Offline, Refused, api, signedOut } from "../team/api.js";
+ * on the phone; nothing is saved on the phone except the language. The reviewer's spoken note
+ * (F5-04, P3-I17) stays in memory until Send back, then goes to our storage and the decision
+ * carries its id. */
+import { Offline, Refused, api, putFile, signedOut } from "../team/api.js";
 import { getLanguage, otherLanguage, setLanguage } from "../team/i18n.js";
+import * as voice from "../team/voice.js";
 import * as screens from "./screens.js";
 
 const app = document.getElementById("app");
@@ -19,8 +22,9 @@ const state = {
   home: null,
   picked: null, // the photo shown big: a photo's id, or "board"
   boardUrl: null, // a short-lived link, only after the reviewer opened the board photo
-  playing: null, // the voice note playing now
-  form: {}, // the answers of the open form (reason, note, check)
+  playing: null, // the voice note playing now ("mine" = the reviewer's own spoken note)
+  canRecord: voice.canRecord(), // F5-04 offers "Hold to speak" only where this browser records
+  form: {}, // the answers of the open form (reason, note, check; voice, recording, voiceId)
   done: null, // after a decision: {state, left, next}
   phone: null, // the owner's number, only on the call screen
   error: null, // {code, missing} from the server, shown as copy-deck words
@@ -60,6 +64,7 @@ function render() {
     `${screen.top}<div class="content${screen.tight ? " tight" : ""}">${screen.body}</div>` +
     `${screen.bottom ? `<div class="bottom">${screen.bottom}</div>` : ""}</div>` +
     (state.helpOpen ? screens.helpSheet(body.dataset.helpPhone) : "");
+  fitNote(app.querySelector('[data-field="note"]')); // a redraw keeps the box as big as its words
 }
 
 /* The phone's own Back button works like the screen's Back: each screen we open adds a
@@ -91,6 +96,7 @@ const ROOT_VIEWS = ["queue", "signin", "boot", "done"];
 
 function show(view, { push = !ROOT_VIEWS.includes(view), keepMessage = false } = {}) {
   stopPlaying();
+  voice.release(); // leaving the form ends a recording
   if (push && view !== state.view) pushHistory();
   state.view = view;
   if (view !== "call") state.phone = null; // the owner's number lives only on the call screen
@@ -216,6 +222,7 @@ async function openBoard() {
 }
 
 let player = null;
+let playerBlobUrl = null; // the object URL of the reviewer's own recording while it plays
 
 async function togglePlay(id) {
   const playing = state.playing === id;
@@ -240,8 +247,114 @@ async function togglePlay(id) {
 
 function stopPlaying() {
   player?.pause();
+  if (playerBlobUrl) URL.revokeObjectURL(playerBlobUrl);
+  playerBlobUrl = null;
   player = null;
   state.playing = null;
+}
+
+/* ---- The reviewer's spoken note (F5-04, P3-I17) ------------------------------------------- */
+
+/** The finger went down on "Hold to speak". Only the button and its line change while it is
+ * down (a redraw would lose the finger). */
+function holdVoice() {
+  if (state.view !== "fix" || !state.canRecord || voice.isBusy() || state.form.recording) return;
+  stopPlaying();
+  const form = state.form;
+  voice.hold({
+    tick(seconds) {
+      form.voice = { status: "recording", seconds };
+      showVoiceLine(form.voice);
+    },
+    done(result) {
+      if (result.short) form.voice = { status: "short" };
+      else {
+        form.voice = { status: "idle" };
+        form.recording = result; // {blob, type, seconds}
+        form.voiceId = null;
+      }
+      if (state.form === form && state.view === "fix") render();
+    },
+    refused() {
+      form.voice = { status: "no_mic" };
+      if (state.form === form && state.view === "fix") render();
+    },
+  });
+}
+
+function showVoiceLine(status) {
+  app.querySelector('[data-action="voice_hold"]')?.classList.toggle("on", status.status === "recording");
+  const line = app.querySelector("[data-voice-label]");
+  if (!line) return;
+  line.textContent = screens.voiceLine(status);
+  line.hidden = !line.textContent;
+}
+
+function playMine() {
+  const recording = state.form.recording;
+  const playing = state.playing === "mine";
+  stopPlaying();
+  if (playing || !recording) return render();
+  playerBlobUrl = URL.createObjectURL(recording.blob); // a blob: the page's media-src allows it
+  player = new Audio(playerBlobUrl);
+  state.playing = "mine";
+  const ended = () => {
+    if (state.playing !== "mine") return;
+    stopPlaying();
+    render();
+  };
+  player.addEventListener("ended", ended);
+  player.addEventListener("error", ended);
+  player.play().catch(ended);
+  return render();
+}
+
+function deleteMine() {
+  stopPlaying();
+  const sent = state.form.voiceId;
+  state.form.recording = null;
+  state.form.voiceId = null;
+  state.form.voice = { status: "idle" };
+  // Already on the server (a Send back that then failed): remove it there too.
+  if (sent) api("DELETE", `media/${sent}`).catch(() => null);
+  render();
+}
+
+/** Send the spoken note to our storage (start -> PUT -> finish, ADR-0004). True when the
+ * server has it (its id in state.form.voiceId); false with state.error set. */
+async function sendRecording() {
+  const form = state.form;
+  const recording = form.recording;
+  state.busy = true;
+  try {
+    const started = await api("POST", `listings/${state.home.id}/media`, {
+      kind: "review_note",
+      content_type: voice.baseType(recording.type),
+      size_bytes: recording.blob.size,
+    });
+    if (!(await putFile(started.upload, recording.blob))) {
+      state.error = { code: "voice_note_missing" };
+      return false;
+    }
+    const finished = await api("POST", `media/${started.media.id}/finish`);
+    if (finished.media?.status === "failed") {
+      form.recording = null;
+      form.voice = { status: "failed" };
+      return false;
+    }
+    form.voiceId = started.media.id;
+    return true;
+  } catch (error) {
+    if (signedOut(error)) {
+      state.signin = { again: true };
+      show("signin");
+      return false;
+    }
+    state.error = { code: error instanceof Offline ? "network" : error.code || "server" };
+    return false;
+  } finally {
+    state.busy = false;
+  }
 }
 
 /* ---- The owner's number (an audited "Show") ------------------------------------------------- */
@@ -264,12 +377,23 @@ function openForm(view, form = {}) {
   show(view);
 }
 
-function sendReason(path) {
+async function sendReason(path) {
+  if (state.busy) return undefined;
   if (!state.form.reason) {
     state.form.missing = true;
     return render();
   }
-  return decide(path, { reason: state.form.reason, note: (state.form.note || "").trim() });
+  const payload = { reason: state.form.reason, note: (state.form.note || "").trim() };
+  if (path === "send-back" && state.form.recording) {
+    state.error = null;
+    stopPlaying();
+    // Sent once: after a failed Send back, a second try reuses the note already on the server.
+    if (!state.form.voiceId && !(await sendRecording())) {
+      return state.view === "fix" ? render() : undefined;
+    }
+    payload.voice = state.form.voiceId;
+  }
+  return decide(path, payload);
 }
 
 function saveCheck() {
@@ -368,6 +492,9 @@ app.addEventListener("click", async (event) => {
     case "pick": state.picked = target.dataset.id; return render();
     case "board": return openBoard();
     case "voice": return togglePlay(target.dataset.id);
+    case "voice_hold": return undefined; // pointerdown and pointerup do the work
+    case "my_voice": return playMine();
+    case "my_voice_delete": return deleteMine();
     case "approve": return decide("approve", {});
     case "send_back": return openForm("fix");
     case "reject": return openForm("reject");
@@ -391,14 +518,42 @@ app.addEventListener("click", async (event) => {
 
 app.addEventListener("input", (event) => {
   const input = event.target.closest('[data-field="note"]');
-  if (input) state.form.note = input.value; // kept for Send back; no redraw while typing
+  if (!input) return;
+  state.form.note = input.value; // kept for Send back; no redraw while typing
+  fitNote(input);
 });
+
+/** The note box grows with the words (it starts small on F5-04). A size set from JavaScript is
+ * allowed by the page's CSP (a style attribute written into the HTML would not be). */
+function fitNote(input) {
+  if (!input?.value) return;
+  input.style.height = "auto";
+  input.style.height = `${input.scrollHeight + 2}px`;
+}
 
 app.addEventListener("keydown", (event) => {
   if (event.key === "Enter" && state.view === "signin" && event.target.dataset.field === "password") signIn();
+  // "Hold to speak" from a keyboard: Space or Enter held down on the button.
+  if ([" ", "Enter"].includes(event.key) && event.target.closest?.('[data-action="voice_hold"]')) {
+    event.preventDefault();
+    if (!event.repeat) holdVoice();
+  }
 });
 
+app.addEventListener("keyup", (event) => {
+  if ([" ", "Enter"].includes(event.key) && event.target.closest?.('[data-action="voice_hold"]')) voice.release();
+});
+
+app.addEventListener("pointerdown", (event) => {
+  if (!event.target.closest('[data-action="voice_hold"]')) return;
+  event.preventDefault(); // no text selection or phone menu under a long press
+  holdVoice();
+});
+// The finger up anywhere (or the window losing focus) stops the recording.
+for (const name of ["pointerup", "pointercancel", "blur"]) window.addEventListener(name, () => voice.release());
+
 document.addEventListener("visibilitychange", () => {
+  if (document.hidden) voice.release(); // the screen going off ends a recording (kept if long enough)
   if (document.hidden && state.playing) {
     stopPlaying();
     render();
@@ -433,6 +588,11 @@ window.toletReview = {
     message: state.message,
     done: state.done,
     hasPhone: Boolean(state.phone),
+    voice: state.form.voice?.status || "idle",
+    recording: state.form.recording
+      ? { seconds: state.form.recording.seconds, type: state.form.recording.type }
+      : null,
+    voiceSent: Boolean(state.form.voiceId),
   }),
   /** The voice note playing now: how far it got (seconds), so the test hears it play. */
   audio: () => (player ? { time: player.currentTime, duration: player.duration, paused: player.paused } : null),

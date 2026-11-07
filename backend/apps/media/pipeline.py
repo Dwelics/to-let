@@ -47,6 +47,8 @@ from apps.privacy.models import ConsentPurpose, ConsentRecord
 logger = logging.getLogger(__name__)
 
 STAFF, OWNER = "staff", "owner"
+# Who may record the reviewer's spoken note (apps/review/api.py REVIEW).
+REVIEW_PERMISSION = "listings.review_listing"
 _EARTH_RADIUS_M = 6_371_008.8
 
 
@@ -94,10 +96,13 @@ def require_manager(listing: Listing, user: User | None) -> str:
     return actor
 
 
-def _require_team_for(kind: str, actor: str) -> None:
-    """The board photo and voice notes are our team's alone to add, finish and remove."""
+def _require_team_for(kind: str, actor: str, user: User | None) -> None:
+    """The board photo and voice notes are our team's alone to add, finish and remove; the
+    reviewer's spoken note (P3-I17) only reviewers'."""
     if kind in TEAM_KINDS and actor != STAFF:
         raise MediaError("Only our team can do this.", code="not_allowed", status=403)
+    if kind == MediaKind.REVIEW_NOTE and not user.has_perm(REVIEW_PERMISSION):
+        raise MediaError("Only a reviewer can do this.", code="not_allowed", status=403)
 
 
 # --- Upload -----------------------------------------------------------------------------------
@@ -116,7 +121,7 @@ def start_upload(
     actor = require_manager(listing, by)
     if listing.publication_state in CLOSED_PUBLICATION_STATES:
         raise MediaError("This listing is closed.", code="listing_closed", status=409)
-    _check_what(kind, room, room_number, actor)
+    _check_what(kind, room, room_number, actor, by)
     _check_file(kind, content_type, size_bytes)
     if actor == STAFF and kind in PUBLIC_KINDS and not _has_media_consent(listing):
         raise MediaError(
@@ -161,7 +166,7 @@ def start_upload(
 
 def finish_upload(media: ListingMedia, *, by: User | None) -> ListingMedia:
     """The client says the PUT is done. Safe to call twice (a lost reply on a weak network)."""
-    _require_team_for(media.kind, require_manager(media.listing, by))
+    _require_team_for(media.kind, require_manager(media.listing, by), by)
     if media.status != MediaStatus.AWAITING_UPLOAD:
         return media
     size = storage.object_size(media.original_key)
@@ -206,7 +211,11 @@ def process(media: ListingMedia) -> ListingMedia:
 
 
 def _work_on(claimed: ListingMedia) -> None:
-    processors = {MediaKind.CLIP: _process_clip, MediaKind.VOICE_NOTE: _process_voice}
+    processors = {
+        MediaKind.CLIP: _process_clip,
+        MediaKind.VOICE_NOTE: _process_voice,
+        MediaKind.REVIEW_NOTE: _process_voice,
+    }
     try:
         results = processors.get(claimed.kind, _process_photo)(claimed)
     except MediaRejectedError as rejected:
@@ -394,7 +403,7 @@ def _upload_stills(media: ListingMedia, still: images.Still) -> None:
 
 def remove(media: ListingMedia, *, by: User | None) -> None:
     """Delete an item and its files. The listing's audit log keeps a line about it."""
-    _require_team_for(media.kind, require_manager(media.listing, by))
+    _require_team_for(media.kind, require_manager(media.listing, by), by)
     keys = media.storage_keys()
     with transaction.atomic():
         audit.record(
@@ -473,11 +482,13 @@ class _BitCount(Func):
     output_field = IntegerField()
 
 
-def _check_what(kind: str, room: str, room_number: int | None, actor: str) -> None:
+def _check_what(
+    kind: str, room: str, room_number: int | None, actor: str, user: User | None
+) -> None:
     if kind not in MediaKind.values:
         raise MediaError(f"{kind!r} is not a media kind.", code="bad_kind")
-    if kind in TEAM_KINDS:  # the board photo, a voice note
-        _require_team_for(kind, actor)
+    if kind in TEAM_KINDS:  # the board photo, a voice note, the reviewer's note
+        _require_team_for(kind, actor, user)
         if room or room_number:
             raise MediaError("A board photo or a voice note has no room.", code="bad_room")
     elif not room:

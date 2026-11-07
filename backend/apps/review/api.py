@@ -120,9 +120,14 @@ class ReasonSerializer(serializers.Serializer):
     note = serializers.CharField(max_length=500, required=False, allow_blank=True, default="")
 
 
+class SendBackSerializer(ReasonSerializer):
+    # The id of the reviewer's spoken note, sent first through the media API (P3-I17).
+    voice = serializers.CharField(max_length=12, required=False, allow_blank=True, default="")
+
+
 class SendBackView(ReviewView):
     def post(self, request: Request, listing_id: str) -> Response:
-        answer = _valid(ReasonSerializer, request)
+        answer = _valid(SendBackSerializer, request)
         listing = service.send_back(service.find(listing_id), by=request.user, **answer)
         return _after(listing, request.user)
 

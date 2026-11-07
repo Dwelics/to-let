@@ -32,6 +32,8 @@ from apps.listings.models import (
     PublicationState,
     Source,
 )
+from apps.media import pipeline
+from apps.media.models import ListingMedia, MediaKind, MediaStatus
 from apps.privacy.models import ConsentMethod, ConsentPurpose, ConsentRecord
 
 # The phone may change a draft only before Send, or after a reviewer sent it back.
@@ -366,18 +368,64 @@ def my_drafts(user: User, *, limit: int = 50) -> list[Listing]:
 
 
 def fix_note(listing: Listing) -> dict | None:
-    """What the reviewer asked to fix, for a home sent back (P3-I16): the reason code and the
-    reviewer's own words from that Send back (the audit row of `request_correction`). Nothing
-    else from the audit leaves the server. None for any other state."""
+    """What the reviewer asked to fix, for a home sent back (P3-I16): the reason code, the
+    reviewer's own words from that Send back (the audit row of `request_correction`) and
+    whether they also spoke a note (P3-I17; it plays through fix_voice_url). Nothing else from
+    the audit leaves the server. None for any other state."""
     if listing.publication_state != PublicationState.NEEDS_CORRECTION:
         return None
-    row = (
+    row = _last_send_back(listing)
+    return {
+        "reason": listing.state_reason,
+        "note": row.note if row else "",
+        "voice": _spoken_note(listing, row) is not None,
+    }
+
+
+def fix_voice_url(listing: Listing, *, by: User) -> str:
+    """A short-lived link to the reviewer's spoken note of the last Send back, for the teammate
+    who captured the home (the caller found the draft with `find(..., by=)`). The field team
+    has no private-media permission: this narrow rule opens only this note, of their own home,
+    while it waits for their fix, and every listen is logged (P3-I17)."""
+    note = None
+    if listing.publication_state == PublicationState.NEEDS_CORRECTION:
+        note = _spoken_note(listing, _last_send_back(listing))
+    if note is None:
+        raise CaptureError("There is no spoken note for this home.", code="not_found", status=404)
+    link = pipeline.view_urls(note).get("voice")
+    if not link:
+        raise CaptureError(
+            "The spoken note is not ready yet. Try again in a minute.",
+            code="voice_not_ready",
+            status=409,
+        )
+    audit.record(
+        actor=by,
+        action="media.view_review_note",
+        target=note,
+        changes={"listing": listing.public_id},
+    )
+    return link
+
+
+def _last_send_back(listing: Listing):
+    return (
         audit.history_for(listing)
         .filter(action="listing.request_correction")
         .order_by("-created_at", "-pk")
         .first()
     )
-    return {"reason": listing.state_reason, "note": row.note if row else ""}
+
+
+def _spoken_note(listing: Listing, row) -> ListingMedia | None:
+    voice = (row.changes or {}).get("voice_note") if row else None
+    if not voice:
+        return None
+    return (
+        listing.media.filter(public_id=voice, kind=MediaKind.REVIEW_NOTE)
+        .exclude(status=MediaStatus.FAILED)
+        .first()
+    )
 
 
 def draft_json(listing: Listing) -> dict:

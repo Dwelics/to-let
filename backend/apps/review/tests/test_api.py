@@ -22,10 +22,10 @@ from apps.listings.models import (
     VerificationLevel,
 )
 from apps.listings.tests.factories import HSR_POINT, make_home, make_listing_in
-from apps.media.models import MediaKind
+from apps.media.models import MediaKind, MediaStatus
 from apps.media.tests.factories import make_media
 from apps.ops.models import VerificationRecord
-from apps.ops.roles import FIELD_TEAM
+from apps.ops.roles import FIELD_TEAM, REVIEWER
 from apps.ops.tests.factories import make_staff
 from apps.review.tests.helpers import client_for, home_url, sent_home
 
@@ -518,6 +518,53 @@ class TestSendBackAndReject:
             "media_problem",
             "Take the kitchen again.",
         )
+
+    def test_send_back_with_a_spoken_note(self, api, sent, reviewer):
+        spoken = make_media(sent, kind=MediaKind.REVIEW_NOTE, uploaded_by=reviewer)
+
+        response = api.post(
+            home_url(sent, "send-back"),
+            {"reason": "media_problem", "voice": spoken.public_id},
+            format="json",
+        )
+
+        assert response.json()["state"] == "needs_correction"
+        row = audit_rows("listing.request_correction").get()
+        assert row.changes["voice_note"] == spoken.public_id
+
+    @pytest.mark.parametrize("whose", ["another reviewer", "another home", "a team voice note"])
+    def test_only_my_own_spoken_note_of_this_home_goes_with_it(
+        self, api, sent, reviewer, area, team, whose
+    ):
+        if whose == "another reviewer":
+            spoken = make_media(sent, kind=MediaKind.REVIEW_NOTE, uploaded_by=make_staff(REVIEWER))
+        elif whose == "another home":
+            other = sent_home(area, team, point=Point(77.6392, 12.9121, srid=4326))
+            spoken = make_media(other, kind=MediaKind.REVIEW_NOTE, uploaded_by=reviewer)
+        else:
+            spoken = make_media(sent, kind=MediaKind.VOICE_NOTE, uploaded_by=reviewer)
+
+        response = api.post(
+            home_url(sent, "send-back"),
+            {"reason": "media_problem", "voice": spoken.public_id},
+            format="json",
+        )
+
+        assert (response.status_code, response.json()["error"]) == (400, "voice_note_missing")
+        sent.refresh_from_db()
+        assert sent.publication_state == PublicationState.SUBMITTED  # nothing changed
+
+    def test_a_spoken_note_still_uploading_is_refused(self, api, sent, reviewer):
+        waiting = MediaStatus.AWAITING_UPLOAD
+        spoken = make_media(sent, kind=MediaKind.REVIEW_NOTE, uploaded_by=reviewer, status=waiting)
+
+        response = api.post(
+            home_url(sent, "send-back"),
+            {"reason": "media_problem", "voice": spoken.public_id},
+            format="json",
+        )
+
+        assert response.json()["error"] == "voice_note_missing"
 
     def test_send_back_needs_a_reason_from_its_list(self, api, sent):
         no_reason = api.post(home_url(sent, "send-back"), {}, format="json")

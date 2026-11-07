@@ -59,6 +59,7 @@ SCREEN_NAMES = {
     "F5-08": "The owner's answer is too old to show: call the owner",
     "F5-09": "Call the owner: the number (an audited Show), then 'Is it still free?'",
     "F5-04": "Send back to fix: a reason chip and a note",
+    "F5-04-voice": "Send back to fix, with a spoken note kept (Play, Delete) and a typed one",
     "F5-05": "Reject: one reason, and it can't be undone",
     "F5-12": "Owner says it's rented: it can't be undone",
     "F5-11": "Remove: the reasons the reviewer's role allows",
@@ -72,7 +73,7 @@ class Server(team.Server):
     def __init__(self, user: str, password: str):
         command = [
             "docker", "compose", "run", "--rm", "-T", "-p", f"127.0.0.1:{PORT}:{PORT}",
-            "-e", "REVIEW_E2E_SERVE=1",
+            "-e", "REVIEW_E2E_SERVE=1", "-e", f"REVIEW_E2E_ORIGIN={ORIGIN}",
             "-e", f"REVIEW_E2E_USER={user}", "-e", f"REVIEW_E2E_PASSWORD={password}",
             "web", "pytest", "apps/review/tests/e2e_serve.py", "-p", "no:cacheprovider",
             "-s", "-q", "--liveserver", f"0.0.0.0:{PORT}",
@@ -313,6 +314,7 @@ def home_c(page: Page, s: Screens, f: Failures, homes: dict, context):
     s.check("F5-04")
     tap(page, "reason", value="media_problem")
     page.fill('[data-field="note"]', "Take the bedroom photo again, it is blurry.")
+    spoken_note(page, s, f)
     context.set_offline(True)
     tap(page, "send_back_now")
     page.wait_for_selector(f"text={w('error.network')}")
@@ -321,12 +323,39 @@ def home_c(page: Page, s: Screens, f: Failures, homes: dict, context):
         page.input_value('[data-field="note"]') == "Take the bedroom photo again, it is blurry.",
         "the note is still there",
     )
+    f.check(state(page)["recording"] is not None, "and the spoken note is kept too")
     context.set_offline(False)
     tap(page, "send_back_now")
     wait_view(page, "done")
     body = text(page)
     f.check(w("review.done.sent_back") in body, "Sent back to the team to fix.")
     f.check(w("review.done.left", n=2) in body, "2 more waiting")
+
+
+def spoken_note(page: Page, s: Screens, f: Failures):
+    """P3-I17: F5-04's "Hold to speak" (a fake microphone 'hears' a made-up sound file); the
+    note is kept on the screen, plays back, and goes with Send back."""
+    hold = page.locator('[data-action="voice_hold"]')
+    f.check(hold.count() == 1 and w("voice.hold") in text(page), "F5-04 offers Hold to speak")
+    team.hold_mic(page, 3)
+    page.wait_for_selector('[data-action="my_voice"]', timeout=10000)
+    kept = state(page)["recording"] or {}
+    f.check(2 <= kept.get("seconds", 0) <= 3.6, f"the spoken note is kept on the screen ({kept})")
+    saved = w("voice.saved", seconds=max(1, round(kept.get("seconds", 0))))
+    f.check(saved in text(page), f"'{saved}' shows, with Play and Delete")
+    f.check(
+        page.input_value('[data-field="note"]') == "Take the bedroom photo again, it is blurry.",
+        "the typed note stays when the spoken one is kept",
+    )
+    s.check("F5-04", name="F5-04-voice")
+    page.click('[data-action="my_voice"]')
+    try:
+        team.wait_until(page, "(window.toletReview.audio() || {time: 0}).time > 0.3", 15)
+        f.check(True, "the reviewer hears their spoken note before sending it")
+    except TimeoutError:
+        f.check(False, f"the spoken note plays back: {page.evaluate('window.toletReview.audio()')}")
+    page.click('[data-action="my_voice"]')
+    f.check(page.evaluate("window.toletReview.audio()") is None, "Stop stops it")
 
 
 def home_d(page: Page, s: Screens, f: Failures):
@@ -412,6 +441,21 @@ def check_server(report: dict, f: Failures, user: str):
         sent_back and sent_back[0]["note"] == "Take the bedroom photo again, it is blurry.",
         "the note for the team is with the Send back",
     )
+    spoken = report["spoken"]
+    f.check(len(spoken) == 1, f"one spoken note on the server, sent once ({spoken})")
+    note = spoken[0] if spoken else {}
+    f.check(
+        (note.get("home"), note.get("by"), note.get("status")) == ("C", user, "ready"),
+        f"the spoken note: home C, by the reviewer, ready ({note})",
+    )
+    f.check(note.get("public") is False, "the spoken note is never public")
+    f.check(2 <= (note.get("duration") or 0) <= 3.6, f"about 3 s long ({note.get('duration')})")
+    loudest = note.get("loudest_db")
+    f.check(loudest is not None and loudest > -40, f"it has sound ({loudest} dB; 0 = the loudest)")
+    f.check(
+        sent_back and sent_back[0]["changes"].get("voice_note") == note.get("id"),
+        "the Send back names that spoken note",
+    )
     phone_rows = [row for row in mine if row["action"] == "pii.view"]
     f.check(
         phone_rows and phone_rows[0]["changes"].get("fields") == ["phone"],
@@ -449,7 +493,16 @@ def main(argv: list[str]) -> int:
             with sync_playwright() as playwright:
                 # Chrome's normal autoplay rule (sound only after a tap on the site), as on a
                 # phone: the voice note must play after the tap + the logged call.
-                browser = playwright.chromium.launch(channel="msedge", headless=True)
+                browser = playwright.chromium.launch(
+                    channel="msedge",
+                    headless=True,
+                    args=[
+                        # A fake microphone that "hears" a made-up sound file (P3-I17), no prompt.
+                        "--use-fake-device-for-media-stream",
+                        "--use-fake-ui-for-media-stream",
+                        f"--use-file-for-fake-audio-capture={team.make_voice(folder)}",
+                    ],
+                )
                 context = browser.new_context(
                     viewport={"width": 360, "height": 720},
                     device_scale_factor=1.5,
@@ -457,6 +510,7 @@ def main(argv: list[str]) -> int:
                     has_touch=True,
                     locale="en-IN",
                     timezone_id="Asia/Kolkata",
+                    permissions=["microphone"],
                 )
                 context.add_init_script(team.NO_DIALLER)
                 page = context.new_page()

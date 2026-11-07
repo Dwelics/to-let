@@ -294,6 +294,43 @@ function reasonChips(reasons, picked, { stack = false, icons = {}, missing = fal
   return `<div class="q${missing ? " missing" : ""}" data-input><div class="chips${stack ? " stack" : ""}">${group}</div>${missing ? `<p class="muted bad">${esc(t("capture.choose_first"))}</p>` : ""}</div>`;
 }
 
+/** The line under "Hold to speak": the count while recording, or what went wrong. app.js
+ * changes only this line (and the button) while the finger is down, never the whole screen. */
+export function voiceLine(voice = {}) {
+  if (voice.status === "recording") {
+    return `${t("voice.recording")} · ${t("voice.seconds", { seconds: Math.floor(voice.seconds || 0) })}`;
+  }
+  if (voice.status === "short") return t("voice.too_short");
+  if (voice.status === "no_mic") return t("voice.no_mic");
+  if (voice.status === "failed") return t("voice.failed");
+  return "";
+}
+
+/** F5-04's "Hold to speak" (P3-I17): the reviewer's spoken note for the teammate. Only where
+ * this browser can record (SC-8: hidden, not broken); the typed note is always right below.
+ * Once spoken: Play / Stop and Delete; it goes to the server only with Send back. */
+function spokenNote(state) {
+  if (!state.canRecord) return "";
+  const f = state.form;
+  if (f.recording) {
+    const words = t("voice.saved", { seconds: Math.max(1, Math.round(f.recording.seconds || 0)) });
+    const playing = state.playing === "mine";
+    const name = `${playing ? t("voice.stop") : t("voice.play")} · ${words}`;
+    const play =
+      `<button type="button" class="voice-play" data-action="my_voice" aria-label="${esc(name)}">` +
+      `${icon(playing ? "stop_circle" : "play_circle")}<span>${esc(words)}</span></button>`;
+    return `<div class="rowitem voice-row">${play}${link("delete", t("voice.delete"), { action: "my_voice_delete" }, "danger")}</div>`;
+  }
+  const voice = f.voice || {};
+  const line = voiceLine(voice);
+  const hold = button("outline", "mic", t("voice.hold"), { action: "voice_hold" }).replace(
+    'class="btn"',
+    `class="btn btn-small hold${voice.status === "recording" ? " on" : ""}"`,
+  );
+  const bad = ["short", "no_mic", "failed"].includes(voice.status) ? " bad" : "";
+  return `<div class="q hold-q" data-input>${hold}<p class="muted${bad}" data-voice-label${line ? "" : " hidden"}>${esc(line)}</p></div>`;
+}
+
 export function fixScreen(state) {
   const f = state.form;
   return {
@@ -302,8 +339,10 @@ export function fixScreen(state) {
     body:
       title(t("review.fix.title")) + messageBox(state) +
       reasonChips(state.home.can.send_back, f.reason, { stack: true, icons: FIX_ICON, missing: f.missing }) +
+      spokenNote(state) +
       field(t("review.fix.note"), "note", f.note || "", { kind: "note" }),
     bottom: button("primary", "undo", t("review.fix.send"), { action: "send_back_now" }),
+    tight: state.canRecord, // "Hold to speak" + 5 reason chips + the note fit one screen in Kannada too
   };
 }
 

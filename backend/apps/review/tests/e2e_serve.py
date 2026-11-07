@@ -61,7 +61,7 @@ from apps.listings.models import (
     PublicationState,
 )
 from apps.media import pipeline
-from apps.media.models import MediaKind, MediaStatus
+from apps.media.models import ListingMedia, MediaKind, MediaStatus
 from apps.media.tests.samples import camera_exif, jpeg_bytes, make_clip, make_recording, scene
 from apps.ops.roles import FIELD_TEAM, REVIEWER
 from apps.privacy.models import ConsentMethod, ConsentPurpose, ConsentRecord
@@ -262,13 +262,37 @@ def report(homes: dict[str, str]) -> dict:
     ]
     text = json.dumps(audit, default=str)
     leaked = [key for key, phone in PHONES.items() if phone[-10:] in text]
-    return {"homes": out, "audit": audit, "phones_in_audit": leaked}
+    return {"homes": out, "audit": audit, "phones_in_audit": leaked, "spoken": spoken(homes)}
+
+
+def spoken(homes: dict[str, str]) -> list[dict]:
+    """The reviewer's spoken notes (P3-I17): whose home, by whom, ready, private, with sound."""
+    from apps.capture.tests.e2e_serve import loudest_db  # the same sound check as the team's
+
+    keys = {public_id: key for key, public_id in homes.items()}
+    notes = ListingMedia.objects.filter(kind=MediaKind.REVIEW_NOTE).select_related(
+        "listing", "uploaded_by"
+    )
+    return [
+        {
+            "home": keys.get(note.listing.public_id),
+            "id": note.public_id,
+            "by": note.uploaded_by.get_username() if note.uploaded_by else None,
+            "status": note.status,
+            "duration": note.duration_seconds,
+            "public": ListingMedia.objects.public().filter(pk=note.pk).exists(),
+            "loudest_db": loudest_db(note),
+        }
+        for note in notes
+    ]
 
 
 def test_serve_the_review_screen_for_the_browser_test(live_server, settings):
     bucket = f"tolet-e2e-{uuid.uuid4().hex[:10]}"
     storage.ensure_bucket(bucket)
     settings.S3_MEDIA_BUCKET = bucket
+    # The spoken note goes from the browser straight to the bucket (P3-I17).
+    storage.configure_cors([os.environ["REVIEW_E2E_ORIGIN"]], bucket=bucket)
     try:
         call_command("load_localities", verbosity=0)  # the HSR shapes (OpenStreetMap, ODbL)
         team = User.objects.create_user(

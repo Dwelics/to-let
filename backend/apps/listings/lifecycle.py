@@ -221,14 +221,17 @@ def start_review(listing: Listing, *, by: User | None) -> Listing:
 
 
 def request_correction(
-    listing: Listing, *, by: User | None, reason: str, note: str = ""
+    listing: Listing, *, by: User | None, reason: str, note: str = "", voice_note: str = ""
 ) -> Listing:
+    """Send back to fix. `voice_note`: the public id of the reviewer's spoken note (P3-I17,
+    checked by the caller), kept in the same audit row as the reason and the typed note."""
     with transaction.atomic():
         _lock(listing)
         _check(listing, "request_correction", by)
         _require_reason(reason, CORRECTION_REASONS)
         fields = {"publication_state": PublicationState.NEEDS_CORRECTION, "state_reason": reason}
-        _apply(listing, "request_correction", by, fields, reason=reason, note=note)
+        extra = {"voice_note": voice_note} if voice_note else None
+        _apply(listing, "request_correction", by, fields, reason=reason, note=note, extra=extra)
     return listing
 
 
@@ -708,8 +711,10 @@ def _apply(
     *,
     reason: str = "",
     note: str = "",
+    extra: dict | None = None,
 ) -> None:
-    """Change the listing's fields and write one audit row with [old, new] per changed field."""
+    """Change the listing's fields and write one audit row with [old, new] per changed field
+    (+ `extra`: facts of this step that are not fields, e.g. the id of a spoken note)."""
     changes = {}
     for name, value in fields.items():
         old = getattr(listing, name)
@@ -727,7 +732,7 @@ def _apply(
         actor=by,
         action=f"listing.{action}",
         target=listing,
-        changes=changes,
+        changes={**changes, **(extra or {})},
         reason=reason,
         note=note,
     )

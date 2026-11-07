@@ -169,10 +169,12 @@ class TestVoiceNotes:
         assert shortest > rules.MIN_VOICE_SECONDS  # a margin: the phone counts from its own start
         assert {name.split(";")[0] for name in formats} == rules.VOICE_CONTENT_TYPES
 
-    def test_the_page_may_play_its_own_recordings_only(self, client):
+    def test_the_page_plays_its_own_recordings_and_the_reviewers_note(self, client, settings):
+        settings.S3_PUBLIC_ENDPOINT_URL = "https://media.example.in/bucket"
         policy = client.get("/team/")["Content-Security-Policy"]
 
-        assert "media-src 'self' blob:;" in policy  # the phone plays the note it just recorded
+        # The phone plays the note it just recorded, and the reviewer's note from our storage.
+        assert "media-src 'self' blob: https://media.example.in;" in policy
 
 
 class TestStreetMap:

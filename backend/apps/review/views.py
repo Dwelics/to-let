@@ -34,8 +34,10 @@ def review_csp() -> dict[str, list[str]]:
         "script-src": [CSP.SELF],
         "style-src": [CSP.SELF],
         "img-src": [*ours, "data:"],
-        "media-src": ours,
-        "connect-src": [CSP.SELF],
+        # blob: the reviewer plays back the note they just spoke (P3-I17) before sending it.
+        "media-src": [*ours, "blob:"],
+        # Our storage: the spoken note goes there straight from the browser (ADR-0004).
+        "connect-src": ours,
         "object-src": [CSP.NONE],
         "base-uri": [CSP.NONE],
         "form-action": [CSP.SELF],

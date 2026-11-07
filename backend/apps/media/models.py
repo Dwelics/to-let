@@ -35,19 +35,23 @@ class MediaKind(models.TextChoices):
     CLIP = "clip", "Video clip of the home"
     BOARD_PHOTO = "board_photo", "To-Let board photo (staff only)"
     VOICE_NOTE = "voice_note", "Voice note from our team (staff only)"
+    REVIEW_NOTE = "review_note", "Spoken note from the reviewer, with a Send back (staff only)"
 
 
 # Kinds a seeker may see. The board photo never: it shows the owner's number (D-19).
 PUBLIC_KINDS = (MediaKind.PHOTO, MediaKind.CLIP)
 # Kinds only our team adds or removes. They have no room, and they need no media consent from
 # the owner: the board is a public sign; a voice note is our teammate's own words, never a
-# recording of the owner or of the call (plan Q-06).
-TEAM_KINDS = (MediaKind.BOARD_PHOTO, MediaKind.VOICE_NOTE)
+# recording of the owner or of the call (plan Q-06). The reviewer's spoken note (P3-I17) is
+# added by reviewers only.
+TEAM_KINDS = (MediaKind.BOARD_PHOTO, MediaKind.VOICE_NOTE, MediaKind.REVIEW_NOTE)
 # Kinds the owner's app never sees: a voice note is our team's note about the home, private
-# like Listing.field_note (D-39).
-TEAM_ONLY_KINDS = (MediaKind.VOICE_NOTE,)
+# like Listing.field_note (D-39); so is the reviewer's note to the teammate.
+TEAM_ONLY_KINDS = (MediaKind.VOICE_NOTE, MediaKind.REVIEW_NOTE)
+# Sound only (no picture): processed into the same listening copy.
+VOICE_KINDS = (MediaKind.VOICE_NOTE, MediaKind.REVIEW_NOTE)
 # Kinds with a length (seconds).
-RECORDED_KINDS = (MediaKind.CLIP, MediaKind.VOICE_NOTE)
+RECORDED_KINDS = (MediaKind.CLIP, *VOICE_KINDS)
 
 
 def content_types_for(kind: str) -> frozenset[str]:
@@ -55,6 +59,7 @@ def content_types_for(kind: str) -> frozenset[str]:
     return {
         MediaKind.CLIP: rules.CLIP_CONTENT_TYPES,
         MediaKind.VOICE_NOTE: rules.VOICE_CONTENT_TYPES,
+        MediaKind.REVIEW_NOTE: rules.VOICE_CONTENT_TYPES,
     }.get(kind, rules.PHOTO_CONTENT_TYPES)
 
 
@@ -62,6 +67,7 @@ def max_bytes_for(kind: str) -> int:
     return {
         MediaKind.CLIP: rules.MAX_CLIP_BYTES,
         MediaKind.VOICE_NOTE: rules.MAX_VOICE_BYTES,
+        MediaKind.REVIEW_NOTE: rules.MAX_VOICE_BYTES,
     }.get(kind, rules.MAX_PHOTO_BYTES)
 
 
@@ -248,7 +254,7 @@ class ListingMedia(TimeStampedModel):
                 | (
                     ~Q(sha256="")
                     & Q(processed_at__isnull=False)
-                    & (Q(kind=MediaKind.VOICE_NOTE) | Q(phash__isnull=False, width__isnull=False))
+                    & (Q(kind__in=VOICE_KINDS) | Q(phash__isnull=False, width__isnull=False))
                 ),
                 name="media_ready_has_results",
             ),
@@ -283,7 +289,7 @@ class ListingMedia(TimeStampedModel):
 
     @property
     def variant_names(self) -> tuple[str, ...]:
-        if self.kind == MediaKind.VOICE_NOTE:
+        if self.kind in VOICE_KINDS:
             return ("voice.m4a",)  # the copy our team listens to (apps/media/audio.py)
         names = ("thumb.webp", "display.webp")
         return (*names, "clip.mp4") if self.kind == MediaKind.CLIP else names

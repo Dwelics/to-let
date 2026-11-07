@@ -20,6 +20,11 @@ urlpatterns = [
         name="team-draft-availability",
     ),
     path(
+        "team/drafts/<uuid:client_ref>/fix-voice",
+        api.FixVoiceView.as_view(),
+        name="team-draft-fix-voice",
+    ),
+    path(
         "team/drafts/<uuid:client_ref>/submit",
         api.SubmitView.as_view(),
         name="team-draft-submit",

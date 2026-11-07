@@ -6,10 +6,13 @@ import pytest
 from django.urls import reverse
 
 from apps.accounts import tokens
+from apps.media import pipeline
 from apps.media.models import ListingMedia, MediaKind, MediaStatus
 from apps.media.tests import samples
 from apps.media.tests.factories import make_media
 from apps.media.tests.test_pipeline import put
+from apps.ops.roles import FIELD_TEAM, REVIEWER
+from apps.ops.tests.factories import make_staff
 
 pytestmark = [pytest.mark.django_db, pytest.mark.integration]
 
@@ -197,11 +200,43 @@ def test_our_team_records_a_voice_note_and_hears_it(api, staff, listing, media_b
 
     assert (item["kind"], item["room"], item["status"]) == ("voice_note", None, "ready")
     assert item["duration_seconds"] == pytest.approx(3.0, abs=0.1)
-    assert set(item["urls"]) == {"voice"}
-    with urllib.request.urlopen(item["urls"]["voice"], timeout=5) as response:
+    # The API gives no link to it: a voice note opens only through a logged opener.
+    assert item["urls"] == {}
+    note = ListingMedia.objects.get(public_id=item["id"])
+    with urllib.request.urlopen(pipeline.view_urls(note)["voice"], timeout=5) as response:
         assert response.headers["Content-Type"] == "audio/mp4"
     listed = api.get(listing_media_url(listing)).json()["media"]
-    assert [entry["kind"] for entry in listed] == ["voice_note"]
+    assert [(entry["kind"], entry["urls"]) for entry in listed] == [("voice_note", {})]
+
+
+def test_the_api_never_links_the_board_photo_or_a_voice_note(api, staff, listing):
+    make_media(listing, kind=MediaKind.BOARD_PHOTO)
+    make_media(listing, kind=MediaKind.VOICE_NOTE)
+    api.force_login(staff)
+
+    listed = api.get(listing_media_url(listing)).json()["media"]
+
+    assert sorted((entry["kind"], entry["urls"]) for entry in listed) == [
+        ("board_photo", {}),
+        ("voice_note", {}),
+    ]
+
+
+def test_only_a_reviewer_adds_or_removes_a_spoken_note(api, listing):
+    body = start_body(b"x" * 10, kind="review_note", room="", content_type="audio/webm")
+    field_team = make_staff(FIELD_TEAM)
+    spoken = make_media(listing, kind=MediaKind.REVIEW_NOTE)
+
+    api.force_login(field_team)
+    started = api.post(listing_media_url(listing), body)
+    removed = api.delete(item_url(spoken.public_id))
+    api.force_login(make_staff(REVIEWER))
+    by_reviewer = api.post(listing_media_url(listing), body)
+
+    assert (started.status_code, started.json()["error"]) == (403, "not_allowed")
+    assert (removed.status_code, removed.json()["error"]) == (403, "not_allowed")
+    assert by_reviewer.status_code == 201
+    assert by_reviewer.json()["media"]["kind"] == "review_note"
 
 
 def test_the_owners_app_never_sees_adds_or_removes_voice_notes(owner_app, listing):

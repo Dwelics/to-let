@@ -11,7 +11,7 @@ from django.urls import reverse
 from django.utils.html import format_html, format_html_join
 
 from apps.media import pipeline
-from apps.media.models import ListingMedia, MediaKind
+from apps.media.models import VOICE_KINDS, ListingMedia
 
 
 class ListingMediaInline(admin.TabularInline):
@@ -44,7 +44,7 @@ class ListingMediaInline(admin.TabularInline):
     @admin.display(description="Preview")
     def preview(self, media: ListingMedia) -> str:
         original = _private_link(media, "original", "original")
-        if media.kind == MediaKind.VOICE_NOTE:
+        if media.kind in VOICE_KINDS:
             # Our teammate's words about the home: listened to on purpose (logged), P3-I14.
             seconds = f" ({media.duration_seconds:.0f} s)" if media.duration_seconds else ""
             return format_html(

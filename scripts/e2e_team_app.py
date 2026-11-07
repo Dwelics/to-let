@@ -509,7 +509,8 @@ def check_voice_note(page: Page, f: Failures, note: dict | None, label: str, lon
         f"{label}: private files only, the copy included ({note['keys']})",
     )
     f.check(note["public"] is False, f"{label}: never public")
-    f.check((note["loudest_db"] or -99) > -40, f"{label}: it has sound ({note['loudest_db']} dB)")
+    loudest = note["loudest_db"]
+    f.check(loudest is not None and loudest > -40, f"{label}: it has sound ({loudest} dB)")
     player = page.context.new_page()
     try:
         played = player.evaluate(PLAYS, note["url"])
@@ -1040,10 +1041,11 @@ def capture_third_board(page: Page, s: Screens, f: Failures, pics: dict, context
     return app_state(page)["ref"]
 
 
-def sent_back_home(page: Page, s: Screens, f: Failures, server: Server, ref: str):
+def sent_back_home(page: Page, s: Screens, f: Failures, server: Server, ref: str, user: str):
     """P3-I16: a reviewer sends board 2 back with a note; the phone shows the reviewer's words
-    on the list (F1-01) and on top of the check step (F1-20)."""
-    print("A home sent back by a reviewer (P3-I16)")
+    on the list (F1-01) and on top of the check step (F1-20). P3-I17: the reviewer also spoke a
+    note; "Hear what the reviewer said" plays it from our storage, and the listen is logged."""
+    print("A home sent back by a reviewer (P3-I16, P3-I17)")
     state = server.ask(f"send_back {ref}", "sent_back")
     f.check(state == "needs_correction", f"the reviewer sent board 2 back ({state})")
     note = "Take the bedroom photo again, in daylight."
@@ -1059,7 +1061,21 @@ def sent_back_home(page: Page, s: Screens, f: Failures, server: Server, ref: str
     why = f"{w('status.needs_correction')}: {w('reason.media_problem')}"
     f.check(why in text, f"F1-20 says why: {why}")
     f.check(words in text, "F1-20 shows the reviewer's words")
+    play = w("capture.fix.voice_play")
+    f.check(play in text, f"F1-20 offers: {play}")
     s.check("F1-20", name="F1-20-fix")
+    page.click('[data-action="fix_voice"]')
+    try:
+        wait_until(page, "(window.toletTeam.audio() || {time: 0}).time > 0.5", 20)
+        f.check(True, "the reviewer's spoken note plays on the phone (half a second heard)")
+    except TimeoutError:
+        heard = page.evaluate("[window.toletTeam.audio(), window.toletTeam.state().fixVoice]")
+        f.check(False, f"the reviewer's spoken note plays on the phone: {heard}")
+    f.check(w("voice.stop") in page.inner_text(".screen"), "while it plays, the button says Stop")
+    page.click('[data-action="fix_voice"]')
+    f.check(page.evaluate("window.toletTeam.audio()") is None, "Stop stops it")
+    listens = server.ask("report", "report")["listens"]
+    f.check(listens == [user], f"the listen is logged, by the teammate ({listens})")
 
 
 def main(argv: list[str]) -> int:
@@ -1160,7 +1176,7 @@ def main(argv: list[str]) -> int:
                     "board 3: no photo permission, and the voice note still went "
                     f"({third.get('consents')}, {third.get('media')})",
                 )
-                sent_back_home(page, screens, failures, server, ref2)
+                sent_back_home(page, screens, failures, server, ref2, user)
                 kept = page.evaluate(CACHED_TILES, TILES)
                 failures.check(
                     kept == [], f"no map tile kept for offline use (OSM's policy): {kept[:3]}"

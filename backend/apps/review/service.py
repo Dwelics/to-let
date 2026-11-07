@@ -32,7 +32,7 @@ from apps.listings.models import (
     StateReason,
 )
 from apps.media import pipeline
-from apps.media.models import ListingMedia, MediaKind
+from apps.media.models import ListingMedia, MediaKind, MediaStatus
 from apps.ops import verification
 from apps.ops.checks import possible_duplicate_homes
 from apps.ops.console import open_private_media
@@ -334,10 +334,36 @@ def approve(listing: Listing, *, by: User) -> Listing:
     return lifecycle.approve(listing, by=by)
 
 
-def send_back(listing: Listing, *, by: User, reason: str, note: str = "") -> Listing:
-    """Send back to fix (F5-04): the team sees the reason in "Homes you are adding"."""
+def send_back(
+    listing: Listing, *, by: User, reason: str, note: str = "", voice: str = ""
+) -> Listing:
+    """Send back to fix (F5-04): the teammate sees the reason and the typed note on the phone,
+    and can play the spoken note (`voice`: the id of a reviewer's note this reviewer recorded
+    for this home and finished sending, P3-I17)."""
+    voice_note = _own_review_note(listing, voice, by) if voice else None
     _take(listing, by)
-    return lifecycle.request_correction(listing, by=by, reason=reason, note=note)
+    return lifecycle.request_correction(
+        listing,
+        by=by,
+        reason=reason,
+        note=note,
+        voice_note=voice_note.public_id if voice_note else "",
+    )
+
+
+def _own_review_note(listing: Listing, voice: str, by: User) -> ListingMedia:
+    note = (
+        listing.media.filter(public_id=voice, kind=MediaKind.REVIEW_NOTE, uploaded_by=by)
+        .exclude(status__in=(MediaStatus.AWAITING_UPLOAD, MediaStatus.FAILED))
+        .first()
+    )
+    if note is None:
+        raise ReviewError(
+            "The spoken note did not reach us. Record it again, or type the note.",
+            code="voice_note_missing",
+            status=400,
+        )
+    return note
 
 
 def reject(listing: Listing, *, by: User, reason: str, note: str = "") -> Listing:

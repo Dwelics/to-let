@@ -15,7 +15,8 @@ from apps.core.models import AuditLog
 from apps.listings import lifecycle
 from apps.listings.models import AvailabilityEvent, Home, Lister, Listing, PublicationState
 from apps.listings.tests.factories import make_locality
-from apps.media.models import MediaKind
+from apps.media import pipeline
+from apps.media.models import ListingMedia, MediaKind, MediaStatus
 from apps.media.tests.factories import make_media
 from apps.ops.roles import FIELD_TEAM, REVIEWER
 from apps.ops.tests.factories import make_staff
@@ -537,7 +538,11 @@ class TestSentBack:
         draft = api.get("/api/v1/team/drafts").json()["drafts"][0]
 
         assert draft["publication_state"] == "needs_correction"
-        assert draft["fix"] == {"reason": "media_problem", "note": "Take the bedroom photo again."}
+        assert draft["fix"] == {
+            "reason": "media_problem",
+            "note": "Take the bedroom photo again.",
+            "voice": False,
+        }
         assert api.get(url(ref)).json()["fix"] == draft["fix"]
 
     def test_only_the_reason_and_the_words_leave_the_server(self, api, area):
@@ -560,7 +565,7 @@ class TestSentBack:
 
         fix = api.get(url(ref)).json()["fix"]
 
-        assert fix == {"reason": "price_or_terms", "note": "Confirm the deposit."}
+        assert fix == {"reason": "price_or_terms", "note": "Confirm the deposit.", "voice": False}
 
     def test_sent_again_the_words_are_gone(self, api, area):
         ref, listing = sent_home(api)
@@ -575,4 +580,92 @@ class TestSentBack:
         ref, listing = sent_home(api)
         send_back(listing, make_staff(REVIEWER), "other", "")
 
-        assert api.get(url(ref)).json()["fix"] == {"reason": "other", "note": ""}
+        assert api.get(url(ref)).json()["fix"] == {"reason": "other", "note": "", "voice": False}
+
+
+def spoken_send_back(listing: Listing, reviewer, *, note: str = "", **media) -> ListingMedia:
+    """A Send back with the reviewer's spoken note (P3-I17), as the review screen does it."""
+    spoken = make_media(listing, kind=MediaKind.REVIEW_NOTE, uploaded_by=reviewer, **media)
+    listing.refresh_from_db()
+    if listing.publication_state == PublicationState.SUBMITTED:
+        lifecycle.start_review(listing, by=reviewer)
+    lifecycle.request_correction(
+        listing, by=reviewer, reason="media_problem", note=note, voice_note=spoken.public_id
+    )
+    return spoken
+
+
+class TestSpokenNote:
+    """P3-I17: the teammate who captured a sent-back home hears the reviewer's spoken note,
+    through a narrow rule (the field team has no private-media permission), each listen logged."""
+
+    def test_the_draft_says_there_is_one(self, api, area):
+        ref, listing = sent_home(api)
+        spoken_send_back(listing, make_staff(REVIEWER))
+
+        fix = api.get(url(ref)).json()["fix"]
+
+        assert fix == {"reason": "media_problem", "note": "", "voice": True}
+        assert "review_note" not in json.dumps(api.get("/api/v1/team/drafts").json())
+
+    def test_the_teammate_hears_it_and_the_listen_is_logged(self, api, team, area, monkeypatch):
+        ref, listing = sent_home(api)
+        spoken = spoken_send_back(listing, make_staff(REVIEWER))
+        monkeypatch.setattr(
+            pipeline, "view_urls", lambda media: {"voice": f"https://storage/{media.public_id}"}
+        )
+
+        response = post(api, ref, "fix-voice")
+
+        assert response.status_code == 200
+        assert response.json() == {"url": f"https://storage/{spoken.public_id}"}
+        assert "no-store" in response["Cache-Control"]
+        row = AuditLog.objects.get(action="media.view_review_note")
+        assert (row.actor, row.target_id) == (team, str(spoken.pk))
+        assert row.changes == {"listing": listing.public_id}
+
+    def test_another_teammate_gets_nothing(self, api, area):
+        ref, listing = sent_home(api)
+        spoken_send_back(listing, make_staff(REVIEWER))
+        other = client_for(make_staff(FIELD_TEAM))
+
+        response = post(other, ref, "fix-voice")
+
+        assert (response.status_code, response.json()["error"]) == (404, "not_found")
+        assert not AuditLog.objects.filter(action="media.view_review_note").exists()
+
+    def test_once_sent_again_the_note_no_longer_plays(self, api, area):
+        ref, listing = sent_home(api)
+        spoken_send_back(listing, make_staff(REVIEWER))
+        assert post(api, ref, "submit").status_code == 200
+
+        response = post(api, ref, "fix-voice")
+
+        assert (response.status_code, response.json()["error"]) == (404, "not_found")
+
+    def test_only_the_note_of_the_last_send_back_plays(self, api, area):
+        ref, listing = sent_home(api)
+        reviewer = make_staff(REVIEWER)
+        spoken_send_back(listing, reviewer)
+        assert post(api, ref, "submit").status_code == 200
+        send_back(listing, reviewer, "wording", "Fix the title.")  # typed only, this time
+
+        assert api.get(url(ref)).json()["fix"]["voice"] is False
+        assert post(api, ref, "fix-voice").status_code == 404
+
+    def test_a_note_still_being_prepared_says_so(self, api, area):
+        ref, listing = sent_home(api)
+        spoken_send_back(listing, make_staff(REVIEWER), status=MediaStatus.PROCESSING)
+
+        response = post(api, ref, "fix-voice")
+
+        assert (response.status_code, response.json()["error"]) == (409, "voice_not_ready")
+        assert not AuditLog.objects.filter(action="media.view_review_note").exists()
+
+    def test_a_note_that_failed_is_not_offered(self, api, area):
+        ref, listing = sent_home(api)
+        spoken_send_back(
+            listing, make_staff(REVIEWER), status=MediaStatus.FAILED, failure_code="no_audio"
+        )
+
+        assert api.get(url(ref)).json()["fix"]["voice"] is False

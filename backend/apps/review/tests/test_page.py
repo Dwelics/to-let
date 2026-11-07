@@ -25,8 +25,9 @@ class TestThePage:
         assert "style-src 'self';" in policy
         # Photos and voice notes come as short-lived links to our storage; nothing else.
         assert "img-src 'self' https://media.example.in data:;" in policy
-        assert "media-src 'self' https://media.example.in;" in policy
-        assert "connect-src 'self';" in policy  # the screen sends nothing anywhere else
+        assert "media-src 'self' https://media.example.in blob:;" in policy
+        # Only our storage, for the spoken note (P3-I17); nothing anywhere else.
+        assert "connect-src 'self' https://media.example.in;" in policy
         assert "frame-ancestors 'none'" in policy
         assert "unsafe-inline" not in policy
         assert "unsafe-eval" not in policy

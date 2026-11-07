@@ -29,8 +29,24 @@ function missingWords(items) {
 
 /** The reviewer's words from Send back (P3-I16), as a short line under the home's row. */
 function fixLine(server) {
-  const note = server?.fix?.note;
-  return note ? `<p class="muted fix-note">${esc(t("capture.fix.note", { note }))}</p>` : "";
+  const fix = server?.fix;
+  if (fix?.note) return `<p class="muted fix-note">${esc(t("capture.fix.note", { note: fix.note }))}</p>`;
+  // The reviewer only spoke (P3-I17): it plays on F1-20, through a logged call.
+  if (fix?.voice) return `<p class="muted fix-note">${esc(t("capture.fix.voice_waiting"))}</p>`;
+  return "";
+}
+
+/** F1-20: "Hear what the reviewer said" (P3-I17). The note plays from our storage through a
+ * logged call (app.js); the line under it says why it didn't, in words. */
+function fixVoice(fixVoiceState = {}) {
+  const playing = fixVoiceState.status === "playing";
+  const words = t("capture.fix.voice_play");
+  const name = playing ? `${t("voice.stop")} · ${words}` : words;
+  const play =
+    `<button type="button" class="voice-play" data-action="fix_voice" aria-label="${esc(name)}">` +
+    `${icon(playing ? "stop_circle" : "play_circle")}<span>${esc(playing ? t("voice.stop") : words)}</span></button>`;
+  const why = fixVoiceState.error ? `<span class="bad">${esc(errorText(fixVoiceState.error))}</span>` : "";
+  return play + why;
 }
 
 function homeHead(a, area) {
@@ -635,6 +651,7 @@ function checkStep(state) {
   if (fix) {
     const lines = [`<span class="strong">${esc(`${t("status.needs_correction")}: ${t(`reason.${fix.reason || "other"}`)}`)}</span>`];
     if (fix.note) lines.push(`<span>${esc(t("capture.fix.note", { note: fix.note }))}</span>`);
+    if (fix.voice) lines.push(fixVoice(state.fixVoice?.ref === draft.ref ? state.fixVoice : {}));
     top_ = box("warn", "undo", lines.join("")) + top_;
   }
   const change = (step) => link(null, t("common.change"), { action: "change", step });

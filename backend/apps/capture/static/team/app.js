@@ -41,6 +41,7 @@ const state = {
   canRecord: voice.canRecord(), // F1-19 offers "Hold to speak" only where the phone can record
   voice: { status: "idle" }, // idle | asking | recording | short | no_mic
   playing: null, // the id of the voice note playing now
+  fixVoice: {}, // the reviewer's spoken note on F1-20 (P3-I17): {status: "playing"} or {error}
   mapReady: false, // the street map (F1-03, P3-I15) has loaded
   hasTiles: Boolean(document.body.dataset.tiles), // a tile address is set on the server
   online: navigator.onLine,
@@ -673,6 +674,46 @@ function stopPlaying() {
   player?.pause();
   player = null;
   state.playing = null;
+  if (state.fixVoice.status === "playing") state.fixVoice = {};
+}
+
+/** The reviewer's spoken note of a sent-back home (P3-I17): the server logs the listen and
+ * gives a short-lived link to our storage; nothing is kept on the phone. Needs the internet. */
+async function playFixVoice() {
+  const playing = state.fixVoice.status === "playing";
+  stopPlaying();
+  state.fixVoice = {};
+  const ref = state.draft?.ref;
+  if (playing || !ref) return render();
+  let answer;
+  try {
+    answer = await api("POST", `team/drafts/${ref}/fix-voice`, {});
+  } catch (error) {
+    if (signedOut(error)) {
+      syncStatus.signedOut = true; // the sign-in banner shows; nothing else changes
+      return render();
+    }
+    state.fixVoice = { ref, error: error instanceof Offline ? "network" : error.code || "server" };
+    return render();
+  }
+  if (state.draft?.ref !== ref) return undefined; // the teammate moved on meanwhile
+  player = new Audio(answer.url); // our storage: the page's media-src allows it
+  state.fixVoice = { ref, status: "playing" };
+  const ended = () => {
+    if (state.fixVoice.status !== "playing") return;
+    player = null;
+    state.fixVoice = {};
+    renderSoon();
+  };
+  player.addEventListener("ended", ended);
+  player.addEventListener("error", () => {
+    if (state.fixVoice.status !== "playing") return;
+    player = null;
+    state.fixVoice = { ref, error: "network" };
+    renderSoon();
+  });
+  player.play().catch(ended);
+  return render();
 }
 
 /** Leaving the step: stop playing, and end a recording (it is kept if long enough). */
@@ -828,6 +869,7 @@ app.addEventListener("click", async (event) => {
     case "fix": state.returnToCheck = true; return goTo(stepFor(target.dataset.step, state.draft));
     case "send": return send();
     case "voice_play": return togglePlay(target.dataset.id);
+    case "fix_voice": return playFixVoice();
     case "voice_delete": return deleteVoice(target.dataset.id);
     case "new": return startNew();
     case "open": return open(target.dataset.ref);
@@ -978,11 +1020,14 @@ window.toletTeam = {
     canRecord: state.canRecord,
     voice: state.voice.status,
     playing: Boolean(state.playing),
+    fixVoice: state.fixVoice.status || state.fixVoice.error || null,
     mapReady: state.mapReady,
     moving: state.moving,
     // How far the pin was moved by hand from the phone's location (metres), or null.
     movedBy: state.draft?.a.location?.moved && state.draft.a.gps ? distanceM(state.draft.a.gps, state.draft.a.location) : null,
   }),
+  /** What is playing now: how far it got (seconds), so the test hears it play. */
+  audio: () => (player ? { time: player.currentTime, duration: player.duration, paused: player.paused } : null),
   /** Files still to send or delete (voice notes too), and the voice note of the open board. */
   pending: async () => ({
     count: await pendingCount(state.me?.user),

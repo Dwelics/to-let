@@ -8,11 +8,23 @@ from django.utils import timezone
 
 from apps.listings.models import Listing, Source
 from apps.media import rules
-from apps.media.models import RECORDED_KINDS, TEAM_KINDS, ListingMedia, MediaKind, MediaStatus, Room
+from apps.media.models import (
+    RECORDED_KINDS,
+    TEAM_KINDS,
+    VOICE_KINDS,
+    ListingMedia,
+    MediaKind,
+    MediaStatus,
+    Room,
+)
 from apps.privacy.models import ConsentMethod, ConsentPurpose, ConsentRecord
 
 _sequence = itertools.count(1)
-_CONTENT_TYPES = {MediaKind.CLIP: "video/mp4", MediaKind.VOICE_NOTE: "audio/webm"}
+_CONTENT_TYPES = {
+    MediaKind.CLIP: "video/mp4",
+    MediaKind.VOICE_NOTE: "audio/webm",
+    MediaKind.REVIEW_NOTE: "audio/webm",
+}
 
 
 def make_media(listing: Listing, *, kind: str = MediaKind.PHOTO, **fields) -> ListingMedia:
@@ -31,7 +43,7 @@ def make_media(listing: Listing, *, kind: str = MediaKind.PHOTO, **fields) -> Li
     if values["status"] == MediaStatus.READY:
         values.setdefault("sha256", f"{n:064x}")
         values.setdefault("processed_at", timezone.now())
-        if kind != MediaKind.VOICE_NOTE:  # a voice note has no picture
+        if kind not in VOICE_KINDS:  # a voice note has no picture
             values.setdefault("phash", n)
             values.setdefault("width", 1200)
             values.setdefault("height", 900)

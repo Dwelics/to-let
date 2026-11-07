@@ -308,6 +308,15 @@ class AvailabilityView(TeamView):
         return Response(service.draft_json(listing))
 
 
+class FixVoiceView(TeamView):
+    """The reviewer's spoken note for the teammate's own sent-back home (P3-I17): a
+    short-lived link, each listen logged. POST, so a link is never kept by a cache."""
+
+    def post(self, request: Request, client_ref: UUID) -> Response:
+        listing = service.find(client_ref, by=request.user)
+        return Response({"url": service.fix_voice_url(listing, by=request.user)})
+
+
 class SubmitView(TeamView):
     # READ is enough here: the lifecycle checks submit_listing itself.
 

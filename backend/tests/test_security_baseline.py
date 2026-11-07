@@ -70,6 +70,7 @@ ROUTES: dict[str, str] = {
     "team-draft-consents": TEAM,
     "team-draft-availability": TEAM,
     "team-draft-submit": TEAM,
+    "team-draft-fix-voice": TEAM,
     "review-me": REVIEW,
     "review-queue": REVIEW,
     "review-home": REVIEW,
