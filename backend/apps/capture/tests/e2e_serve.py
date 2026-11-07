@@ -214,7 +214,8 @@ def withdraw_photos(ref: str) -> int:
     return len(records)
 
 
-SEND_BACK_NOTE = "Take the bedroom photo again, in daylight."
+# The markup must reach the phone as plain words (the G3 gate's HTML-injection check).
+SEND_BACK_NOTE = "Take the bedroom photo again, in daylight <b>not at night</b>."
 
 
 def send_back(ref: str) -> str:

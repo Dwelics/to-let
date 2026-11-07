@@ -191,7 +191,8 @@ def seed(team: User) -> dict[str, str]:
         max_occupants=4,
         viewing_keys_with="owner",
         viewing_times=["evening", "weekends"],
-        field_note="Water comes every 2 days. The owner's son shows the home after 6 pm.",
+        # The markup must show as plain words on the review screen (the G3 gate's check).
+        field_note="Water comes every 2 days. The owner's son shows the home <b>after 6 pm</b>.",
     )
     hall = picture("HALL", 1)
     far = (SPOTS["A"][0] + 0.0100, SPOTS["A"][1])  # ~1.1 km north of the pin

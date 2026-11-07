@@ -237,6 +237,14 @@ def home_a(page: Page, s: Screens, f: Failures, homes: dict):
     s.check("F5-02", name="F5-03", prepare=lambda: scroll_to_facts(page))
     note = w("review.home.note", seconds=4)
     f.check(note in text(page), f"the voice note's button: {note}")
+    typed = "The owner's son shows the home <b>after 6 pm</b>."
+    f.check(
+        typed in text(page)
+        and not page.evaluate(
+            "[...document.querySelectorAll('.screen b')].some(b => b.textContent === 'after 6 pm')"
+        ),
+        "the teammate's typed note shows as plain words (its markup is not run)",
+    )
     page.click('[data-action="voice"]')
     try:
         wait_until(page, "(window.toletReview.audio()?.time || 0) > 0.5", 15)
