@@ -12,3 +12,7 @@ djangorestframework==3.18.3
 # 13.0.0 (2026-10-16) is the latest, lists Python 3.14, has cp314 manylinux wheels, and fixes
 # critical/high CVEs (EXIF parsing among them). Only the latest Pillow gets security fixes.
 pillow==13.0.0
+# Background jobs on PostgreSQL only (ADR-0001 §4.5, task P3-I08). Re-checked 2026-11-07: 3.10.0
+# (2026-09-23) is the latest; its CI tests Python 3.14 with PostgreSQL 18; MIT. 3.9.0 closes
+# Django DB connections around each task; 3.8.0 can defer jobs inside our own transaction.
+procrastinate[django]==3.10.0

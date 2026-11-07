@@ -1,5 +1,15 @@
-from django.apps import AppConfig
+from django.apps import AppConfig, apps
 from django.db.models.signals import post_migrate
+
+
+def _sync_after_the_last_app(sender, **kwargs) -> None:
+    """`migrate` sends post_migrate once per app, in INSTALLED_APPS order, and each app's
+    permissions are created at its own turn. Roles may name permissions of apps listed after
+    this one (e.g. the outbox), so the groups are set only at the last app's turn."""
+    if sender is list(apps.get_app_configs())[-1]:
+        from apps.ops.roles import sync_roles  # here: models must be loaded first
+
+        sync_roles(**kwargs)
 
 
 class OpsConfig(AppConfig):
@@ -8,7 +18,5 @@ class OpsConfig(AppConfig):
     verbose_name = "Ops console"
 
     def ready(self) -> None:
-        from apps.ops.roles import sync_roles  # here: models must be loaded first
-
-        # After every `migrate` (the permissions exist by then): the groups match the code.
-        post_migrate.connect(sync_roles, sender=self, dispatch_uid="apps.ops.sync_roles")
+        # After every `migrate` (every permission exists by then): the groups match the code.
+        post_migrate.connect(_sync_after_the_last_app, dispatch_uid="apps.ops.sync_roles")

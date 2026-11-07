@@ -58,6 +58,8 @@ failed to build the ruff environment, while `python -m pre_commit` worked. The g
 | Start everything | `docker compose up -d --build --wait` |
 | Stop (keeps your data) | `docker compose down` |
 | Follow the Django logs | `docker compose logs -f web` |
+| Follow the background jobs (and dev messages) | `docker compose logs -f worker` |
+| Restart the worker after changing a `tasks.py` (it does not reload by itself) | `docker compose restart worker` |
 | Run the tests | `docker compose exec web pytest` |
 | Lint + format check | `docker compose exec web ruff check .` then `docker compose exec web ruff format --check .` |
 | Auto-fix lint + format | `docker compose exec web ruff check --fix .` then `docker compose exec web ruff format .` |
@@ -69,11 +71,26 @@ failed to build the ruff environment, while `python -m pre_commit` worked. The g
 | Branch coverage of the listing lifecycle (target ≥95%) | `docker compose exec web sh -c "coverage run --branch -m pytest -q apps/listings && coverage report -m --include=apps/listings/lifecycle.py"` |
 | Check the docs agree with each other and the code | `python scripts/check_docs.py` |
 | See dev login codes (OTP) | `docker compose logs web --tail 20` (lines start with `DEV ONLY - login code`) |
-| Delete old login records (until background jobs exist) | `docker compose exec web python manage.py purge_auth_records` |
-| Process uploaded video clips + delete abandoned uploads (until background jobs exist) | `docker compose exec web python manage.py process_media` |
+| Delete old login records now (the worker does it nightly) | `docker compose exec web python manage.py purge_auth_records` |
+| Process uploaded clips now (the worker does it every minute) | `docker compose exec web python manage.py process_media` |
 | Load or refresh the HSR locality shapes (safe to re-run; `--dry-run` only checks) | `docker compose exec web python manage.py load_localities` |
 | Download the OSM locality shapes again (on the laptop, needs internet) | `python scripts/fetch_osm_localities.py` |
 | Wipe ALL local data (database + files) | `docker compose down -v` (cannot be undone) |
+
+## Background jobs (P3-I08)
+
+The `worker` service (same image as `web`) runs the background jobs with Procrastinate on our own
+PostgreSQL (`docs/adr/0008-background-jobs-outbox.md`):
+
+| Job | When (India time) | What |
+|---|---|---|
+| Process media | every minute | clips → 720p, retries, abandoned uploads |
+| Send messages | every minute | the outbox: each message once, never between 9 pm and 8 am |
+| Freshness timers | every hour | 7 days without the owner's answer → "needs a fresh answer"; 21 days → stopped |
+| Clean-ups | 03:15–03:35 nightly | old login records, finished messages (90 days), finished job rows (7 days) |
+
+- Messages go through `apps/outbox` (WhatsApp/SMS later). In dev the console sender writes them to `docker compose logs worker` with the number masked; production refuses it until a real provider is set (`OUTBOX_SENDER_BACKEND`).
+- The worker starts after `web` has applied the migrations. Jobs live in each app's `tasks.py`.
 
 ## Listing states
 

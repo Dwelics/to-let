@@ -25,6 +25,12 @@ DEV_ONLY_OTP_SENDERS = {
     "apps.accounts.otp.MemoryOtpSender",
 }
 
+# Message senders that never deliver a real WhatsApp/SMS (apps/outbox/senders.py, P3-I08).
+DEV_ONLY_OUTBOX_SENDERS = {
+    "apps.outbox.senders.ConsoleSender",
+    "apps.outbox.senders.MemorySender",
+}
+
 # Caches that break rate limits in production: local memory is per worker process (each
 # worker counts separately); the dummy cache stores nothing, so nothing is ever limited.
 UNSHARED_CACHES = {
@@ -48,6 +54,7 @@ def production_problems(
     pii_encryption_keys: list[str],
     pii_hash_key: str,
     otp_sender_backend: str,
+    outbox_sender_backend: str,
     cache_backends: list[str],
     privacy_notice_version: str,
 ) -> list[str]:
@@ -104,6 +111,12 @@ def production_problems(
     if otp_sender_backend in DEV_ONLY_OTP_SENDERS:
         problems.append(
             "OTP_SENDER_BACKEND must be a real SMS/WhatsApp sender (the console and memory "
+            "senders are dev-only)."
+        )
+
+    if outbox_sender_backend in DEV_ONLY_OUTBOX_SENDERS:
+        problems.append(
+            "OUTBOX_SENDER_BACKEND must be a real WhatsApp/SMS sender (the console and memory "
             "senders are dev-only)."
         )
 

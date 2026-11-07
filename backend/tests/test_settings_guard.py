@@ -44,6 +44,7 @@ def test_production_refuses_debug_and_local_dev_storage():
     assert "S3_CORS_ALLOWED_ORIGINS" in result.stderr  # dev default = http://localhost:8000
     assert "DJANGO_MAILER_BACKEND" in result.stderr  # dev default = console mailer
     assert "OTP_SENDER_BACKEND" in result.stderr  # dev default = console OTP sender
+    assert "OUTBOX_SENDER_BACKEND" in result.stderr  # dev default = console message sender
     assert "DJANGO_CACHE_BACKEND" in result.stderr  # dev default = local-memory cache
     assert "PRIVACY_NOTICE_VERSION" in result.stderr  # TEMPORARY draft notice
 

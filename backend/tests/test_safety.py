@@ -16,6 +16,8 @@ def settings_values(**overrides):
         "pii_hash_key": "hk" + "Qr7sT4uV1w" * 4,
         # A real SMS sender does not exist yet; any non-dev path stands in for it here.
         "otp_sender_backend": "apps.accounts.sms.DltSmsSender",
+        # The same for messages (P3-I08): any non-dev path stands in for a real provider.
+        "outbox_sender_backend": "apps.outbox.whatsapp.CloudApiSender",
         "cache_backends": ["django.core.cache.backends.db.DatabaseCache"],
         "privacy_notice_version": "privacy-v1",
     }
@@ -62,6 +64,14 @@ def test_no_browser_upload_origins_is_allowed():
         ({"pii_hash_key": "change-me" + "x" * 40}, "PII_HASH_KEY"),
         ({"otp_sender_backend": "apps.accounts.otp.ConsoleOtpSender"}, "OTP_SENDER_BACKEND"),
         ({"otp_sender_backend": "apps.accounts.otp.MemoryOtpSender"}, "OTP_SENDER_BACKEND"),
+        (
+            {"outbox_sender_backend": "apps.outbox.senders.ConsoleSender"},
+            "OUTBOX_SENDER_BACKEND",
+        ),
+        (
+            {"outbox_sender_backend": "apps.outbox.senders.MemorySender"},
+            "OUTBOX_SENDER_BACKEND",
+        ),
         (
             {"cache_backends": ["django.core.cache.backends.locmem.LocMemCache"]},
             "DJANGO_CACHE_BACKEND",

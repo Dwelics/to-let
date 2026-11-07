@@ -78,6 +78,8 @@ _OPS_ADMIN = (
         "accounts.view_appsession",
         "auth.view_group",
         "core.view_auditlog",
+        # The messages the worker sends (P3-I08): read-only, never a phone number.
+        "outbox.view_outboxmessage",
     }
 )
 

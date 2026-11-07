@@ -10,6 +10,7 @@ from apps.listings.models import AvailabilityState, ConfirmationSource, Lister
 from apps.listings.tests.factories import make_lister, make_listing
 from apps.media.tests.factories import make_media
 from apps.ops.models import ReviewQueueListing, VerificationRecord
+from apps.outbox.models import OutboxMessage
 from apps.privacy.models import ConsentMethod, ConsentPurpose, ConsentRecord
 
 PROJECT_MODELS = [
@@ -39,7 +40,8 @@ def admin_url(model, view: str, *args) -> str:
 def test_list_and_add_pages_open(admin_client, listing, model):
     assert admin_client.get(admin_url(model, "changelist")).status_code == 200
     # The review queue and the append-only lists have no add page (P3-I07).
-    expected = 403 if model in (AuditLog, ReviewQueueListing, VerificationRecord) else 200
+    read_only = (AuditLog, ReviewQueueListing, VerificationRecord, OutboxMessage)
+    expected = 403 if model in read_only else 200
     assert admin_client.get(admin_url(model, "add")).status_code == expected
 
 

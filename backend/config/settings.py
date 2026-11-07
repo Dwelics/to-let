@@ -38,6 +38,9 @@ INSTALLED_APPS = [
     "django.contrib.gis",
     "django.contrib.postgres",
     "rest_framework",
+    # Background jobs (P3-I08, ADR-0001 §4.5): before our apps, so its app object is ready when
+    # their tasks.py modules load. The `worker` service runs the jobs (docker-compose.yml).
+    "procrastinate.contrib.django",
     "apps.core",
     "apps.accounts",
     "apps.listings",
@@ -47,6 +50,7 @@ INSTALLED_APPS = [
     "apps.ops",
     "apps.capture",
     "apps.review",
+    "apps.outbox",
 ]
 
 MIDDLEWARE = [
@@ -182,6 +186,12 @@ REST_FRAMEWORK = {
     "TEST_REQUEST_DEFAULT_FORMAT": "json",
 }
 
+# --- Messages to people (P3-I08, apps/outbox) -----------------------------------------
+# Each message once (an idempotency key), never between 9 pm and 8 am in India. Dev: the
+# console sender writes messages to the worker's log; production refuses it (config/safety.py)
+# until a real WhatsApp/SMS provider is chosen (P4-I06, P4-L03).
+OUTBOX_SENDER_BACKEND = env_str("OUTBOX_SENDER_BACKEND", "apps.outbox.senders.ConsoleSender")
+
 # --- Phone-OTP login (ADR-0003) -------------------------------------------------------
 # NIST SP 800-63B §3.1.3: codes of 6+ random digits, used once, valid at most 10 minutes;
 # wrong tries must be limited, and a new code must not reset the wrong-try count.
@@ -248,6 +258,7 @@ if IS_PRODUCTION:
         pii_encryption_keys=PII_ENCRYPTION_KEYS,
         pii_hash_key=PII_HASH_KEY,
         otp_sender_backend=OTP_SENDER_BACKEND,
+        outbox_sender_backend=OUTBOX_SENDER_BACKEND,
         cache_backends=[cache["BACKEND"] for cache in CACHES.values()],
         privacy_notice_version=PRIVACY_NOTICE_VERSION,
     )

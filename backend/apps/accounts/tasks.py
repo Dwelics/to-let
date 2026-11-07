@@ -1,0 +1,20 @@
+"""Background jobs of the accounts app (task P3-I08). Cron times are in UTC."""
+
+from __future__ import annotations
+
+import logging
+
+from procrastinate.contrib.django import app
+
+from apps.accounts.retention import purge_auth_records
+
+logger = logging.getLogger(__name__)
+
+
+# Daily at 21:45 UTC (03:15 in India).
+@app.periodic(cron="45 21 * * *", periodic_id="purge-auth-records")
+@app.task(name="accounts.purge_auth_records", queueing_lock="purge-auth-records")
+def purge_auth_records_job(timestamp: int) -> dict:
+    codes, sessions = purge_auth_records()
+    logger.info("accounts: deleted %s login codes and %s ended app sessions", codes, sessions)
+    return {"codes": codes, "sessions": sessions}
