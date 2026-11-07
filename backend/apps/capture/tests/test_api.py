@@ -11,6 +11,7 @@ from django.contrib.gis.geos import MultiPolygon, Polygon
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from apps.core import storage
 from apps.core.models import AuditLog
 from apps.listings import lifecycle
 from apps.listings.models import AvailabilityEvent, Home, Lister, Listing, PublicationState
@@ -669,3 +670,167 @@ class TestSpokenNote:
         )
 
         assert api.get(url(ref)).json()["fix"]["voice"] is False
+
+
+@pytest.fixture
+def fake_links(monkeypatch):
+    """Storage links without a storage: which copy, and the cache rule, readable in the link."""
+
+    def link(key, *, expires, cache_control=None):
+        return f"https://storage.example/{key}?cache={cache_control}"
+
+    monkeypatch.setattr(storage, "presigned_download_url", link)
+
+
+def own_views():
+    return AuditLog.objects.filter(action="media.view_own_capture").order_by("pk")
+
+
+class TestServerMedia:
+    """P3-I18: a home reopened on the phone (sent back, or on a new phone) lists what our side
+    has of it, codes only; the teammate who captured it gets the small pictures (and their own
+    voice note) through a narrow rule, each link logged."""
+
+    def test_a_sent_back_home_lists_its_files_without_links(self, api, area):
+        ref, listing = sent_home(api)  # the board photo + 3 photos
+        make_media(listing, kind=MediaKind.CLIP, status=MediaStatus.PROCESSING)
+        make_media(listing, kind=MediaKind.VOICE_NOTE)
+        make_media(listing, status=MediaStatus.AWAITING_UPLOAD)  # never finished: not listed
+        make_media(listing, status=MediaStatus.FAILED, failure_code="corrupt")  # not listed
+        spoken_send_back(listing, make_staff(REVIEWER))  # the reviewer's note: fix-voice only
+
+        draft = api.get("/api/v1/team/drafts").json()["drafts"][0]
+
+        assert [(m["kind"], m["status"]) for m in draft["media"]] == [
+            ("board_photo", "ready"),
+            ("photo", "ready"),
+            ("photo", "ready"),
+            ("photo", "ready"),
+            ("clip", "processing"),
+            ("voice_note", "ready"),
+        ]
+        voice = draft["media"][-1]
+        assert voice == {
+            "id": voice["id"],
+            "kind": "voice_note",
+            "room": "",
+            "room_number": None,
+            "status": "ready",
+            "duration_seconds": 20.0,
+        }
+        assert "http" not in json.dumps(draft["media"])  # pictures come only through media-links
+        assert api.get(url(ref)).json()["media"] == draft["media"]
+
+    def test_a_sent_home_lists_nothing(self, api, area):
+        ref, _listing = sent_home(api)
+
+        assert post(api, ref, "submit").json()["media"] == []
+        assert api.get(url(ref)).json()["media"] == []
+
+    def test_the_teammate_gets_small_pictures_and_the_voice_note_each_link_logged(
+        self, api, team, area, fake_links
+    ):
+        ref, listing = sent_home(api)
+        make_media(listing, kind=MediaKind.VOICE_NOTE)
+        send_back(listing, make_staff(REVIEWER), "media_problem", "Retake the bedroom.")
+        items = list(listing.media.order_by("position", "pk"))  # board, 3 photos, voice note
+
+        response = post(api, ref, "media-links", {"media": [m.public_id for m in items]})
+
+        assert response.status_code == 200, response.json()
+        assert "no-store" in response["Cache-Control"]
+        copies = {m.public_id: "voice" if m.kind == "voice_note" else "thumb" for m in items}
+        names = {"voice": "voice.m4a", "thumb": "thumb.webp"}
+        assert response.json() == {
+            "links": {
+                m.public_id: f"https://storage.example/{m.variant_key(names[copies[m.public_id]])}"
+                "?cache=private, no-store"
+                for m in items
+            },
+            "expires_in": 3600,
+        }
+        assert [(r.actor, r.target_id, r.changes) for r in own_views()] == [
+            (team, str(m.pk), {"listing": listing.public_id, "copy": copies[m.public_id]})
+            for m in items
+        ]
+
+    def test_never_the_big_copy_or_the_file_as_taken(self, api, area, fake_links):
+        ref, listing = sent_home(api)
+        clip = make_media(listing, kind=MediaKind.CLIP)
+        send_back(listing, make_staff(REVIEWER), "media_problem", "")
+        board = listing.media.get(kind=MediaKind.BOARD_PHOTO)
+
+        links = post(api, ref, "media-links", {"media": [board.public_id, clip.public_id]})
+
+        text = json.dumps(links.json())
+        assert "thumb.webp" in text
+        for other in ("display.webp", "clip.mp4", "originals/", "voice.m4a"):
+            assert other not in text
+
+    def test_only_the_files_asked_for_and_only_this_homes(self, api, area, fake_links):
+        ref, listing = sent_home(api)
+        reviewer = make_staff(REVIEWER)
+        spoken = spoken_send_back(listing, reviewer)
+        photo = listing.media.filter(kind=MediaKind.PHOTO).first()
+        _other_ref, other_home = sent_home(api)
+        elsewhere = other_home.media.filter(kind=MediaKind.PHOTO).first()
+
+        response = post(
+            api,
+            ref,
+            "media-links",
+            {"media": [photo.public_id, spoken.public_id, elsewhere.public_id, "nosuchitem0"]},
+        )
+
+        assert list(response.json()["links"]) == [photo.public_id]
+        assert [r.target_id for r in own_views()] == [str(photo.pk)]
+
+    def test_a_file_not_ready_gets_no_link_and_no_log(self, api, area, fake_links):
+        ref, listing = sent_home(api)
+        clip = make_media(listing, kind=MediaKind.CLIP, status=MediaStatus.PROCESSING)
+        send_back(listing, make_staff(REVIEWER), "media_problem", "")
+
+        response = post(api, ref, "media-links", {"media": [clip.public_id]})
+
+        assert response.status_code == 200
+        assert response.json()["links"] == {}
+        assert not own_views().exists()
+
+    def test_another_teammate_gets_nothing(self, api, area, fake_links):
+        ref, listing = sent_home(api)
+        send_back(listing, make_staff(REVIEWER), "media_problem", "")
+        photo = listing.media.filter(kind=MediaKind.PHOTO).first()
+        other = client_for(make_staff(FIELD_TEAM))
+
+        response = post(other, ref, "media-links", {"media": [photo.public_id]})
+
+        assert (response.status_code, response.json()["error"]) == (404, "not_found")
+        assert not own_views().exists()
+
+    def test_once_sent_again_no_links(self, api, area, fake_links):
+        ref, listing = sent_home(api)
+        photo = listing.media.filter(kind=MediaKind.PHOTO).first()
+
+        response = post(api, ref, "media-links", {"media": [photo.public_id]})
+
+        assert (response.status_code, response.json()["error"]) == (409, "not_editable")
+        assert not own_views().exists()
+
+    def test_a_draft_never_sent_works_on_a_new_phone_too(self, api, area, fake_links):
+        ref = new_draft(api, **COMPLETE)
+        listing = Listing.objects.get(client_ref=ref)
+        board = make_media(listing, kind=MediaKind.BOARD_PHOTO)
+
+        draft = api.get(url(ref)).json()
+        response = post(api, ref, "media-links", {"media": [board.public_id]})
+
+        assert [m["id"] for m in draft["media"]] == [board.public_id]
+        assert list(response.json()["links"]) == [board.public_id]
+
+    @pytest.mark.parametrize("body", [{}, {"media": []}, {"media": ["x" * 13]}])
+    def test_what_to_link_must_be_named(self, api, area, body):
+        ref = new_draft(api)
+
+        response = post(api, ref, "media-links", body)
+
+        assert (response.status_code, response.json()["error"]) == (400, "invalid")

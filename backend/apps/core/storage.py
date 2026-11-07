@@ -147,11 +147,17 @@ def presigned_upload_url(
     )
 
 
-def presigned_download_url(key: str, *, expires: timedelta) -> str:
+def presigned_download_url(
+    key: str, *, expires: timedelta, cache_control: str | None = None
+) -> str:
+    """A URL a phone or browser can GET one file from. `cache_control` (e.g. "private,
+    no-store") becomes the answer's Cache-Control header (S3's response-cache-control, part of
+    the signature), so the browser does not keep a private picture after the screen closes."""
+    params = {"Bucket": settings.S3_MEDIA_BUCKET, "Key": key}
+    if cache_control:
+        params["ResponseCacheControl"] = cache_control
     return public_s3_client().generate_presigned_url(
-        "get_object",
-        Params={"Bucket": settings.S3_MEDIA_BUCKET, "Key": key},
-        ExpiresIn=int(expires.total_seconds()),
+        "get_object", Params=params, ExpiresIn=int(expires.total_seconds())
     )
 
 

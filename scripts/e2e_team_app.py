@@ -131,6 +131,8 @@ SCREEN_NAMES = {
     "F1-23": "Ask the owner before photos",
     "F1-01-fix": "Homes you are adding: a home sent back, with the reviewer's words",
     "F1-20-fix": "Check and send: what the reviewer asked to fix (P3-I16)",
+    "F1-17-fix": "Photos room by room of a home sent back: the photos from our side count (P3-I18)",
+    "F1-17-room": "One room's photos: see each one, delete one, take another (P3-I18)",
 }
 
 
@@ -471,9 +473,14 @@ VOICE_SENT = (
 PLAYS = """url => new Promise((ok) => {
   const audio = new Audio();
   const give = (more) => ok({duration: audio.duration, ...more});
+  // Played = the time moved past 0.2 s. A busy laptop may start the sound late: wait up to 8 s.
+  const heard = (since) => {
+    if (audio.currentTime > 0.2 || Date.now() - since > 8000) give({played: audio.currentTime});
+    else setTimeout(() => heard(since), 100);
+  };
   audio.addEventListener('loadedmetadata', () => {
     audio.play()
-      .then(() => setTimeout(() => give({played: audio.currentTime}), 800))
+      .then(() => heard(Date.now()))
       .catch((error) => give({error: String(error)}));
   });
   audio.addEventListener('error', () => give({error: 'media error ' + audio.error?.code}));
@@ -1041,7 +1048,9 @@ def capture_third_board(page: Page, s: Screens, f: Failures, pics: dict, context
     return app_state(page)["ref"]
 
 
-def sent_back_home(page: Page, s: Screens, f: Failures, server: Server, ref: str, user: str):
+def sent_back_home(
+    page: Page, s: Screens, f: Failures, server: Server, ref: str, user: str, pics: dict
+):
     """P3-I16: a reviewer sends board 2 back with a note; the phone shows the reviewer's words
     on the list (F1-01) and on top of the check step (F1-20). P3-I17: the reviewer also spoke a
     note; "Hear what the reviewer said" plays it from our storage, and the listen is logged."""
@@ -1076,6 +1085,133 @@ def sent_back_home(page: Page, s: Screens, f: Failures, server: Server, ref: str
     f.check(page.evaluate("window.toletTeam.audio()") is None, "Stop stops it")
     listens = server.ask("report", "report")["listens"]
     f.check(listens == [user], f"the listen is logged, by the teammate ({listens})")
+    fix_the_sent_back_home(page, s, f, server, ref, user, pics)
+
+
+def board2(report: dict, ref: str) -> dict:
+    return next((x for x in report["listings"] if x["client_ref"] == ref), {})
+
+
+PICTURE_SHOWN = (
+    "[...document.querySelectorAll('img.media-img')].some((i) => i.complete && i.naturalWidth > 0)"
+)
+
+
+def fix_the_sent_back_home(
+    page: Page, s: Screens, f: Failures, server: Server, ref: str, user: str, pics: dict
+):
+    """P3-I18: the sent-back home reopened on the phone brings its photos, board photo and voice
+    note from our side; the teammate sees the bedroom photo (a small picture through a logged
+    link), deletes it, takes it again, hears their own voice note and sends the home again."""
+    print("  P3-I18: the home's files came along from our side")
+    text = page.inner_text(".screen")
+    f.check(w("capture.check.all_set") in text, "F1-20: everything needed is here (files counted)")
+    f.check(w("listing.photo_count", n=3) in text, "F1-20 counts the 3 photos from our side")
+    f.check(w("capture.check.voice_note") in text, "F1-20: 1 voice note (from our side)")
+    files = app_state(page)["files"]
+    came = sorted((x["kind"], x["room"]) for x in files if x["fromServer"])
+    f.check(
+        came
+        == [
+            ("board_photo", ""),
+            ("photo", "bedroom"),
+            ("photo", "hall"),
+            ("photo", "kitchen"),
+            ("voice_note", ""),
+        ],
+        f"the phone lists our side's files, not the reviewer's note ({came})",
+    )
+    f.check(
+        not any(x["picture"] for x in files), "no picture is asked for before a screen shows one"
+    )
+    before = server.ask("report", "report")
+    f.check(before["own_views"] == [], f"no link given yet ({before['own_views']})")
+    old_bedroom = [
+        i for k, r, i in board2(before, ref)["media_ids"] if (k, r) == ("photo", "bedroom")
+    ]
+
+    page.click('[data-action="change"][data-step="photos"]')
+    s.wait("F1-17")
+    page.wait_for_selector(
+        '[data-action="take"][data-kind="photo"][data-main][data-room="bathroom"]'
+    )
+    f.check(
+        w("capture.photos.done", n=1) in page.inner_text(".content")
+        and page.locator('[data-action="room"][data-room="bedroom"]').count() == 1,
+        "F1-17: the bedroom is done (from our side) and its row opens its photos",
+    )
+    s.check("F1-17", name="F1-17-fix")
+    page.click('[data-action="room"][data-room="bedroom"]')
+    s.wait("F1-17-room")
+    try:
+        wait_until(page, PICTURE_SHOWN, 20)
+        f.check(True, "the bedroom photo from our side shows as a small picture")
+    except TimeoutError:
+        f.check(False, f"the bedroom photo shows: {app_state(page)['files']} {BROWSER_ERRORS[-3:]}")
+    s.check("F1-17-room")
+    views = server.ask("report", "report")["own_views"]
+    f.check(views == [[user, "photo", "thumb"]], f"one link, the small picture, logged ({views})")
+
+    print("  delete the bedroom photo, take it again")
+    take(page, '.bottom [data-action="take"][data-main]', pics["bedroom"])
+    wait_until(page, "document.querySelectorAll('.media-row').length === 2", 15)
+    page.click('.media-row:first-child [data-action="media_delete"]')  # ours (listed first)
+    wait_until(page, "document.querySelectorAll('.media-row').length === 1", 15)
+    wait_until(page, "window.toletTeam.pending().then((p) => p.count === 0)", 90)
+    after = board2(server.ask("report", "report"), ref)
+    new_bedroom = [i for k, r, i in after["media_ids"] if (k, r) == ("photo", "bedroom")]
+    f.check(
+        len(old_bedroom) == len(new_bedroom) == 1 and old_bedroom != new_bedroom,
+        f"our side has the new bedroom photo only ({old_bedroom} -> {new_bedroom})",
+    )
+    removed = server.ask("report", "report")["removed"]
+    f.check([user, "photo"] in removed, f"the deletion is logged, by the teammate ({removed})")
+
+    page.click('[data-action="back"]')
+    s.wait("F1-17")
+    page.click('.links [data-action="next"]')
+    s.wait("F1-20")  # back to the check (it was opened with Change)
+    page.click('[data-action="back"]')
+    s.wait("F1-19")
+    print("  the teammate's own voice note, from our side, plays")
+    page.wait_for_selector(".voice-play", timeout=20000)
+    page.click(".voice-play")
+    try:
+        wait_until(page, "(window.toletTeam.audio() || {time: 0}).time > 0.5", 20)
+        f.check(True, "the voice note from our side plays on the phone")
+    except TimeoutError:
+        f.check(
+            False,
+            f"the voice note from our side plays: {page.evaluate('window.toletTeam.audio()')}",
+        )
+    page.click(".voice-play")
+    views = server.ask("report", "report")["own_views"]
+    f.check(
+        # The first row's photo was deleted since: the row stays, its file is "gone".
+        views == [[user, "gone", "thumb"], [user, "voice_note", "voice"]],
+        f"the voice note's link is logged too ({views})",
+    )
+    page.click('[data-action="next"]')
+    s.wait("F1-20")
+    page.click('[data-action="send"]')
+    s.wait("F1-21", timeout=60000)
+    final = board2(server.ask("report", "report"), ref)
+    f.check(final.get("publication_state") == "submitted", "the fixed home is sent again")
+    kinds = sorted((k, r) for k, r, _ in final.get("media_ids", []))
+    f.check(
+        kinds
+        == [
+            ("board_photo", ""),
+            ("photo", "bedroom"),
+            ("photo", "hall"),
+            ("photo", "kitchen"),
+            ("review_note", ""),
+            ("voice_note", ""),
+        ],
+        f"one of each again, the old bedroom photo gone ({kinds})",
+    )
+    left = page.evaluate(ON_THE_PHONE, ref)
+    f.check(left == {"draft": None, "files": 0}, f"after Send the phone forgets it again ({left})")
 
 
 def main(argv: list[str]) -> int:
@@ -1176,7 +1312,7 @@ def main(argv: list[str]) -> int:
                     "board 3: no photo permission, and the voice note still went "
                     f"({third.get('consents')}, {third.get('media')})",
                 )
-                sent_back_home(page, screens, failures, server, ref2, user)
+                sent_back_home(page, screens, failures, server, ref2, user, pictures)
                 kept = page.evaluate(CACHED_TILES, TILES)
                 failures.check(
                     kept == [], f"no map tile kept for offline use (OSM's policy): {kept[:3]}"

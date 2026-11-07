@@ -147,6 +147,35 @@ def test_presigned_upload_and_download_round_trip(media_bucket):
         assert response.read() == b"namaskara"
 
 
+def test_a_download_link_can_tell_the_browser_not_to_keep_the_file(settings, media_bucket):
+    """P3-I18: the links the team's phone gets (a board photo shows the owner's number) carry
+    Cache-Control from the signed link itself (S3's response-cache-control), so the browser
+    does not keep the picture after the screen closes. A plain link carries no such rule."""
+    settings.S3_PUBLIC_ENDPOINT_URL = "http://localhost:9000"
+    storage.upload("smoke/board.webp", b"a picture", content_type="image/webp")
+    private = storage.presigned_download_url(
+        "smoke/board.webp", expires=timedelta(minutes=1), cache_control="private, no-store"
+    )
+    plain = storage.presigned_download_url("smoke/board.webp", expires=timedelta(minutes=1))
+    # As in the test above: the storage container, with the Host a phone on this laptop sends.
+    inside = settings.S3_ENDPOINT_URL
+
+    status, headers = send(
+        private.replace("http://localhost:9000", inside, 1), Host="localhost:9000"
+    )
+    plain_status, plain_headers = send(
+        plain.replace("http://localhost:9000", inside, 1), Host="localhost:9000"
+    )
+    changed = private.replace("no-store", "max-age%3D86400", 1)  # the rule is signed
+
+    assert (status, headers["Cache-Control"]) == (200, "private, no-store")
+    assert plain_status == 200
+    assert "no-store" not in (plain_headers.get("Cache-Control") or "")
+    assert (
+        send(changed.replace("http://localhost:9000", inside, 1), Host="localhost:9000")[0] == 403
+    )
+
+
 def test_objects_are_private_without_a_signature(media_bucket):
     storage.s3_client().put_object(Bucket=media_bucket, Key="private.txt", Body=b"private data")
 

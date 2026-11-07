@@ -437,6 +437,18 @@ def view_urls(media: ListingMedia) -> dict[str, str]:
     }
 
 
+def view_url(media: ListingMedia, copy: str, *, cache_control: str | None = None) -> str | None:
+    """A short-lived link to ONE copy of a ready item ("thumb", "display", "clip" or "voice"),
+    or None (not ready yet, or its kind has no such copy). The team's phone gets only the small
+    picture or the sound this way (apps/capture/service.py media_links, P3-I18)."""
+    names = {name.split(".")[0]: name for name in media.variant_names}
+    if media.status != MediaStatus.READY or copy not in names:
+        return None
+    return storage.presigned_download_url(
+        media.variant_key(names[copy]), expires=rules.VIEW_URL_TTL, cache_control=cache_control
+    )
+
+
 def original_url(media: ListingMedia) -> str:
     """Staff only (review evidence): the file as uploaded, with all its metadata."""
     return storage.presigned_download_url(media.original_key, expires=rules.VIEW_URL_TTL)

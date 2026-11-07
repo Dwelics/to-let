@@ -48,18 +48,20 @@ def map_tiles() -> str:
 
 def team_csp() -> dict[str, list[str]]:
     """Our own files only. Photos go straight to our storage (ADR-0004), so that one other
-    address may be called; photos shown on the phone are local blobs. The street map's tiles
-    (P3-I15) are the only images from elsewhere. The reviewer's spoken note (P3-I17) plays from
-    our storage through a short-lived link."""
+    address may be called; photos taken on the phone show as local blobs, and those already
+    sent as small pictures from our storage through short-lived, logged links (P3-I18). The
+    street map's tiles (P3-I15) are the only images from elsewhere. The reviewer's spoken note
+    (P3-I17) and the teammate's own voice note play from our storage the same way."""
     storage = _origin(settings.S3_PUBLIC_ENDPOINT_URL)
-    connect = [CSP.SELF, *([storage] if storage else [])]
+    ours = [storage] if storage else []
+    connect = [CSP.SELF, *ours]
     tiles = _origin(map_tiles()) if map_tiles() else None
     return {
         "default-src": [CSP.SELF],
         "script-src": [CSP.SELF],
         "style-src": [CSP.SELF],
-        "img-src": [CSP.SELF, "blob:", "data:", *([tiles] if tiles else [])],
-        "media-src": [CSP.SELF, "blob:", *([storage] if storage else [])],
+        "img-src": [CSP.SELF, "blob:", "data:", *ours, *([tiles] if tiles else [])],
+        "media-src": [CSP.SELF, "blob:", *ours],
         "connect-src": connect,
         "worker-src": [CSP.SELF],
         "manifest-src": [CSP.SELF],
