@@ -103,6 +103,48 @@ class OtpChallenge(models.Model):
         return f"Login code {self.pk} ({state})"
 
 
+class LoginLock(models.Model):
+    """Wrong login codes in a row for one phone, and the lock after too many (P3-I12).
+
+    NIST SP 800-63B allows at most 100 wrong tries in a row (ADR-0003 §4). This count, unlike
+    the daily limits, survives new codes and new days: only a right code resets it (the row is
+    deleted). At OTP_MAX_CONSECUTIVE_FAILURES the phone gets no codes and no logins until staff
+    unlock it in the ops console (apps/accounts/login_lock.py). Only the phone's keyed hash is
+    stored, never the number.
+    """
+
+    phone_hash = models.CharField(max_length=64, unique=True, editable=False)
+    failures = models.PositiveIntegerField(
+        default=0, help_text="Wrong codes in a row. A right code starts it again."
+    )
+    locked_at = models.DateTimeField(
+        null=True, blank=True, help_text="When the login stopped. Empty = still counting."
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(default=timezone.now, help_text="The last wrong code.")
+
+    PRIVACY: ClassVar[dict[str, PrivacyClass]] = {
+        "id": INTERNAL,
+        "phone_hash": PERSONAL,
+        "failures": INTERNAL,
+        "locked_at": INTERNAL,
+        "created_at": INTERNAL,
+        "updated_at": INTERNAL,
+    }
+
+    class Meta:
+        verbose_name = "phone login lock"
+        # Rows are written only by the login itself; staff can look and unlock.
+        default_permissions = ("view",)
+        permissions = (
+            ("unlock_phone_login", "Can unlock a phone's login after too many wrong codes"),
+        )
+
+    def __str__(self) -> str:
+        state = "locked" if self.locked_at else f"{self.failures} wrong in a row"
+        return f"Phone login {self.pk} ({state})"
+
+
 class RevokeReason(models.TextChoices):
     LOGOUT = "logout", "Logged out"
     REFRESH_REUSE = "refresh_reuse", "Old refresh token used again (copied token)"

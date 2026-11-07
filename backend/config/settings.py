@@ -201,6 +201,9 @@ OTP_MAX_ATTEMPTS_PER_CODE = 5
 OTP_RESEND_COOLDOWN_SECONDS = 60
 OTP_MAX_SENDS_PER_PHONE_PER_DAY = 10
 OTP_MAX_FAILURES_PER_PHONE_PER_DAY = 10
+# NIST SP 800-63B §3.2.2: at most 100 wrong tries in a row, across codes and days; then the
+# phone's login is locked until staff unlock it (apps/accounts/login_lock.py, P3-I12) [E].
+OTP_MAX_CONSECUTIVE_FAILURES = 100
 # Cost cap on paid SMS (plan §13.1 rule 6): codes for all phones together, rolling 24 hours.
 OTP_MAX_SENDS_PER_DAY = env_int("OTP_MAX_SENDS_PER_DAY", default=2000)
 

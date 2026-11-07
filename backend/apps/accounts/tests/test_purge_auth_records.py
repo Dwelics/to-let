@@ -47,6 +47,8 @@ def test_purge_deletes_only_records_past_retention():
 
     call_command("purge_auth_records", stdout=out)
 
-    assert "Deleted 1 login codes and 2 ended app sessions." in out.getvalue()
+    assert "Deleted 1 login codes, 2 ended app sessions and 0 idle wrong-code counts." in (
+        out.getvalue()
+    )
     assert set(OtpChallenge.objects.values_list("pk", flat=True)) == {new_code.pk}
     assert set(AppSession.objects.values_list("pk", flat=True)) == {live.pk, recently_ended.pk}

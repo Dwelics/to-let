@@ -4,6 +4,7 @@ import pytest
 from django.contrib import admin
 from django.urls import reverse
 
+from apps.accounts.models import LoginLock
 from apps.core.models import AuditLog
 from apps.listings import lifecycle
 from apps.listings.models import AvailabilityState, ConfirmationSource, Lister
@@ -40,7 +41,7 @@ def admin_url(model, view: str, *args) -> str:
 def test_list_and_add_pages_open(admin_client, listing, model):
     assert admin_client.get(admin_url(model, "changelist")).status_code == 200
     # The review queue and the append-only lists have no add page (P3-I07).
-    read_only = (AuditLog, ReviewQueueListing, VerificationRecord, OutboxMessage)
+    read_only = (AuditLog, ReviewQueueListing, VerificationRecord, OutboxMessage, LoginLock)
     expected = 403 if model in read_only else 200
     assert admin_client.get(admin_url(model, "add")).status_code == expected
 

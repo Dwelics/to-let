@@ -97,5 +97,10 @@ def test_the_media_job_processes_and_cleans_up(monkeypatch):
 
 def test_the_login_clean_up_job(monkeypatch):
     monkeypatch.setattr(account_tasks, "purge_auth_records", lambda: (4, 1))
+    monkeypatch.setattr(account_tasks, "purge_idle_login_counts", lambda: 2)
 
-    assert account_tasks.purge_auth_records_job(timestamp=0) == {"codes": 4, "sessions": 1}
+    assert account_tasks.purge_auth_records_job(timestamp=0) == {
+        "codes": 4,
+        "sessions": 1,
+        "login_counts": 2,
+    }

@@ -6,7 +6,7 @@ import logging
 
 from procrastinate.contrib.django import app
 
-from apps.accounts.retention import purge_auth_records
+from apps.accounts.retention import purge_auth_records, purge_idle_login_counts
 
 logger = logging.getLogger(__name__)
 
@@ -16,5 +16,11 @@ logger = logging.getLogger(__name__)
 @app.task(name="accounts.purge_auth_records", queueing_lock="purge-auth-records")
 def purge_auth_records_job(timestamp: int) -> dict:
     codes, sessions = purge_auth_records()
-    logger.info("accounts: deleted %s login codes and %s ended app sessions", codes, sessions)
-    return {"codes": codes, "sessions": sessions}
+    counts = purge_idle_login_counts()
+    logger.info(
+        "accounts: deleted %s login codes, %s ended app sessions, %s idle wrong-code counts",
+        codes,
+        sessions,
+        counts,
+    )
+    return {"codes": codes, "sessions": sessions, "login_counts": counts}

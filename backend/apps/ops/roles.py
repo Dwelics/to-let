@@ -76,6 +76,9 @@ _OPS_ADMIN = (
         "accounts.view_user_phone",
         "accounts.manage_app_sessions",
         "accounts.view_appsession",
+        # Phone login locks (P3-I12): see them and unlock a caller's number (audited).
+        "accounts.view_loginlock",
+        "accounts.unlock_phone_login",
         "auth.view_group",
         "core.view_auditlog",
         # The messages the worker sends (P3-I08): read-only, never a phone number.

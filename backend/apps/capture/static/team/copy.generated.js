@@ -259,6 +259,7 @@ export const COPY = {
   "error.otp_cooldown": {"en": "Please wait {seconds} seconds, then ask for a new code.", "kn": "{seconds} ಸೆಕೆಂಡ್ ಕಾಯಿರಿ, ನಂತರ ಹೊಸ ಕೋಡ್ ಕೇಳಿ."},
   "error.otp_invalid": {"en": "This code has ended. Ask for a new code.", "kn": "ಈ ಕೋಡ್‌ನ ಸಮಯ ಮುಗಿದಿದೆ. ಹೊಸ ಕೋಡ್ ಕೇಳಿ."},
   "error.otp_locked": {"en": "This code was typed wrong too many times. Ask for a new code.", "kn": "ಈ ಕೋಡ್ ತುಂಬಾ ಬಾರಿ ತಪ್ಪಾಗಿ ಹಾಕಲಾಗಿದೆ. ಹೊಸ ಕೋಡ್ ಕೇಳಿ."},
+  "error.otp_login_locked": {"en": "For your safety, this number is locked after too many wrong codes. Call us to open it.", "kn": "ನಿಮ್ಮ ಸುರಕ್ಷತೆಗಾಗಿ, ತುಂಬಾ ತಪ್ಪು ಕೋಡ್‌ಗಳ ಕಾರಣ ಈ ನಂಬರ್ ಲಾಕ್ ಆಗಿದೆ. ತೆರೆಯಲು ನಮಗೆ ಕರೆ ಮಾಡಿ."},
   "error.otp_not_sent": {"en": "We could not send the SMS. Check the number and try again.", "kn": "SMS ಕಳುಹಿಸಲು ಆಗಲಿಲ್ಲ. ನಂಬರ್ ನೋಡಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ."},
   "error.otp_paused": {"en": "We can't send codes right now. Please try again in a while.", "kn": "ಸದ್ಯ ಕೋಡ್ ಕಳುಹಿಸಲು ಆಗುತ್ತಿಲ್ಲ. ಸ್ವಲ್ಪ ಸಮಯದ ನಂತರ ಪ್ರಯತ್ನಿಸಿ."},
   "error.otp_phone_limit": {"en": "Too many codes for this number today. Try again tomorrow, or call us.", "kn": "ಈ ನಂಬರ್‌ಗೆ ಇಂದು ತುಂಬಾ ಕೋಡ್‌ಗಳು ಹೋಗಿವೆ. ನಾಳೆ ಪ್ರಯತ್ನಿಸಿ, ಅಥವಾ ನಮಗೆ ಕರೆ ಮಾಡಿ."},

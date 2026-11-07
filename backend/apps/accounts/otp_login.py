@@ -6,6 +6,8 @@ Limits (numbers live in settings, OTP_*):
 - per phone: one code a minute; at most 10 codes and 10 wrong codes per rolling 24 hours
   (a new code does not reset the wrong-code count: NIST SP 800-63B §3.1.3.2);
 - per code: 5 wrong tries, then it is dead;
+- per phone, for life: 100 wrong codes in a row lock it until staff unlock it (NIST's cap;
+  login_lock.py, P3-I12). A right code starts the count again;
 - all phones together: a daily cap on codes sent (SMS cost cap, plan §13.1 rule 6);
 - per client IP: DRF throttles on the API views (apps/accounts/throttles.py).
 
@@ -27,6 +29,7 @@ from django.db.models import QuerySet, Sum
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare, salted_hmac
 
+from apps.accounts import login_lock
 from apps.accounts.models import OtpChallenge, User
 from apps.accounts.otp import OtpDeliveryError, get_sender
 from apps.core import crypto
@@ -71,6 +74,12 @@ class TooManyFailuresError(LoginError):
     status = 429
     code = "otp_too_many_failures"
     message = "Too many wrong codes for this number. Please try again later."
+
+
+class LoginLockedError(LoginError):
+    status = 403
+    code = "otp_login_locked"
+    message = "This number is locked after too many wrong codes. Please call us to unlock it."
 
 
 class SendingPausedError(LoginError):
@@ -141,6 +150,8 @@ def request_code(raw_phone: str, *, language: str = "en") -> OtpChallenge:
     now = timezone.now()
     with transaction.atomic():
         _lock_phone(phone_hash)
+        if login_lock.is_locked(phone_hash):
+            raise LoginLockedError  # no code, so no SMS is paid for
         recent = _recent_challenges(phone_hash, now)
         if error := _failure_limit_error(recent, now):
             raise error
@@ -200,6 +211,8 @@ def verify_code(raw_phone: str, code: str, *, privacy_notice_version: str) -> Lo
 
 def _check_code(phone_hash: str, code: str, now: datetime) -> LoginError | None:
     _lock_phone(phone_hash)
+    if login_lock.is_locked(phone_hash):
+        return LoginLockedError()
     recent = _recent_challenges(phone_hash, now)
     if error := _failure_limit_error(recent, now):
         return error
@@ -212,11 +225,14 @@ def _check_code(phone_hash: str, code: str, now: datetime) -> LoginError | None:
     if not constant_time_compare(challenge.code_hash, hash_code(phone_hash, code)):
         challenge.failed_attempts += 1
         challenge.save(update_fields=["failed_attempts"])
+        if login_lock.count_failure(phone_hash, now):
+            return LoginLockedError()
         tries_left = settings.OTP_MAX_ATTEMPTS_PER_CODE - challenge.failed_attempts
         logger.info("Wrong login code (challenge %s, %s tries left)", challenge.pk, tries_left)
         return WrongCodeError(attempts_left=tries_left)
     challenge.used_at = now
     challenge.save(update_fields=["used_at"])
+    login_lock.reset(phone_hash)
     return None
 
 
