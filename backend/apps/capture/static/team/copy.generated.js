@@ -39,6 +39,7 @@ export const COPY = {
   "capture.extras.parking": {"en": "Parking", "kn": "ಪಾರ್ಕಿಂಗ್"},
   "capture.extras.title": {"en": "Water and parking", "kn": "ನೀರು ಮತ್ತು ಪಾರ್ಕಿಂಗ್"},
   "capture.extras.water": {"en": "Water comes from", "kn": "ನೀರು ಎಲ್ಲಿಂದ ಬರುತ್ತದೆ"},
+  "capture.fix.note": {"en": "What to fix: {note}", "kn": "ಏನು ಸರಿಪಡಿಸಬೇಕು: {note}"},
   "capture.food.title": {"en": "Food and pets", "kn": "ಆಹಾರ ಮತ್ತು ಸಾಕುಪ್ರಾಣಿ"},
   "capture.free.date": {"en": "Which date?", "kn": "ಯಾವ ದಿನಾಂಕ?"},
   "capture.free.from": {"en": "Free from a date", "kn": "ಒಂದು ದಿನಾಂಕದಿಂದ ಖಾಲಿ"},

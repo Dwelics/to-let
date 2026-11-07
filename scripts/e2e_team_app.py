@@ -129,6 +129,8 @@ SCREEN_NAMES = {
     "F1-21": "Sent",
     "F1-22": "No internet: nothing is lost",
     "F1-23": "Ask the owner before photos",
+    "F1-01-fix": "Homes you are adding: a home sent back, with the reviewer's words",
+    "F1-20-fix": "Check and send: what the reviewer asked to fix (P3-I16)",
 }
 
 
@@ -335,8 +337,10 @@ class Screens:
         self.page.click("[data-lang-switch]")
         wait_until(self.page, f"document.querySelector('.screen').lang !== '{before}'")
 
-    def check(self, screen_id: str):
-        """The design checks on this screen in English and Kannada (+ 320 px), and the shots."""
+    def check(self, screen_id: str, name: str | None = None):
+        """The design checks on this screen in English and Kannada (+ 320 px), and the shots.
+        `name`: a second state of the same screen (e.g. F1-20 of a home sent back)."""
+        name = name or screen_id
         self.wait(screen_id)
         self.page.wait_for_timeout(150)
         results = {}
@@ -350,15 +354,13 @@ class Screens:
                 problems.append(f"SC-10: {wide} px wide at a 320 px screen (sideways scrolling)")
             results[lang] = problems
             for problem in problems:
-                self.failures.append(f"{screen_id} [{lang}] {problem}")
-                print(f"  SC {screen_id} [{lang}]: {problem}")
+                self.failures.append(f"{name} [{lang}] {problem}")
+                print(f"  SC {name} [{lang}]: {problem}")
             if self.shots:
-                self.page.screenshot(path=str(self.folder / f"{screen_id}-{lang}.png"))
+                self.page.screenshot(path=str(self.folder / f"{name}-{lang}.png"))
             self.toggle()
-        self.seen[screen_id] = results
-        print(
-            f"  {screen_id}: checked in en + kn ({'pass' if not any(results.values()) else 'FAIL'})"
-        )
+        self.seen[name] = results
+        print(f"  {name}: checked in en + kn ({'pass' if not any(results.values()) else 'FAIL'})")
 
     def write_sheets(self):
         SHOTS.mkdir(parents=True, exist_ok=True)
@@ -1038,6 +1040,28 @@ def capture_third_board(page: Page, s: Screens, f: Failures, pics: dict, context
     return app_state(page)["ref"]
 
 
+def sent_back_home(page: Page, s: Screens, f: Failures, server: Server, ref: str):
+    """P3-I16: a reviewer sends board 2 back with a note; the phone shows the reviewer's words
+    on the list (F1-01) and on top of the check step (F1-20)."""
+    print("A home sent back by a reviewer (P3-I16)")
+    state = server.ask(f"send_back {ref}", "sent_back")
+    f.check(state == "needs_correction", f"the reviewer sent board 2 back ({state})")
+    note = "Take the bedroom photo again, in daylight."
+    page.reload()
+    s.wait("F1-01")
+    wait_until(page, f"document.body.innerText.includes({json.dumps(note)})", 30)
+    words = w("capture.fix.note", note=note)
+    f.check(words in page.inner_text(".screen"), f"F1-01 shows: {words}")
+    s.check("F1-01", name="F1-01-fix")
+    page.click(f'[data-action="open_server"][data-ref="{ref}"]')
+    s.wait("F1-20")
+    text = page.inner_text(".screen")
+    why = f"{w('status.needs_correction')}: {w('reason.media_problem')}"
+    f.check(why in text, f"F1-20 says why: {why}")
+    f.check(words in text, "F1-20 shows the reviewer's words")
+    s.check("F1-20", name="F1-20-fix")
+
+
 def main(argv: list[str]) -> int:
     shots = "--shots" in argv
     failures = Failures()
@@ -1136,6 +1160,7 @@ def main(argv: list[str]) -> int:
                     "board 3: no photo permission, and the voice note still went "
                     f"({third.get('consents')}, {third.get('media')})",
                 )
+                sent_back_home(page, screens, failures, server, ref2)
                 kept = page.evaluate(CACHED_TILES, TILES)
                 failures.check(
                     kept == [], f"no map tile kept for offline use (OSM's policy): {kept[:3]}"

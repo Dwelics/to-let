@@ -112,11 +112,11 @@ export const fact = (iconName, text, cls = "") => `<div class="fact ${cls}">${ic
 
 /** A row of a list: a picture or an icon, a heading, a status line. The whole row is the
  * button, unless `right` holds a button (a button in a button is not allowed). */
-export function rowItem(thumb, head, statusIcon, status, statusCls = "muted", data = {}, right = null) {
+export function rowItem(thumb, head, statusIcon, status, statusCls = "muted", data = {}, right = null, extra = "") {
   const tag = right ? "div" : "button";
   const type = right ? "" : ' type="button"';
   return `<${tag}${type} class="rowitem"${right ? "" : attrs(data)}>${thumb}
-    <div class="grow"><div class="strong">${esc(head)}</div>${fact(statusIcon, status, statusCls)}</div>${right || icon("chevron_right")}</${tag}>`;
+    <div class="grow"><div class="strong">${esc(head)}</div>${fact(statusIcon, status, statusCls)}${extra}</div>${right || icon("chevron_right")}</${tag}>`;
 }
 
 export const thumbIcon = (name) => `<div class="thumb">${icon(name)}</div>`;

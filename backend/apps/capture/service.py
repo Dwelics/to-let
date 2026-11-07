@@ -356,6 +356,21 @@ def my_drafts(user: User, *, limit: int = 50) -> list[Listing]:
     )
 
 
+def fix_note(listing: Listing) -> dict | None:
+    """What the reviewer asked to fix, for a home sent back (P3-I16): the reason code and the
+    reviewer's own words from that Send back (the audit row of `request_correction`). Nothing
+    else from the audit leaves the server. None for any other state."""
+    if listing.publication_state != PublicationState.NEEDS_CORRECTION:
+        return None
+    row = (
+        audit.history_for(listing)
+        .filter(action="listing.request_correction")
+        .order_by("-created_at", "-pk")
+        .first()
+    )
+    return {"reason": listing.state_reason, "note": row.note if row else ""}
+
+
 def draft_json(listing: Listing) -> dict:
     """A draft for the phone: codes and values, never the full number or the exact pin."""
     home = listing.home
@@ -387,6 +402,7 @@ def draft_json(listing: Listing) -> dict:
         "listing": {name: _plain(getattr(listing, name)) for name in LISTING_FIELDS},
         "consents": {purpose: purpose in active for purpose in CAPTURE_PURPOSES},
         "missing": lifecycle.missing_for_submit(listing),
+        "fix": fix_note(listing),
         "editable": listing.publication_state in EDITABLE_STATES,
         "updated_at": listing.updated_at.isoformat(),
     }

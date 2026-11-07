@@ -27,6 +27,12 @@ function missingWords(items) {
     .join(", ");
 }
 
+/** The reviewer's words from Send back (P3-I16), as a short line under the home's row. */
+function fixLine(server) {
+  const note = server?.fix?.note;
+  return note ? `<p class="muted fix-note">${esc(t("capture.fix.note", { note }))}</p>` : "";
+}
+
 function homeHead(a, area) {
   const size = a.bhk ? t(`choice.bhk.${a.bhk}`) : "";
   if (!size) return t("capture.list.new");
@@ -82,7 +88,8 @@ function localRow(entry) {
   }
   const board = files.find((f) => f.kind === "board_photo" && f.url);
   const thumb = board ? thumbImage(board.url) : thumbIcon("edit_note");
-  return rowItem(thumb, homeHead(draft.a, area), statusIcon, status, cls, { action: "open", ref: draft.ref });
+  const extra = !draft.problem && !draft.sendRequested ? fixLine(draft.server) : "";
+  return rowItem(thumb, homeHead(draft.a, area), statusIcon, status, cls, { action: "open", ref: draft.ref }, null, extra);
 }
 
 const SERVER_LOOK = {
@@ -100,7 +107,7 @@ function serverRow(server) {
     status += `: ${t(`reason.${server.state_reason}`)}`;
   }
   const head = homeHead({ bhk: server.home.bhk }, server.locality?.name);
-  if (server.editable) return rowItem(thumbIcon(statusIcon), head, statusIcon, status, cls, { action: "open_server", ref: server.client_ref });
+  if (server.editable) return rowItem(thumbIcon(statusIcon), head, statusIcon, status, cls, { action: "open_server", ref: server.client_ref }, null, fixLine(server));
   return `<div class="rowitem">${thumbIcon(statusIcon)}<div class="grow"><div class="strong">${esc(head)}</div>${fact(statusIcon, status, cls)}</div></div>`;
 }
 
@@ -623,6 +630,12 @@ function checkStep(state) {
   if (problem?.where === "send" && problem.code !== "incomplete") top_ = box("danger", "warning", esc(errorText(problem.code))) + top_;
   if (problem?.where === "send" && problem.code === "incomplete" && problem.missing?.length) {
     top_ = box("warn", "warning", esc(t("error.incomplete", { items: missingWords(problem.missing) })));
+  }
+  const fix = draft.server?.publication_state === "needs_correction" ? draft.server.fix : null;
+  if (fix) {
+    const lines = [`<span class="strong">${esc(`${t("status.needs_correction")}: ${t(`reason.${fix.reason || "other"}`)}`)}</span>`];
+    if (fix.note) lines.push(`<span>${esc(t("capture.fix.note", { note: fix.note }))}</span>`);
+    top_ = box("warn", "undo", lines.join("")) + top_;
   }
   const change = (step) => link(null, t("common.change"), { action: "change", step });
   const size = [a.bhk && t(`choice.bhk.${a.bhk}`), a.home_type && t(`choice.home_type.${a.home_type}`)].filter(Boolean).join(" · ");

@@ -14,6 +14,7 @@ Talk to it on stdin, one command per line; each answer is one JSON line on stdou
 - report                 what the server holds now (listings, permissions, photos, voice notes,
                          audit)
 - withdraw_photos <ref>  the owner's photo permission is withdrawn (for screen F1-23)
+- send_back <ref>        a reviewer sends that home back with a note (P3-I16)
 - quit (or end of input) stop, and clean up
 """
 
@@ -178,6 +179,25 @@ def withdraw_photos(ref: str) -> int:
     return len(records)
 
 
+SEND_BACK_NOTE = "Take the bedroom photo again, in daylight."
+
+
+def send_back(ref: str) -> str:
+    """A reviewer (made here; TEST DATA ONLY) sends the home back to fix, with a note."""
+    from apps.listings import lifecycle
+    from apps.ops.roles import REVIEWER
+
+    reviewer, _ = User.objects.get_or_create(
+        username="e2e-reviewer", defaults={"is_staff": True, "first_name": "Asha"}
+    )
+    reviewer.groups.set(Group.objects.filter(name=REVIEWER))
+    listing = Listing.objects.get(client_ref=ref)
+    if listing.publication_state == "submitted":
+        lifecycle.start_review(listing, by=reviewer)
+    lifecycle.request_correction(listing, by=reviewer, reason="media_problem", note=SEND_BACK_NOTE)
+    return listing.publication_state
+
+
 def test_serve_the_team_app_for_the_browser_test(live_server, settings):
     bucket = f"tolet-e2e-{uuid.uuid4().hex[:10]}"
     storage.ensure_bucket(bucket)
@@ -199,6 +219,8 @@ def test_serve_the_team_app_for_the_browser_test(live_server, settings):
                 say(report=report())
             elif command == "withdraw_photos":
                 say(withdrawn=withdraw_photos(argument))
+            elif command == "send_back":
+                say(sent_back=send_back(argument))
             elif command == "quit":
                 break
     finally:

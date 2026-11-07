@@ -12,6 +12,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.core.models import AuditLog
+from apps.listings import lifecycle
 from apps.listings.models import AvailabilityEvent, Home, Lister, Listing, PublicationState
 from apps.listings.tests.factories import make_locality
 from apps.media.models import MediaKind
@@ -504,3 +505,74 @@ class TestMyHomes:
         assert found.json()["client_ref"] == str(ref)
         assert unknown.status_code == 404
         assert unknown.json()["error"] == "not_found"
+
+
+def sent_home(api) -> tuple[uuid.UUID, Listing]:
+    """A complete draft sent to review through the team API."""
+    ref = new_draft(api, **COMPLETE)
+    listing = Listing.objects.get(client_ref=ref)
+    post(api, ref, "consents", {"purpose": "media_capture", "granted": True})
+    post(api, ref, "availability", {"state": "available_now", "occurred_at": timezone.now()})
+    make_media(listing, kind=MediaKind.BOARD_PHOTO)
+    for _ in range(3):
+        make_media(listing)
+    assert post(api, ref, "submit").status_code == 200
+    return ref, listing
+
+
+def send_back(listing: Listing, reviewer, reason: str, note: str) -> None:
+    listing.refresh_from_db()
+    if listing.publication_state == PublicationState.SUBMITTED:
+        lifecycle.start_review(listing, by=reviewer)
+    lifecycle.request_correction(listing, by=reviewer, reason=reason, note=note)
+
+
+class TestSentBack:
+    """P3-I16: the reviewer's words from Send back reach the teammate's phone."""
+
+    def test_a_home_sent_back_carries_the_reviewers_words(self, api, area):
+        ref, listing = sent_home(api)
+        send_back(listing, make_staff(REVIEWER), "media_problem", "Take the bedroom photo again.")
+
+        draft = api.get("/api/v1/team/drafts").json()["drafts"][0]
+
+        assert draft["publication_state"] == "needs_correction"
+        assert draft["fix"] == {"reason": "media_problem", "note": "Take the bedroom photo again."}
+        assert api.get(url(ref)).json()["fix"] == draft["fix"]
+
+    def test_only_the_reason_and_the_words_leave_the_server(self, api, area):
+        _ref, listing = sent_home(api)
+        reviewer = make_staff(REVIEWER, first_name="Asha")
+        send_back(listing, reviewer, "wording", "Remove the line about caste.")
+
+        text = json.dumps(api.get("/api/v1/team/drafts").json())
+
+        assert "Asha" not in text
+        assert reviewer.username not in text
+        assert 'publication_state": [' not in text  # no audit "changes"
+
+    def test_the_latest_send_back_counts(self, api, area):
+        ref, listing = sent_home(api)
+        reviewer = make_staff(REVIEWER)
+        send_back(listing, reviewer, "missing_details", "Ask about water.")
+        assert post(api, ref, "submit").status_code == 200
+        send_back(listing, reviewer, "price_or_terms", "Confirm the deposit.")
+
+        fix = api.get(url(ref)).json()["fix"]
+
+        assert fix == {"reason": "price_or_terms", "note": "Confirm the deposit."}
+
+    def test_sent_again_the_words_are_gone(self, api, area):
+        ref, listing = sent_home(api)
+        send_back(listing, make_staff(REVIEWER), "media_problem", "Retake the kitchen.")
+
+        resent = post(api, ref, "submit")
+
+        assert resent.json()["publication_state"] == "submitted"
+        assert resent.json()["fix"] is None
+
+    def test_a_send_back_without_words_still_says_why(self, api, area):
+        ref, listing = sent_home(api)
+        send_back(listing, make_staff(REVIEWER), "other", "")
+
+        assert api.get(url(ref)).json()["fix"] == {"reason": "other", "note": ""}
