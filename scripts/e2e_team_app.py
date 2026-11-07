@@ -1057,7 +1057,8 @@ def sent_back_home(
     print("A home sent back by a reviewer (P3-I16, P3-I17)")
     state = server.ask(f"send_back {ref}", "sent_back")
     f.check(state == "needs_correction", f"the reviewer sent board 2 back ({state})")
-    note = "Take the bedroom photo again, in daylight."
+    # The same words as e2e_serve.SEND_BACK_NOTE: its markup must show as plain words (no <b>).
+    note = "Take the bedroom photo again, in daylight <b>not at night</b>."
     page.reload()
     s.wait("F1-01")
     wait_until(page, f"document.body.innerText.includes({json.dumps(note)})", 30)
