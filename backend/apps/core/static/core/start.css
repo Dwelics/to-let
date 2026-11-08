@@ -1,0 +1,112 @@
+/* The laptop start page (apps/core/start_page.py). A file of its own: the page's policy
+   allows no inline styles. */
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff;
+  --text: #1b1b1b;
+  --muted: #474747;
+  --card: #f4f6f8;
+  --line: #c9d1d9;
+  --link: #0b57d0;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121212;
+    --text: #ececec;
+    --muted: #bdbdbd;
+    --card: #1e1f22;
+    --line: #3d4148;
+    --link: #8ab4f8;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 1.0625rem/1.5 system-ui, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+}
+
+main {
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 1.5rem 1rem 3rem;
+}
+
+h1 {
+  font-size: 1.75rem;
+  margin: 0 0 0.25rem;
+}
+
+h2 {
+  font-size: 1.25rem;
+  margin: 2rem 0 0.5rem;
+}
+
+a {
+  color: var(--link);
+}
+
+.lead,
+.signin,
+.note {
+  color: var(--muted);
+}
+
+.people {
+  list-style: none;
+  margin: 1.25rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.people a,
+.people .soon {
+  display: grid;
+  gap: 0.25rem;
+  min-height: 3rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--card);
+  color: inherit;
+  text-decoration: none;
+}
+
+.people a:hover,
+.people a:focus-visible {
+  border-color: var(--link);
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+
+.title {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--link);
+}
+
+.soon .title {
+  color: var(--muted);
+}
+
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0.5rem 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--card);
+  font-size: 1rem;
+}
+
+.note {
+  margin-top: 2rem;
+}

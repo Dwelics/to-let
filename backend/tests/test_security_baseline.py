@@ -50,6 +50,7 @@ TEAM = "team"  # the field team (staff with the capture permissions)
 REVIEW = "review"  # reviewers
 
 ROUTES: dict[str, str] = {
+    "start": OPEN,  # links only, and only with DEBUG on (404 here: tests run without DEBUG)
     "healthz": OPEN,
     "readyz": OPEN,
     "team-app": OPEN,
