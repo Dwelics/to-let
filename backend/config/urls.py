@@ -7,6 +7,7 @@ from django.urls import include, path
 from apps.accounts.staff_signin import AdminSignInForm
 from apps.capture import views as team_views
 from apps.core import views as core_views
+from apps.core.start_page import start_page
 from apps.review import views as review_views
 
 # The Django admin is the team's ops console (P3-I07, ADR-0006).
@@ -17,6 +18,8 @@ admin.site.index_title = "Ops console"
 admin.site.login_form = AdminSignInForm
 
 urlpatterns = [
+    # On a laptop (DEBUG on): one link per screen. Elsewhere 404 until the seeker website (P4).
+    path("", start_page, name="start"),
     path("healthz", core_views.healthz, name="healthz"),
     path("readyz", core_views.readyz, name="readyz"),
     # JSON API for the app and the website (contract: docs/data-model-v1.md §6).

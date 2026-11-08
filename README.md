@@ -3,7 +3,7 @@
 Rental home discovery for Bengaluru (pilot: **HSR Layout**). Rent and lease (bhogya) listings with
 "last confirmed" freshness, the full move-in cost up front, and owner anti-spam.
 
-> **Status:** P3 backend foundations. Local development only (₹0 budget, decision D-15). Nothing is deployed.
+> **Status:** the backend foundations (P3) are done; the seeker website (P4) is next. Local development only (₹0 budget, decision D-15). Nothing is deployed.
 
 ## Folder layout
 
@@ -28,8 +28,48 @@ docker compose up -d --build --wait        # first run downloads images (a few m
 ```
 
 Check that it works:
+- http://localhost:8000/ shows the start page: a link for each kind of person (next section)
 - http://localhost:8000/healthz shows `{"status": "ok"}` (Django is up)
 - http://localhost:8000/readyz shows `"database": "ok"` and `"storage": "ok"`
+
+## Open every screen on this laptop (who uses what)
+
+Start (Docker Desktop must be running), then open the start page:
+
+```powershell
+cd C:\Tej\to-let
+docker compose up -d --build --wait
+start http://localhost:8000/
+```
+
+(Mac/Linux: `open http://localhost:8000/` or `xdg-open http://localhost:8000/`.) The start page has one
+link for each kind of person. It shows only on a laptop (DEBUG on); anywhere else that address answers
+"Not Found" until the seeker website takes it.
+
+| Who | Open | Sign in with |
+|---|---|---|
+| **Field team** (adds homes from To-Let boards; the phone app works offline) | http://localhost:8000/team/ | a staff account with the **Field team** role |
+| **Reviewer** (checks each home before seekers see it) | http://localhost:8000/review/ | a staff account with the **Reviewer** role (or Ops admin) |
+| **Ops admin** (the back office) | http://localhost:8000/admin/ | a staff account with the **Ops admin** role (or a superuser) |
+| **Seeker** (looking for a home) | not built yet: the seeker website is the next build (P4) | today only the phone-code login API (see "Try the login API" below) |
+| Is it up? | http://localhost:8000/healthz and http://localhost:8000/readyz | none |
+| Stored files (photos, videos) | http://localhost:9001/rustfs/console/ | `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` from your `.env` |
+
+**Staff accounts** live in your own dev database, so make them once per laptop. Quickest: one
+superuser opens all three staff screens.
+
+```powershell
+cd C:\Tej\to-let
+docker compose exec web python manage.py createsuperuser
+```
+
+To see exactly what one role sees: sign in to http://localhost:8000/admin/ as that superuser →
+**Users → Add user** → a name and a password → tick **Staff status** and one group (**Field team**,
+**Reviewer** or **Ops admin**) → **Save**. Keep the passwords in `secrets\` (git ignores that folder).
+Change one any time: `docker compose exec web python manage.py changepassword <name>`.
+
+- Ten wrong passwords in a row lock that name for an hour on all three staff pages (it ends by itself).
+- Stop everything: `docker compose down` (keeps your data).
 
 ### After pulling new code (every time)
 
