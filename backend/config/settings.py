@@ -251,6 +251,9 @@ TEAM_MAP_TILES = env_str("TEAM_MAP_TILES", "https://tile.openstreetmap.org/{z}/{
 # The number behind "Help" on seekers' pages (call + WhatsApp). Empty = the team app's number;
 # both empty = Help shows only our hours.
 SEEKER_HELP_PHONE = env_str("SEEKER_HELP_PHONE", "") or TEAM_HELP_PHONE
+# Owners' numbers one seeker may see a day, after the phone code (P4-I04, D-19) [E]: enough to
+# call every fitting home in one area, too few to copy the list. The same home again is free.
+SEEKER_NUMBERS_PER_DAY = env_int("SEEKER_NUMBERS_PER_DAY", default=10)
 
 # --- Logging: plain lines to the console (Docker collects them) ------------------
 LOGGING = {

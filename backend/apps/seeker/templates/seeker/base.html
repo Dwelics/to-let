@@ -15,7 +15,7 @@
 <body>
 <div class="screen{% block screen_class %}{% endblock %}" lang="{{ lang }}" data-kind="{% block kind %}app{% endblock %}" data-scroll="1" data-screen="{% block screen_id %}{% endblock %}">
   <header class="topbar">
-    <div class="wordmark" lang="en">To-Let</div>
+    {% block topstart %}<div class="wordmark" lang="en">To-Let</div>{% endblock %}
     <div class="grow"></div>
     <a class="tb-btn" href="{{ switch_href }}" hreflang="{% if lang == 'en' %}kn{% else %}en{% endif %}" data-lang-switch>{{ icons.translate }}<span>{{ switch_words }}</span></a>
     <a class="tb-btn" href="#help" data-help>{{ icons.help }}<span>{{ help_words }}</span></a>

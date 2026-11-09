@@ -395,17 +395,19 @@ def home_page(listing: Listing, lang: str, now: datetime | None = None) -> Page:
     move_in = t("listing.move_in", lang, amount=group(upfront.known_total))
 
     # The buttons (D-19, D-26): only the channels the owner said yes to; the first is the main
-    # one. TEMPORARY until P4-I04 builds the phone-code flow: they open Help (our number).
+    # one. Each opens the phone code, then the number (P4-I04, apps/seeker/phone_views.py).
+    contact = f"/homes/{listing.public_id}/contact/"
     buttons = []
     if has_consent(listing, ConsentPurpose.CONTACT_CALL):
-        buttons.append(("call", call_words, "btn-call"))
+        buttons.append(("call", call_words, "btn-call", f"{contact}?via=call"))
     if has_consent(listing, ConsentPurpose.CONTACT_WHATSAPP):
-        buttons.append(("chat", t("listing.whatsapp", lang), "" if buttons else "btn-primary"))
+        style = "" if buttons else "btn-primary"
+        buttons.append(("chat", t("listing.whatsapp", lang), style, f"{contact}?via=whatsapp"))
     if not buttons:  # the owner allowed no number: we connect them ourselves
-        buttons.append(("support_agent", t("help.title", lang), "btn-primary"))
+        buttons.append(("support_agent", t("help.title", lang), "btn-primary", "#help"))
     actions = [
-        {"svg": svg(icon), "text": text, "style": style, "href": "#help", "main": n == 0}
-        for n, (icon, text, style) in enumerate(buttons)
+        {"svg": svg(icon), "text": text, "style": style, "href": href, "main": n == 0}
+        for n, (icon, text, style, href) in enumerate(buttons)
     ]
 
     count = len(photos)

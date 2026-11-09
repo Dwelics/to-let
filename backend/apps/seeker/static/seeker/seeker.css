@@ -172,3 +172,24 @@ a.chip { text-decoration: none; }
 /* ---- No match ---- */
 .big-icon { display: flex; justify-content: center; }
 .big-icon .ic { width: 4.5rem; height: 4.5rem; color: var(--text); }
+
+/* ==== The phone code -> the owner's number (P4-I04, F2-06…F2-09); "Tell me when" (P4-I14) ==== */
+.field .ic { color: var(--muted); }
+/* One box for the 6 digits, drawn big and spaced like the design's boxes. */
+.code-field input {
+  font-size: 1.875rem;
+  font-weight: 700;
+  letter-spacing: 0.5em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.number { display: flex; flex-direction: column; gap: 0.5rem; }
+.number .fact-big { margin: 0; font-size: 2.25rem; letter-spacing: 0.02em; }
+/* "By continuing, you agree…": quiet words, but a full-size target (SC-11). */
+.agree { justify-content: flex-start; text-align: left; color: var(--muted); font-weight: 400; font-size: 1rem; line-height: var(--lh-body); }
+/* The seeker's yes as a wide chip: a box to tick, never ticked for them. */
+.yes-chip { width: 100%; border-radius: 0.875rem; min-height: 3.25rem; padding: 0.5rem 0.875rem; align-items: flex-start; line-height: var(--lh-body); }
+.yes-chip.missing { border-color: var(--danger); }
+.chip .untick { display: inline-flex; color: var(--muted); }
+.chip-input:checked + .chip .untick { display: none; }
+.wish .card-body form { align-self: flex-start; }

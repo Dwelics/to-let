@@ -9,6 +9,7 @@ from apps.capture import views as team_views
 from apps.core import views as core_views
 from apps.core.start_page import start_page
 from apps.review import views as review_views
+from apps.seeker import phone_views
 from apps.seeker import views as seeker_views
 
 # The Django admin is the team's ops console (P3-I07, ADR-0006).
@@ -41,6 +42,23 @@ urlpatterns = [
     path("homes/", seeker_views.results, name="seeker-results"),
     path("homes/map/", seeker_views.results_map, name="seeker-map"),
     path("homes/<slug:public_id>/", seeker_views.home, name="seeker-home"),
+    # The phone code -> the owner's number (P4-I04, F2-06…F2-09) and "Tell me when one comes"
+    # (P4-I14): forms to our own address, CSRF-checked; nothing here is cached.
+    path("homes/<slug:public_id>/contact/", phone_views.contact_phone, name="seeker-contact"),
+    path(
+        "homes/<slug:public_id>/contact/code/",
+        phone_views.contact_code,
+        name="seeker-contact-code",
+    ),
+    path("tell-me/", phone_views.tell_me, name="seeker-tell-me"),
+    path("tell-me/phone/", phone_views.tell_me_phone, name="seeker-tell-me-phone"),
+    path("tell-me/code/", phone_views.tell_me_code, name="seeker-tell-me-code"),
+    path("my-searches/", phone_views.my_searches, name="seeker-my-searches"),
+    path(
+        "my-searches/<slug:public_id>/stop/",
+        phone_views.stop_search,
+        name="seeker-stop-search",
+    ),
     path("robots.txt", seeker_views.robots_txt, name="robots-txt"),
     path(settings.ADMIN_URL, admin.site.urls),
 ]

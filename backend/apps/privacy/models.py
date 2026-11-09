@@ -23,6 +23,9 @@ class ConsentPurpose(models.TextChoices):
     PRIVACY_NOTICE = "privacy_notice", "Accepted the privacy notice"
     # WhatsApp needs the owner's opt-in before our business-started messages (D-37, P4-I06).
     OWNER_UPDATES = "owner_updates", "Weekly 'still free?' WhatsApp check from our team"
+    # A seeker's yes on "Tell me when one comes" (P4-I14, M10): a WhatsApp message when a
+    # matching home comes. Messages check it at send time (apps/outbox).
+    SEEKER_ALERTS = "seeker_alerts", "WhatsApp message when a matching home comes"
 
 
 class ConsentMethod(models.TextChoices):

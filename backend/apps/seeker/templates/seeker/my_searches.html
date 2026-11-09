@@ -1,0 +1,24 @@
+{% extends "seeker/base.html" %}
+{% block title %}{{ title }} · To-Let{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block screen_id %}F2-12{% endblock %}
+{% block content %}
+  <h1 class="title">{{ title }}</h1>
+  {% if note %}<div class="box trust" role="status">{{ icons.done }}<div class="stack"><span>{{ note }}</span></div></div>{% endif %}
+  {% if none %}<p class="p">{{ none }}</p>{% endif %}
+  {% for row in rows %}
+  <div class="card wish">
+    <div class="card-body">
+      <div class="fact">{{ icons.bell }}<span>{{ row.summary }}</span></div>
+      <p class="muted">{{ row.since }}</p>
+      <form method="post" action="/my-searches/{{ row.id }}/stop/">
+        {% csrf_token %}
+        <button class="btn-link danger" type="submit">{{ icons.stop }}<span>{{ stop }}</span></button>
+      </form>
+    </div>
+  </div>
+  {% endfor %}
+{% endblock %}
+{% block bottom %}
+  <a class="btn btn-primary" href="/find/" data-main>{{ icons.search }}<span>{{ search }}</span></a>
+{% endblock %}

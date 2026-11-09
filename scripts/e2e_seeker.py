@@ -23,9 +23,16 @@ What it does:
 4. Search (P4-I02): the start (F2-01) by tapping chips and the button, with no script;
    the lease chips follow "Lease"; More choices; the results (F2-02); the map (F2-03, a circle
    per cell); no match (F2-10) with the nearest searches.
+4b. The phone code -> the owner's number (P4-I04): home A's Call button -> your number (F2-06)
+   -> the code (F2-07; the code comes from the test server's in-memory SMS) -> a wrong code
+   (F2-09, in each language) -> the right code -> the owner's number (F2-08: the number, the
+   safety line, Call + WhatsApp). The number is on no page before the right code.
+4c. "Tell me when one comes" (P4-I14), signed out again: no match (F2-10) -> the wish (F2-11:
+   the yes, never ticked; where you work) -> your number (F2-06-alert) -> the code -> saved
+   (F2-12) -> Stop.
 4a. A laptop screen (1280 x 800): photos left, facts right, nothing sideways.
-5. Lighthouse 13.5.0 (mobile, simulated slow 4G) on home A and on the results, 3 runs each: the
-   median performance
+5. Lighthouse 13.5.0 (mobile, simulated slow 4G) on home A, the results and the phone code's
+   first page (F2-06), 3 runs each: the median performance
    must be >= 80 [E]. The test photos are made by the media pipeline: about 20 KB for the
    phone copy and 250 KB for the big one (real phone photos: ~40-80 KB and ~250 KB [E]).
 6. --shots: one image per screen (English | Kannada) in docs/screens/p4-seeker/.
@@ -81,6 +88,13 @@ SCREEN_NAMES = {
     "F2-02": "The results: the facts that decide on every card, the newest answer first",
     "F2-03": "The map: a circle with a count for each cell, never a pin; a list of areas",
     "F2-10": "No match: why, the nearest searches with counts, Tell me when",
+    "F2-06": "Call 1/2: your mobile number (why we ask, the truth about privacy)",
+    "F2-07": "Call 2/2: the code from the SMS (Android can fill it: WebOTP)",
+    "F2-09": "A wrong code: what happened, tries left, next to the box",
+    "F2-08": "The owner's number after the right code: the safety line, Call + WhatsApp",
+    "F2-11": "Tell me when one comes 1/3: the yes to WhatsApp (never ticked), where you work",
+    "F2-06-alert": "Tell me when 2/3: your mobile number",
+    "F2-12": "Saved: the searches we look for you, each with Stop",
 }
 
 
@@ -140,40 +154,63 @@ class Pages:
         )
         self.page.wait_for_timeout(150)
 
-    def check(self, name: str, *, scroll: str | None = None, expect: dict | None = None):
+    def check(
+        self,
+        name: str,
+        *,
+        scroll: str | None = None,
+        expect: dict | None = None,
+        allowed: tuple[str, ...] = (),
+    ):
         """Both languages (the page starts in English): the design checks, 320 px, the words,
-        no personal data; the shots."""
+        no personal data (but `allowed`: the number F2-08 is there to show); the shots."""
         results = {}
         for _ in range(2):
-            self.page.wait_for_selector(".screen")
-            lang = self.lang()
-            self.scroll_to(scroll)
-            problems = self.page.evaluate(CHECK_SCRIPT)
-            self.page.set_viewport_size({"width": 320, "height": 720})
-            wide = self.page.evaluate("document.documentElement.scrollWidth")
-            self.page.set_viewport_size({"width": 360, "height": 720})
-            if wide > 320:
-                problems.append(f"SC-10: {wide} px wide at a 320 px screen (sideways scrolling)")
-            body = self.page.content()
-            for value in self.private:
-                if value and value in body:
-                    problems.append(f"personal data on the page: {value!r}")
-            visible = self.page.inner_text("body")
-            for key, values in (expect or {}).items():
-                filled = {k: v(lang) if callable(v) else v for k, v in values.items()}
-                words = w(key, lang, **filled)
-                if words not in visible:
-                    problems.append(f"missing words {key}: {words!r}")
+            lang, problems = self.check_here(name, scroll, expect, allowed)
             results[lang] = problems
-            for problem in problems:
-                self.failures.append(f"{name} [{lang}] {problem}")
-                print(f"  {name} [{lang}]: {problem}")
-            if self.shots:
-                self.scroll_to(scroll)
-                self.page.screenshot(path=str(self.folder / f"{name}-{lang}.png"))
             self.switch()
         self.seen[name] = results
         print(f"  {name}: checked in en + kn ({'pass' if not any(results.values()) else 'FAIL'})")
+
+    def check_each(self, name: str, make, *, expect: dict | None = None):
+        """For a state a language link can't keep (a form's answer, e.g. a wrong code):
+        `make(lang)` brings the page to it in each language, then the same checks."""
+        results = {}
+        for lang in ("en", "kn"):
+            make(lang)
+            got, problems = self.check_here(name, None, expect, ())
+            self.failures.check(got == lang, f"{name}: the page is in {lang} ({got})")
+            results[lang] = problems
+        self.seen[name] = results
+        print(f"  {name}: checked in en + kn ({'pass' if not any(results.values()) else 'FAIL'})")
+
+    def check_here(self, name, scroll, expect, allowed) -> tuple[str, list[str]]:
+        self.page.wait_for_selector(".screen")
+        lang = self.lang()
+        self.scroll_to(scroll)
+        problems = self.page.evaluate(CHECK_SCRIPT)
+        self.page.set_viewport_size({"width": 320, "height": 720})
+        wide = self.page.evaluate("document.documentElement.scrollWidth")
+        self.page.set_viewport_size({"width": 360, "height": 720})
+        if wide > 320:
+            problems.append(f"SC-10: {wide} px wide at a 320 px screen (sideways scrolling)")
+        body = self.page.content()
+        for value in self.private:
+            if value and value in body and value not in allowed:
+                problems.append(f"personal data on the page: {value!r}")
+        visible = self.page.inner_text("body")
+        for key, values in (expect or {}).items():
+            filled = {k: v(lang) if callable(v) else v for k, v in values.items()}
+            words = w(key, lang, **filled)
+            if words not in visible:
+                problems.append(f"missing words {key}: {words!r}")
+        for problem in problems:
+            self.failures.append(f"{name} [{lang}] {problem}")
+            print(f"  {name} [{lang}]: {problem}")
+        if self.shots:
+            self.scroll_to(scroll)
+            self.page.screenshot(path=str(self.folder / f"{name}-{lang}.png"))
+        return lang, problems
 
     def write_sheets(self):
         SHOTS.mkdir(parents=True, exist_ok=True)
@@ -203,7 +240,8 @@ class Pages:
                 "photos left, facts right | ✅ no sideways scrolling |"
             )
         readme = [
-            "# The seeker website, built (P4-I01 a home's page, P4-I02 search) — real screenshots",
+            "# The seeker website, built (P4-I01 a home's page, P4-I02 search, P4-I04 the phone "
+            'code, P4-I14 "Tell me when") — real screenshots',
             "",
             "> **Generated** by `scripts/e2e_seeker.py --shots`. Don't edit; run it again.",
             "",
@@ -218,11 +256,11 @@ class Pages:
             "- **Checks:** the design checks of the approved designs (SC-1, 3, 6, 7, 9, 10, 11) "
             "on every screen in both languages, no sideways scrolling at 320 px, the words that "
             "must be there, and no personal data in the page.",
-            "- **Compare with:** the approved designs F2-01 to F2-05 and F2-10 in "
-            "`docs/screens/designs/F2-seeker-search-call/`.",
-            "- **TEMPORARY:** Call / WhatsApp and Report open Help until P4-I04 (the phone code) "
-            'and P4-I08 (the report flow) are built; "Tell me when one comes" opens Help until '
-            "P4-I14.",
+            "- **Compare with:** the approved designs F2-01 to F2-10 in "
+            "`docs/screens/designs/F2-seeker-search-call/` (F2-11 and F2-12 have no design: "
+            "they follow the kit).",
+            "- **TEMPORARY:** Report opens Help until P4-I08 (the report flow) is built; "
+            '"Read it here" on the code page opens Help until P4-I12 (the privacy page).',
             "",
             "| Screen | What | Checks |",
             "|---|---|---|",
@@ -231,6 +269,125 @@ class Pages:
         ]
         (SHOTS / "README.md").write_text("\n".join(readme), encoding="utf-8", newline="\n")
         print(f"  wrote {len(rows)} sheets to {SHOTS.relative_to(ROOT).as_posix()}")
+
+
+SEEKER_PHONE, WISH_PHONE = "9811122233", "9811122244"  # TEST DATA ONLY: made-up seekers
+
+
+def submit(page: Page) -> None:
+    with page.expect_navigation():
+        page.click("[data-main]")
+
+
+def phone_code_flow(page: Page, failures: Failures, pages: Pages, server, home_a: str, ready):
+    """P4-I04: Call -> your number -> the code (a wrong one, then the right one) -> the number."""
+    print("The phone code -> the owner's number (P4-I04)")
+    page.goto(home_a + "?lang=en")
+    submit(page)  # "Call owner"
+    contact = f"{home_a}contact/"
+    failures.check(page.url.startswith(contact), f"Call opens the phone code: {page.url}")
+    owner = ready["numbers"]["A"]
+    failures.check(owner[-5:] not in page.content(), "no number before the code (F2-06)")
+    pages.check(
+        "F2-06",
+        expect={"login.phone.title": {}, "login.phone.send": {}, "login.phone.private": {}},
+    )
+    page.fill("#phone-input", SEEKER_PHONE)
+    submit(page)
+    code_url = page.url
+    failures.check("/contact/code/" in code_url, f"the code step: {code_url}")
+    pages.check(
+        "F2-07",
+        expect={
+            "login.code.title": {},
+            "login.code.sent": {"phone": "98111 22233"},
+            "login.code.auto": {},
+        },
+    )
+    code = server.ask(f"code {SEEKER_PHONE}", "code")
+    wrong = "000000" if code != "000000" else "111111"
+
+    def wrong_code(lang: str) -> None:
+        page.goto(f"{code_url}&lang={lang}")
+        page.fill("#code-input", wrong)
+        submit(page)
+
+    pages.check_each(
+        "F2-09",
+        wrong_code,
+        expect={
+            "error.otp_wrong": {},
+            "login.code.tries_left": {"n": lambda lang: 4 if lang == "en" else 3},
+        },
+    )
+    page.goto(f"{code_url}&lang=en")
+    page.fill("#code-input", code)
+    submit(page)
+    failures.check(
+        page.url.startswith(contact) and "/code/" not in page.url,
+        f"the right code opens the number: {page.url}",
+    )
+    digits = owner.removeprefix("+")
+    failures.check(
+        page.query_selector(f'a[href="tel:{owner}"]') is not None, "Call now dials the owner"
+    )
+    failures.check(
+        page.query_selector(f'a[href^="https://wa.me/{digits}?text="]') is not None,
+        "WhatsApp opens a chat with the pre-typed message",
+    )
+    pages.check(
+        "F2-08",
+        expect={
+            "contact.title": {},
+            "contact.safety_money": {},
+            "contact.call_now": {},
+            "contact.whatsapp": {},
+            "contact.limit": {"n": 9},
+        },
+        allowed=(owner[-10:], f"{owner[-10:-5]} {owner[-5:]}", ready["names"]["A"]),
+    )
+
+
+def wish_flow(page: Page, failures: Failures, pages: Pages, server, context) -> None:
+    """P4-I14, signed out: no match -> the wish -> your number -> the code -> saved -> Stop."""
+    print('"Tell me when one comes" (P4-I14), signed out')
+    context.clear_cookies()
+    page.goto(f"{ORIGIN}/homes/?type=rent&bhk=2bhk&max=15000&lang=en")
+    submit(page)  # "Tell me when one comes"
+    failures.check("/tell-me/?" in page.url, f"the main button opens the wish: {page.url}")
+    pages.check(
+        "F2-11",
+        expect={
+            "seeker.empty.alert": {},
+            "alert.say_yes": {},
+            "alert.work": {},
+            "common.step": {"n": 1, "total": 3},
+        },
+    )
+    failures.check(not page.is_checked("#yes"), "the yes is never ticked for them")
+    page.click("label[for=yes]")
+    page.fill("#work", "Agara")
+    submit(page)
+    pages.check(
+        "F2-06-alert",
+        expect={"login.phone.why_alert": {}, "common.step": {"n": 2, "total": 3}},
+    )
+    page.fill("#phone-input", WISH_PHONE)
+    submit(page)
+    page.fill("#code-input", server.ask(f"code {WISH_PHONE}", "code"))
+    submit(page)
+    failures.check("/my-searches/?saved=" in page.url, f"saved: {page.url}")
+    pages.check(
+        "F2-12",
+        expect={
+            "alert.list_title": {},
+            "alert.saved": {"phone": "98111 22244"},
+            "alert.stop": {},
+        },
+    )
+    with page.expect_navigation():
+        page.click("form[action$='/stop/'] button")
+    failures.check(w("alert.stopped") in page.inner_text("body"), "Stop stops the messages")
 
 
 def day_month(day: date, lang: str = "en") -> str:
@@ -272,11 +429,11 @@ def media_loads(page: Page, failures: Failures, context):
 
 
 def help_opens(page: Page, failures: Failures, pages: Pages):
-    """TEMPORARY until P4-I04: the main button opens Help (CSS :target, no script); Close
-    closes it. In both languages, with a shot of each."""
+    """The top bar's Help opens the Help sheet (CSS :target, no script); Close closes it. In
+    both languages, with a shot of each. (Call / WhatsApp open the phone code since P4-I04.)"""
     for _ in range(2):
         lang = pages.lang()
-        page.click("[data-main]")
+        page.click("[data-help]")
         page.wait_for_timeout(200)
         shown = page.eval_on_selector("#help", "s => getComputedStyle(s).display")
         failures.check(shown == "flex", f"Help opens with no script [{lang}] ({shown})")
@@ -420,6 +577,7 @@ def main(argv: list[str]) -> int:
                 pages.check("F2-05", scroll=".sec", expect={"listing.section.costs": {}})
                 pages.check("F2-05-place", scroll=".area", expect={"listing.report": {}})
                 help_opens(page, failures, pages)
+                phone_code_flow(page, failures, pages, server, url["A"], ready)
 
                 print("Home B: a lease through a broker; the answer 6 days old")
                 page.goto(url["B"])
@@ -497,6 +655,7 @@ def main(argv: list[str]) -> int:
                         },
                     },
                 )
+                wish_flow(page, failures, pages, server, context)
 
                 print("A laptop screen")
                 laptop(page, failures, url["A"], folder)
@@ -514,6 +673,10 @@ def main(argv: list[str]) -> int:
                 folder,
                 failures,
                 name="results-",
+            )
+            print("Lighthouse (mobile, simulated slow 4G) on the phone code's first page (F2-06)")
+            scores["phone code"] = lighthouse(
+                f"{url['A']}contact/?via=call", folder, failures, name="phone-"
             )
             if shots:
                 pages.write_sheets()

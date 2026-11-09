@@ -1,0 +1,23 @@
+{% extends "seeker/base.html" %}
+{% block title %}{{ title }} · To-Let{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block screen_id %}F2-06{% endblock %}
+{% block topstart %}{% include "seeker/parts/back.html" with href=flow.back_url words=back_words %}{% endblock %}
+{% block content %}
+  {% include "seeker/parts/steps.html" %}
+  <h1 class="title">{{ title }}</h1>
+  <p class="p">{{ why }}</p>
+  {% if box_error %}<div class="box danger" role="alert">{{ icons.error }}<div class="stack"><span class="strong">{{ box_error }}</span></div></div>{% endif %}
+  <form id="phone" class="find" method="post" action="{{ request.get_full_path }}" novalidate>
+    {% csrf_token %}
+    <div class="q" data-input>
+      <label class="q-label" for="phone-input">{{ label }}</label>
+      <div class="field{% if field_error %} error{% endif %}">{{ icons.phone }}<span class="prefix" lang="en">+91</span><input id="phone-input" name="phone" type="tel" inputmode="tel" autocomplete="tel-national" maxlength="20" value="{{ value }}"{% if field_error %} aria-invalid="true" aria-describedby="phone-error"{% endif %}></div>
+      {% if field_error %}<p id="phone-error" class="muted bad">{{ icons.warn }} {{ field_error }}</p>{% endif %}
+    </div>
+  </form>
+  <div class="fact muted">{{ icons.lock }}<span>{{ private_words }}</span></div>
+{% endblock %}
+{% block bottom %}
+  <button class="btn btn-primary" type="submit" form="phone" data-main>{{ icons.send }}<span>{{ send }}</span></button>
+{% endblock %}

@@ -83,6 +83,10 @@ _OPS_ADMIN = (
         "core.view_auditlog",
         # The messages the worker sends (P3-I08): read-only, never a phone number.
         "outbox.view_outboxmessage",
+        # "Tell me when one comes" (P4-I14): matched by hand in the pilot; and who saw which
+        # home's number (P4-I04). Read-only; a seeker's phone stays behind the logged "Show".
+        "seeker.view_savedsearch",
+        "seeker.view_contactreveal",
     }
 )
 

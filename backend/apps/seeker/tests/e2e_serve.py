@@ -20,6 +20,8 @@ The homes, each set up for one part of the test:
   D  2 BHK, the owner's answer 8 days old: not shown (the "not shown now" page)
 
 Talk to it on stdin, one command per line; each answer is one JSON line on stdout:
+- code <10 digits>       the last login code "sent" to that phone (the in-memory sender of
+                         apps/seeker/tests/conftest.py; P4-I04's phone code)
 - quit (or end of input) stop, and clean up
 """
 
@@ -42,6 +44,7 @@ from django.utils import timezone
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from apps.accounts.models import User
+from apps.accounts.otp import MemoryOtpSender
 from apps.core import storage
 from apps.geo.localities import locality_for_point
 from apps.listings.models import (
@@ -227,6 +230,7 @@ def seed(team: User) -> dict[str, str]:
 def private_values(homes: dict[str, str]) -> list[str]:
     """What no page may contain: the numbers, names, addresses, notes, pins, private files."""
     values = [phone[-10:] for phone in PHONES.values()]
+    values += [f"{phone[-10:-5]} {phone[-5:]}" for phone in PHONES.values()]  # "90000 00111"
     for listing in Listing.objects.filter(public_id__in=homes.values()).select_related(
         "home", "lister"
     ):
@@ -255,10 +259,25 @@ def test_serve_a_homes_page_for_the_browser_test(live_server, settings):
             username="e2e-priya", password=uuid.uuid4().hex, first_name="Priya", is_staff=True
         )
         homes = seed(team)
-        say(ready=True, url=live_server.url, homes=homes, private=private_values(homes))
+        names = {
+            key: Listing.objects.get(public_id=public_id).lister.display_name
+            for key, public_id in homes.items()
+        }
+        say(
+            ready=True,
+            url=live_server.url,
+            homes=homes,
+            private=private_values(homes),
+            numbers=PHONES,  # what F2-08 shows after the right code (and no page before it)
+            names=names,
+        )
         for line in sys.stdin:
-            if line.strip() == "quit":
+            command, _, rest = line.strip().partition(" ")
+            if command == "quit":
                 break
+            if command == "code":
+                sent = [c.code for c in MemoryOtpSender.outbox if c.phone.endswith(rest)]
+                say(code=sent[-1] if sent else None)
     finally:
         with contextlib.suppress(ClientError):
             client = storage.s3_client()

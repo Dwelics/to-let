@@ -1,0 +1,20 @@
+{% extends "seeker/base.html" %}
+{% block title %}{{ title }} · To-Let{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block screen_id %}F2-08{% endblock %}
+{% block topstart %}{% include "seeker/parts/back.html" with href=back_href words=back_words %}{% endblock %}
+{% block content %}
+  <h1 class="title">{{ title }}</h1>
+  <div class="number">
+    <p class="fact-big" lang="en">{{ number }}</p>
+    <div class="tags"><span class="tag">{{ icons.person }}<span>{{ who }}</span></span></div>
+  </div>
+  <div class="box warn" role="note">{{ icons.warn }}<div class="stack"><span class="strong">{{ safety_title }}</span><span>{{ safety_money }}</span><span>{{ safety_report }}</span></div></div>
+  <div class="fact muted">{{ icons.info }}<span>{{ your_number }}</span></div>
+  <div class="fact muted">{{ icons.seen }}<span>{{ left }}</span></div>
+{% endblock %}
+{% block bottom %}
+  {% for b in buttons %}
+  <a class="btn {{ b.style }}" href="{{ b.href }}"{% if b.kind == "chat" %} rel="noopener noreferrer"{% endif %}{% if b.main %} data-main{% endif %}>{% if b.kind == "call" %}{{ icons.call }}{% else %}{{ icons.chat }}{% endif %}<span>{{ b.text }}</span></a>
+  {% endfor %}
+{% endblock %}

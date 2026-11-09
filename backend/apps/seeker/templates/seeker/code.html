@@ -1,0 +1,36 @@
+{% extends "seeker/base.html" %}{% load static %}
+{% block title %}{{ title }} · To-Let{% endblock %}
+{% block head %}<meta name="robots" content="noindex">
+<script src="{% static 'seeker/code.js' %}" defer></script>{% endblock %}
+{% block screen_id %}{% if error %}F2-09{% else %}F2-07{% endif %}{% endblock %}
+{% block topstart %}{% include "seeker/parts/back.html" with href=flow.phone_url words=back_words %}{% endblock %}
+{% block content %}
+  {% include "seeker/parts/steps.html" %}
+  <h1 class="title">{{ title }}</h1>
+  <p class="p" id="code-sent">{{ sent }}</p>
+  {# One box for the 6 digits: the phone's keyboard offers the code from the SMS (one-time-code), and Android's WebOTP fills it (code.js). #}
+  <form id="code" method="post" action="{{ request.get_full_path }}" novalidate data-code>
+    {% csrf_token %}
+    <input type="hidden" name="notice" value="{{ notice }}">
+    <div class="q" data-input>
+      <div class="field code-field{% if error %} error{% endif %}"><input id="code-input" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="{{ digits }}" aria-label="{{ code_label }}" aria-describedby="code-sent{% if error %} code-error{% endif %}"{% if error %} aria-invalid="true"{% endif %}></div>
+    </div>
+  </form>
+  {% if error %}
+  <div class="box danger" id="code-error" role="alert">{{ icons.error }}<div class="stack"><span class="strong">{{ error }}</span>{% if tries %}<span>{{ tries }}</span>{% endif %}</div></div>
+  {% else %}
+  <div class="fact muted">{{ icons.chat }}<span>{{ auto }}</span></div>
+  {% endif %}
+  {% if wait %}<p class="muted" data-wait="{{ wait }}" data-pattern="{{ wait_pattern }}">{{ wait_words }}</p>{% endif %}
+  <form method="post" action="{{ request.get_full_path }}" data-resend{% if wait %} hidden data-exempt{% endif %}>
+    {% csrf_token %}
+    <input type="hidden" name="action" value="resend">
+    <button class="btn-link" type="submit">{{ icons.again }}<span>{{ resend }}</span></button>
+  </form>
+  <div class="links"><a class="btn-link" href="{{ flow.phone_url }}">{{ icons.edit }}<span>{{ change }}</span></a></div>
+  {# TEMPORARY until P4-I12 writes the privacy page: "Read it here" opens Help. #}
+  <a class="btn-link agree" href="#help">{{ agree }}</a>
+{% endblock %}
+{% block bottom %}
+  <button class="btn btn-primary" type="submit" form="code" data-main>{{ icons.forward }}<span>{{ go }}</span></button>
+{% endblock %}

@@ -3,7 +3,7 @@
 Rental home discovery for Bengaluru (pilot: **HSR Layout**). Rent and lease (bhogya) listings with
 "last confirmed" freshness, the full move-in cost up front, and owner anti-spam.
 
-> **Status:** the backend foundations (P3) are done; the seeker website (P4) has started: search and a home's page are built; calling the owner (the phone code) is next. Local development only (₹0 budget, decision D-15). Nothing is deployed.
+> **Status:** the backend foundations (P3) are done; the seeker website (P4) has started: search, a home's page, the phone code → the owner's number, and "Tell me when one comes" are built; the report flow is next. Local development only (₹0 budget, decision D-15). Nothing is deployed.
 
 ## Folder layout
 
@@ -229,14 +229,16 @@ cd C:\Tej\to-let
 .venv-design\Scripts\python scripts\e2e_review.py --shots   # + screenshots in docs\screens\p3-i11-review
 ```
 
-## The seeker website: search and a home's page (P4-I01, P4-I02)
+## The seeker website: search, a home's page, the owner's number (P4-I01, P4-I02, P4-I04, P4-I14)
 
 **Search:** http://localhost:8000/find/ asks three things (rent or lease, how big, up to how much), then shows the homes that match at `/homes/` (a list) or `/homes/map/` (circles with counts, never the house); "More choices" adds deposit and who will live there. A search is a plain address (for example `/homes/?type=rent&bhk=2bhk&max=25000`), so it can be shared. With no match, the page offers the nearest searches that have homes.
 
 **A home:** the start page (http://localhost:8000/) also lists up to 5 homes seekers may see today; each opens `/homes/<id>/`. A home shows only while a reviewer has shown it, the owner's answer is under 7 days old and (for a broker) the fee is known; any other address gets the same "not shown now" page.
 - **What it is:** a page the server draws (`backend/apps/seeker/`, `docs/adr/0009-seeker-website.md`), with **no JavaScript**: the photos scroll by themselves, "What this means" opens in place, Help opens with `#help`. English and Kannada (the switch at the top is remembered).
 - **Words:** only from the copy deck, through `backend/apps/core/copy.generated.json`. After changing the deck: `python scripts/check_copy_deck.py --write`.
-- **Help's number:** `SEEKER_HELP_PHONE` in `.env` (else `TEAM_HELP_PHONE`; both empty = our hours only). Until the phone-code step (P4-I04), the report flow (P4-I08) and saving "Tell me when" (P4-I14) are built, Call, WhatsApp, Report and "Tell me when" open Help.
+- **Help's number:** `SEEKER_HELP_PHONE` in `.env` (else `TEAM_HELP_PHONE`; both empty = our hours only). Until the report flow (P4-I08) is built, Report opens Help.
+- **Call / WhatsApp (P4-I04):** the buttons open `/homes/<id>/contact/`: your mobile number → a 6-digit code by SMS → the owner's number with the safety line, Call now and a pre-typed WhatsApp message. On this laptop the code is not sent: read it with `docker compose logs web --tail 20` ("DEV ONLY - login code"). Only the channels the owner said yes to; at most `SEEKER_NUMBERS_PER_DAY` (10) different homes a day per person; every number seen is logged (back office → **Contact reveals**, and the audit log `contact.reveal`).
+- **"Tell me when one comes" (P4-I14):** on "No home matches right now" → your yes to a WhatsApp message (+ where you work, optional) → the same phone code → saved; `/my-searches/` lists them with **Stop**. Our team matches by hand: back office → **Saved searches** (ops admins), with how many shown homes match now.
 - **The browser test** (Edge at phone size; 4 made-up homes in a temporary test DB + bucket, never `tolet`; every search screen and a home's page in both languages; then Lighthouse through `npx`, so Node is needed). Don't run it at the same time as pytest:
 
 ```powershell

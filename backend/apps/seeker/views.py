@@ -21,7 +21,7 @@ from urllib.parse import urlsplit
 from django.conf import settings
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
-from django.utils.cache import patch_vary_headers
+from django.utils.cache import add_never_cache_headers, patch_vary_headers
 from django.utils.csp import CSP
 from django.views.decorators.http import require_safe
 
@@ -42,13 +42,14 @@ def _origin(url: str) -> str | None:
     return f"{parts.scheme}://{parts.netloc}" if parts.scheme and parts.netloc else None
 
 
-def seeker_csp(forms: bool = False) -> dict[str, list[str]]:
+def seeker_csp(forms: bool = False, script: bool = False) -> dict[str, list[str]]:
     """No script, no frame, no fetch: our stylesheets, and pictures and the video from our
     storage (the links point there, ADR-0004). Forms only where a page has one (the search's
-    GET forms, P4-I02), and only to our own address."""
+    GET forms, P4-I02; the phone code, P4-I04), and only to our own address. Script only on the
+    code page, and only our own file (WebOTP, ADR-0009 §2.10)."""
     storage = _origin(settings.S3_PUBLIC_ENDPOINT_URL)
     media = [storage] if storage else []
-    return {
+    policy = {
         "default-src": [CSP.NONE],
         "style-src": [CSP.SELF],
         "img-src": [CSP.SELF, *media],
@@ -57,6 +58,9 @@ def seeker_csp(forms: bool = False) -> dict[str, list[str]]:
         "form-action": [CSP.SELF] if forms else [CSP.NONE],
         "frame-ancestors": [CSP.NONE],
     }
+    if script:
+        policy["script-src"] = [CSP.SELF]
+    return policy
 
 
 def choose_language(request: HttpRequest) -> tuple[str, bool]:
@@ -90,11 +94,23 @@ def help_links(lang: str) -> dict:
 
 
 def _finish(
-    request: HttpRequest, response: HttpResponse, lang: str, chosen: bool, forms: bool = False
+    request: HttpRequest,
+    response: HttpResponse,
+    lang: str,
+    chosen: bool,
+    forms: bool = False,
+    *,
+    script: bool = False,
+    private: bool = False,
 ) -> HttpResponse:
-    response._csp_config = seeker_csp(forms)  # read by ContentSecurityPolicyMiddleware
-    # Fresh every time: a home leaves the moment its owner's answer is too old or it is rented.
-    response["Cache-Control"] = "no-cache"
+    response._csp_config = seeker_csp(forms, script)  # read by ContentSecurityPolicyMiddleware
+    if private:
+        # A phone number is on the page (the seeker's own, or the owner's): never kept by the
+        # browser's cache or anything in between (P4-I04).
+        add_never_cache_headers(response)
+    else:
+        # Fresh every time: a home leaves the moment its owner's answer is too old or rented.
+        response["Cache-Control"] = "no-cache"
     patch_vary_headers(response, ("Cookie", "Accept-Language"))
     if chosen:
         response.set_cookie(
@@ -148,6 +164,17 @@ def common_words(request: HttpRequest, lang: str) -> dict:
             "forward": svg("arrow_forward"),
             "rent": svg("home"),
             "lease": svg("key"),
+            # The phone code and the owner's number (P4-I04), "Tell me when" (P4-I14).
+            "back": svg("arrow_back"),
+            "send": svg("send"),
+            "lock": svg("lock"),
+            "phone": svg("smartphone"),
+            "seen": svg("visibility"),
+            "error": svg("error"),
+            "again": svg("refresh"),
+            "unticked": svg("radio_button_unchecked"),
+            "done": svg("task_alt"),
+            "stop": svg("block"),
         },
     }
 
@@ -155,8 +182,30 @@ def common_words(request: HttpRequest, lang: str) -> dict:
 # For search engines: homes' pages may be read; the staff screens and the API not. The back
 # office's address (DJANGO_ADMIN_URL) is never written here: it stays unknown.
 ROBOTS = "\n".join(
-    ["User-agent: *", "Disallow: /team/", "Disallow: /review/", "Disallow: /api/", ""]
+    [
+        "User-agent: *",
+        "Disallow: /team/",
+        "Disallow: /review/",
+        "Disallow: /api/",
+        # The phone-code steps and a seeker's own saved searches (P4-I04, P4-I14).
+        "Disallow: /homes/*/contact/",
+        "Disallow: /tell-me/",
+        "Disallow: /my-searches/",
+        "",
+    ]
 )
+
+
+def gone(request: HttpRequest, lang: str, chosen: bool) -> HttpResponse:
+    """ "This home is not shown now", 404: the same for a hidden home and a made-up address."""
+    context = common_words(request, lang)
+    context.update(
+        title=t("seeker.gone.title", lang),
+        body=t("seeker.gone.body", lang),
+        ask=t("seeker.gone.ask", lang),
+    )
+    response = render(request, "seeker/gone.html", context, status=404)
+    return _finish(request, response, lang, chosen)
 
 
 @require_safe
@@ -173,16 +222,10 @@ def home(request: HttpRequest, public_id: str) -> HttpResponse:
         .filter(public_id=public_id)
         .first()
     )
-    context = common_words(request, lang)
     if listing is None:
-        context.update(
-            title=t("seeker.gone.title", lang),
-            body=t("seeker.gone.body", lang),
-            ask=t("seeker.gone.ask", lang),
-        )
-        response = render(request, "seeker/gone.html", context, status=404)
-        return _finish(request, response, lang, chosen)
+        return gone(request, lang, chosen)
 
+    context = common_words(request, lang)
     page = home_page(listing, lang)
     canonical = request.build_absolute_uri(request.path)
     context.update(
@@ -332,6 +375,7 @@ def _empty(request: HttpRequest, lang: str, chosen: bool, s: finder.Search) -> H
         try_words=t("seeker.empty.try", lang),
         options=s.nearby(lang),
         alert=t("seeker.empty.alert", lang),
+        alert_href=f"/tell-me/?{s.query(page=1)}",
         alert_note=t("seeker.empty.alert_note", lang),
     )  # fmt: skip
 

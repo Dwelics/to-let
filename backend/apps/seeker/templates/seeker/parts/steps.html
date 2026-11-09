@@ -1,0 +1,1 @@
+{# The step bar (SC-5): one bar per step, the done ones filled. #}<div class="stepbar" data-steps><div class="bars">{% for done in steps.bars %}<span{% if done %} class="done"{% endif %}></span>{% endfor %}</div><div class="lbl">{{ steps.words }}</div></div>
