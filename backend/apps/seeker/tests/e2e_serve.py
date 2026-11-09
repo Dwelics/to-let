@@ -7,6 +7,9 @@ starts it in a one-off container with the port published:
     docker compose run --rm -T -p 127.0.0.1:8012:8012 -e SEEKER_E2E_SERVE=1 web \\
         pytest apps/seeker/tests/e2e_serve.py -s --liveserver 0.0.0.0:8012
 
+Add `-e SEEKER_PREVIEW_CODES=1` to try it by hand: the login codes then go to the container's
+log (`docker logs <the tolet-web-run-… container>`) instead of the browser test's memory.
+
 Everything is temporary: pytest's own test database and a fresh bucket, both removed at the
 end. TEST DATA ONLY: made-up homes, owners, numbers and pictures, processed by the real media
 pipeline (WebP copies without metadata, a 720p clip without sound).
@@ -253,6 +256,11 @@ def test_serve_a_homes_page_for_the_browser_test(live_server, settings):
     bucket = f"tolet-e2e-{uuid.uuid4().hex[:10]}"
     storage.ensure_bucket(bucket)
     settings.S3_MEDIA_BUCKET = bucket
+    if os.environ.get("SEEKER_PREVIEW_CODES") == "1":
+        # A person trying the preview by hand: the login codes go to this container's log
+        # ("DEV ONLY - login code …"), as on the dev server. The browser test reads them from
+        # memory instead (the `code` command).
+        settings.OTP_SENDER_BACKEND = "apps.accounts.otp.ConsoleOtpSender"
     try:
         call_command("load_localities", verbosity=0)  # the HSR shapes (OpenStreetMap, ODbL)
         team = User.objects.create_user(
