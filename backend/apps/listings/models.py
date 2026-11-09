@@ -453,6 +453,14 @@ class ListingQuerySet(PublicGeoQuerySet):
             last_confirmed_at__gt=now - CONFIRMATION_VALID,
         )
 
+    def for_seekers(self, now: datetime | None = None) -> ListingQuerySet:
+        """What a seeker may open: `confirmed_available()`, minus a broker's home whose fee we
+        don't know (D-47: who lists and the fee are on every card and page; 0 = no fee is a
+        known fee). The home's page (P4-I01) and search (P4-I02) both start here."""
+        return self.confirmed_available(now).exclude(
+            lister_role=ListerRole.BROKER, brokerage_amount__isnull=True
+        )
+
 
 class Listing(TimeStampedModel):
     """One offer to rent or lease a home, with its costs, rules and freshness.

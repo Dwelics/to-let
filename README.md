@@ -3,7 +3,7 @@
 Rental home discovery for Bengaluru (pilot: **HSR Layout**). Rent and lease (bhogya) listings with
 "last confirmed" freshness, the full move-in cost up front, and owner anti-spam.
 
-> **Status:** the backend foundations (P3) are done; the seeker website (P4) is next. Local development only (₹0 budget, decision D-15). Nothing is deployed.
+> **Status:** the backend foundations (P3) are done; the seeker website (P4) has started: a home's page is built, search is next. Local development only (₹0 budget, decision D-15). Nothing is deployed.
 
 ## Folder layout
 
@@ -44,14 +44,14 @@ start http://localhost:8000/
 
 (Mac/Linux: `open http://localhost:8000/` or `xdg-open http://localhost:8000/`.) The start page has one
 link for each kind of person. It shows only on a laptop (DEBUG on); anywhere else that address answers
-"Not Found" until the seeker website takes it.
+"Not Found" until the seeker website's search takes it.
 
 | Who | Open | Sign in with |
 |---|---|---|
 | **Field team** (adds homes from To-Let boards; the phone app works offline) | http://localhost:8000/team/ | a staff account with the **Field team** role |
 | **Reviewer** (checks each home before seekers see it) | http://localhost:8000/review/ | a staff account with the **Reviewer** role (or Ops admin) |
 | **Ops admin** (the back office) | http://localhost:8000/admin/ | a staff account with the **Ops admin** role (or a superuser) |
-| **Seeker** (looking for a home) | not built yet: the seeker website is the next build (P4) | today only the phone-code login API (see "Try the login API" below) |
+| **Seeker** (looking for a home) | a home's page, http://localhost:8000/homes/&lt;id&gt;/ — the start page links the homes seekers may see (search comes next) | nothing: open to everyone, no sign-in |
 | Is it up? | http://localhost:8000/healthz and http://localhost:8000/readyz | none |
 | Stored files (photos, videos) | http://localhost:9001/rustfs/console/ | `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` from your `.env` |
 
@@ -227,6 +227,20 @@ cd C:\Tej\to-let
 cd C:\Tej\to-let
 .venv-design\Scripts\python scripts\e2e_review.py
 .venv-design\Scripts\python scripts\e2e_review.py --shots   # + screenshots in docs\screens\p3-i11-review
+```
+
+## A home's page for seekers (P4-I01)
+
+**Open:** the start page (http://localhost:8000/) lists up to 5 homes seekers may see today; each opens `/homes/<id>/`. A home shows only while a reviewer has shown it, the owner's answer is under 7 days old and (for a broker) the fee is known; any other address gets the same "not shown now" page.
+- **What it is:** a page the server draws (`backend/apps/seeker/`, `docs/adr/0009-seeker-website.md`), with **no JavaScript**: the photos scroll by themselves, "What this means" opens in place, Help opens with `#help`. English and Kannada (the switch at the top is remembered).
+- **Words:** only from the copy deck, through `backend/apps/core/copy.generated.json`. After changing the deck: `python scripts/check_copy_deck.py --write`.
+- **Help's number:** `SEEKER_HELP_PHONE` in `.env` (else `TEAM_HELP_PHONE`; both empty = our hours only). Until the phone-code step (P4-I04) and the report flow (P4-I08) are built, Call, WhatsApp and Report open Help.
+- **The browser test** (Edge at phone size; 4 made-up homes in a temporary test DB + bucket, never `tolet`; then Lighthouse through `npx`, so Node is needed). Don't run it at the same time as pytest:
+
+```powershell
+cd C:\Tej\to-let
+.venv-design\Scripts\python scripts\e2e_seeker.py
+.venv-design\Scripts\python scripts\e2e_seeker.py --shots   # + screenshots in docs\screens\p4-i01-home-page
 ```
 
 ## Field capture API (team, P3-I13)

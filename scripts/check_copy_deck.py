@@ -21,6 +21,10 @@ Checks (simplicity standard SC-2, SC-7; plan task P2-D12):
    shares its words (backend/apps/review/static/review, P3-I11): the words bundle
    copy.generated.js is up to date with the deck, and every key their code uses exists.
    `python scripts/check_copy_deck.py --write` rewrites the bundle after a deck change.
+8. The seeker website (backend/apps/seeker, P4-I01, ADR-0009) is drawn on the server: its words
+   come from backend/apps/core/copy.generated.json (read by apps/core/words.py). That file is up
+   to date with the deck (`--write` rewrites it too), and every key the seeker code uses by name
+   (t("...")) exists.
 Prints what it checked; exits with 1 if anything is wrong.
 """
 
@@ -43,6 +47,9 @@ TEAM_APP = ROOT / "backend" / "apps" / "capture" / "static" / "team"
 TEAM_BUNDLE = TEAM_APP / "copy.generated.js"
 # The simple review screen (P3-I11) uses the same bundle (it imports ../team/i18n.js).
 REVIEW_APP = ROOT / "backend" / "apps" / "review" / "static" / "review"
+# The seeker website (P4-I01, ADR-0009): server-drawn pages; their words as JSON for Python.
+SERVER_BUNDLE = ROOT / "backend" / "apps" / "core" / "copy.generated.json"
+SEEKER_APP = ROOT / "backend" / "apps" / "seeker"
 # Other people's code in the app folder (its own `t(...)` calls are not ours): scripts/fetch_*.py.
 TEAM_VENDORED = {"leaflet.js"}
 
@@ -375,12 +382,41 @@ def check_team_app(rows: dict[str, tuple[str, str, str]]) -> tuple[list[str], in
     return problems, len(used | review)
 
 
+def server_bundle_text(rows: dict[str, tuple[str, str, str]]) -> str:
+    """The server's words (apps/core/words.py): JSON, one key per line (readable diffs)."""
+    lines = [
+        f"  {json.dumps(key)}: {json.dumps({'en': en, 'kn': kn}, ensure_ascii=False)}"
+        for key, (en, kn, _notes) in sorted(rows.items())
+    ]
+    return "{\n" + ",\n".join(lines) + "\n}\n"
+
+
+def check_server_pages(rows: dict[str, tuple[str, str, str]]) -> tuple[list[str], int]:
+    """The JSON matches the deck; every t("key") in the seeker code is in the deck."""
+    problems = []
+    current = SERVER_BUNDLE.read_text(encoding="utf-8") if SERVER_BUNDLE.exists() else ""
+    if current != server_bundle_text(rows):
+        problems.append(
+            "the server's words are out of date: run python scripts/check_copy_deck.py --write"
+        )
+    used: set[str] = set()
+    for path in sorted(SEEKER_APP.rglob("*.py")) if SEEKER_APP.exists() else []:
+        if "tests" not in path.parts:
+            used |= set(DESIGN_KEY.findall(path.read_text(encoding="utf-8")))
+    problems += [
+        f"the seeker pages use {k}, which is not in the deck" for k in sorted(used - rows.keys())
+    ]
+    return problems, len(used)
+
+
 def write_team_bundle() -> int:
     rows, problems = read_deck(DECK.read_text(encoding="utf-8"))
     if problems:
         raise SystemExit("the copy deck has problems; fix them first: " + "; ".join(problems))
     TEAM_BUNDLE.write_text(team_bundle_text(rows), encoding="utf-8", newline="\n")
     print(f"wrote {TEAM_BUNDLE.relative_to(ROOT).as_posix()}: {len(rows)} keys")
+    SERVER_BUNDLE.write_text(server_bundle_text(rows), encoding="utf-8", newline="\n")
+    print(f"wrote {SERVER_BUNDLE.relative_to(ROOT).as_posix()}: {len(rows)} keys")
     return 0
 
 
@@ -395,11 +431,14 @@ def collect_problems() -> list[str]:
     problems += design
     team, team_used = check_team_app(rows)
     problems += team
+    server, seeker_used = check_server_pages(rows)
+    problems += server
     print(
         f"copy-deck-v1.md: {len(rows)} keys in English + Kannada; {len(banned)} banned words; "
         f"covers {counts['error codes']} error codes, {counts['choice values']} values of "
         f"{counts['choice classes']} choice classes, {counts['quality flags']} quality flags; "
-        f"designs use {used} keys; the team app and the review screen use {team_used} keys by name"
+        f"designs use {used} keys; the team app and the review screen use {team_used} keys by "
+        f"name; the seeker pages {seeker_used}"
     )
     return problems
 

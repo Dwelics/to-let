@@ -1,0 +1,457 @@
+"""What a home's page says (P4-I01, the F2-04/F2-05 designs), in one language.
+
+`home_page(listing, lang)` turns a listing that seekers may see into plain words from the copy
+deck (apps/core/words.py), ready for the template; the template adds no words of its own.
+
+Privacy (plan §9.10, ADR-0005, D-19): only fields the data model classes PUBLIC are read, and
+not all of them. Never the lister (name, phone), the address, the building's name, the map pin,
+the team's note, the board photo or voice notes. The free-text fields (description, rules and
+water notes, visiting hours, other charges) stay off the page too: our team types them in
+English for the reviewer, and they could hold a name or a number (ADR-0009 §2.6). A seeker gets
+the owner's number only through the phone-code flow (P4-I04).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime
+from decimal import Decimal
+
+from django.core.cache import cache
+from django.db.models import Q
+from django.utils import timezone
+from django.utils.safestring import SafeString
+
+from apps.core.icons import svg
+from apps.core.money import group
+from apps.core.words import ago, day_month, money, months, t
+from apps.listings.models import (
+    AvailabilityState,
+    ConfirmationSource,
+    HomeType,
+    ListerRole,
+    Listing,
+    ListingType,
+    VerificationLevel,
+)
+from apps.media import pipeline, rules
+from apps.media.models import ListingMedia, MediaKind
+from apps.privacy.models import ConsentPurpose, ConsentRecord
+from apps.seeker.area_map import AreaMap, draw
+
+# The trust sentence for each kind of evidence (copy deck `trust.*`), and what it means.
+OWNER_SOURCES = (
+    ConfirmationSource.OWNER_CALL,
+    ConfirmationSource.OWNER_WHATSAPP,
+    ConfirmationSource.OWNER_APP,
+    ConfirmationSource.OPS_CALL,
+)
+EXPLAIN = {
+    ConfirmationSource.FIELD_VISIT: "trust.explain_visit",
+    ConfirmationSource.SEEKER_OUTCOME: "trust.explain_seeker",
+}
+# The label turns amber on day 6 (docs/lifecycle-v1.md §5); from day 7 the home is not shown.
+WARN_AFTER_DAYS = 6
+HOME_TYPE_ICONS = {
+    HomeType.HOUSE_PORTION: "house",
+    HomeType.INDEPENDENT_HOUSE: "home",
+    HomeType.APARTMENT: "apartment",
+    HomeType.VILLA: "villa",
+    HomeType.OTHER: "house",
+}
+TENANT_ICONS = {"family": "family_restroom", "bachelor_men": "person", "bachelor_women": "person"}
+
+
+@dataclass(frozen=True)
+class Tag:
+    icon: str
+    text: str
+
+    @property
+    def svg(self) -> SafeString:
+        return svg(self.icon)
+
+
+@dataclass(frozen=True)
+class Photo:
+    thumb: str
+    display: str
+    width: int
+    height: int
+    caption: str
+    thumb_w: int  # each copy's real width, for srcset (the browser picks the smallest sharp one)
+    display_w: int
+
+
+@dataclass
+class Page:
+    lang: str
+    other_lang: str
+    title: str
+    description: str
+    image: str | None
+    photos: list[Photo]
+    photo_count: str
+    photos_by: str | None
+    video: dict | None
+    price: str
+    price_more: str | None
+    deposit: str | None
+    move_in: str
+    move_in_more: str | None
+    available: str
+    place: str
+    trust: str
+    trust_warn: bool
+    explain: list[str]
+    lister: str
+    who: list[Tag]
+    about: list[Tag]
+    water: list[Tag]
+    parking: list[Tag]
+    costs: list[tuple[str, str]]
+    visit: list[Tag]
+    locality: str
+    area: AreaMap | None
+    actions: list[dict] = field(default_factory=list)
+
+
+def public_link(media: ListingMedia, copy: str) -> str | None:
+    """One link per copy, handed out again for PUBLIC_LINK_REUSE (ADR-0009 §2.4): the phone's
+    cache then knows the photos when the seeker comes back."""
+    key = f"seeker:link:{media.public_id}:{copy}"
+    link = cache.get(key)
+    if link is None:
+        link = pipeline.view_url(
+            media,
+            copy,
+            expires=rules.PUBLIC_LINK_TTL,
+            cache_control=rules.PUBLIC_LINK_CACHE_CONTROL,
+        )
+        if link:
+            cache.set(key, link, timeout=int(rules.PUBLIC_LINK_REUSE.total_seconds()))
+    return link
+
+
+def copy_width(media: ListingMedia, long_side: int) -> int:
+    """The width of a copy made with `long_side` (apps/media/images.py `webp_copy`: the long
+    side shrinks to it, never grows; the shape stays)."""
+    width, height = media.width or 0, media.height or 0
+    if not width or not height:
+        return long_side
+    return max(1, round(width * min(1.0, long_side / max(width, height))))
+
+
+def room_name(media: ListingMedia, lang: str) -> str:
+    name = t(f"choice.room.{media.room}", lang) if media.room else ""
+    return f"{name} {media.room_number}" if media.room_number and media.room_number > 1 else name
+
+
+def amount_or_ask(amount: int | None, lang: str) -> str:
+    """D-25 / D-28: NULL = not known yet ("Ask owner"); 0 = none."""
+    if amount is None:
+        return t("common.ask_owner", lang)
+    return t("common.none", lang) if amount == 0 else money(amount, lang)
+
+
+def months_or_ask(n: int | None, lang: str) -> str:
+    if n is None:
+        return t("common.ask_owner", lang)
+    return t("common.none", lang) if n == 0 else months(n, lang)
+
+
+def plain_number(value: Decimal) -> str:
+    return str(int(value)) if value == value.to_integral_value() else f"{value.normalize():f}"
+
+
+def has_consent(listing: Listing, purpose: str) -> bool:
+    """The owner said yes to showing their number for this channel (D-19, D-26): for this
+    listing, or for all their listings."""
+    if listing.lister_id is None:
+        return False
+    return (
+        ConsentRecord.objects.active()
+        .filter(lister_id=listing.lister_id, purpose=purpose)
+        .filter(Q(listing=listing) | Q(listing__isnull=True))
+        .exists()
+    )
+
+
+def availability(listing: Listing, lang: str, today) -> str:
+    """ "Free now" / "Free from 1 Dec" / "Free after 1 Dec"; a date already passed = free now."""
+    state = listing.availability_state
+    if state == AvailabilityState.AVAILABLE_FROM and listing.available_from > today:
+        return t("availability.available_from", lang, date=day_month(listing.available_from, lang))
+    if state == AvailabilityState.OCCUPIED_UNTIL and listing.occupied_until >= today:
+        return t("availability.occupied_until", lang, date=day_month(listing.occupied_until, lang))
+    return t("availability.available_now", lang)
+
+
+def lister_words(listing: Listing, lang: str) -> tuple[str, str]:
+    """Who lists (D-47) and the call button's words that follow it."""
+    if listing.lister_role == ListerRole.BROKER:
+        fee = listing.brokerage_amount or 0  # never None here: for_seekers() hides those
+        return t("listing.by_broker", lang, amount=group(fee)), t("listing.call_broker", lang)
+    if listing.lister_role == ListerRole.CARETAKER:
+        return t("listing.by_caretaker", lang), t("listing.call_caretaker", lang)
+    return t("listing.by_owner", lang), t("listing.call_owner", lang)
+
+
+def price_lines(listing: Listing, lang: str) -> tuple[str, str | None]:
+    """The biggest line, and for a lease with a monthly rent too, the rent under it."""
+    if listing.listing_type == ListingType.LEASE:
+        amount = group(listing.lease_amount or 0)
+        if listing.lease_term_months:
+            big = t("listing.lease", lang, amount=amount, n=listing.lease_term_months)
+        else:
+            big = t("listing.lease_only", lang, amount=amount)
+        more = None
+        if listing.rent_amount:
+            more = t("listing.rent", lang, amount=group(listing.rent_amount))
+        return big, more
+    return t("listing.rent", lang, amount=group(listing.rent_amount or 0)), None
+
+
+def deposit_line(listing: Listing, lang: str) -> str | None:
+    if listing.listing_type != ListingType.RENT:
+        return None  # a lease's amount is its deposit (the database allows no second one)
+    if listing.deposit_amount is None:
+        return t("listing.deposit_ask", lang)
+    line = t("listing.deposit", lang, amount=group(listing.deposit_amount))
+    if listing.deposit_months:
+        n = plain_number(listing.deposit_months)
+        line += " · " + t("listing.deposit_months", lang, n=n)
+    return line
+
+
+def trust_words(listing: Listing, lang: str, now: datetime) -> tuple[str, bool, list[str]]:
+    """The trust sentence with its date (D-08), whether it turns amber, and what it means."""
+    source = listing.last_confirmed_source or ConfirmationSource.OWNER_CALL
+    when = listing.last_confirmed_at
+    sentence = t(f"trust.{source}", lang, when=ago(when, lang, now))
+    days = (now - when).days
+    explain_key = EXPLAIN.get(source, "trust.explain_body")
+    local_day = timezone.localtime(when).date()
+    explain = [t(explain_key, lang, date=day_month(local_day, lang))]
+    if listing.verification_level != VerificationLevel.DOCUMENT_CHECKED:
+        explain.append(t("trust.explain_no_papers", lang))
+    return sentence, days >= WARN_AFTER_DAYS, explain
+
+
+def who_tags(listing: Listing, lang: str) -> list[Tag]:
+    tags = [
+        Tag(TENANT_ICONS[v], t(f"choice.tenant_type.{v}", lang)) for v in listing.tenant_types or []
+    ]
+    if not listing.tenant_types:
+        tags.append(Tag("family_restroom", t("common.ask_owner", lang)))
+    if listing.food_preference:
+        tags.append(Tag("restaurant", t(f"choice.food_preference.{listing.food_preference}", lang)))
+    pets = {True: "listing.pets_yes", False: "listing.pets_no", None: "listing.pets_ask"}
+    tags.append(Tag("pets", t(pets[listing.pets_allowed], lang)))
+    if listing.max_occupants is None:
+        tags.append(Tag("groups", t("common.ask_owner", lang)))
+    elif listing.max_occupants == 0:
+        tags.append(Tag("groups", t("listing.max_people_any", lang)))
+    else:
+        tags.append(Tag("groups", t("listing.max_people", lang, n=listing.max_occupants)))
+    return tags
+
+
+def about_tags(listing: Listing, lang: str) -> list[Tag]:
+    home = listing.home
+    tags = [
+        Tag(
+            HOME_TYPE_ICONS.get(home.home_type, "house"),
+            t(f"choice.home_type.{home.home_type}", lang),
+        )
+    ]
+    if home.floor_number is not None:
+        floor = (
+            t("listing.floor_ground", lang)
+            if home.floor_number == 0
+            else t("listing.floor", lang, n=home.floor_number)
+        )
+        tags.append(Tag("stairs", floor))
+    if listing.furnishing:
+        tags.append(Tag("weekend", t(f"choice.furnishing.{listing.furnishing}", lang)))
+    return tags
+
+
+def water_tags(listing: Listing, lang: str) -> list[Tag]:
+    home = listing.home
+    if not home.water_sources:
+        return [Tag("water_drop", t("common.ask_owner", lang))]
+    tags = [Tag("water_drop", t(f"choice.water_source.{v}", lang)) for v in home.water_sources]
+    if home.water_24x7:
+        tags.append(Tag("schedule", t("listing.water_all_day", lang)))
+    return tags
+
+
+def parking_tags(listing: Listing, lang: str) -> list[Tag]:
+    home = listing.home
+    tags = []
+    if home.has_bike_parking:
+        tags.append(Tag("two_wheeler", t("listing.parking_bike", lang)))
+    if home.has_car_parking:
+        tags.append(Tag("directions_car", t("listing.parking_car", lang)))
+    if tags:
+        return tags
+    if home.has_bike_parking is False and home.has_car_parking is False:
+        return [Tag("block", t("listing.parking_none", lang))]
+    return [Tag("two_wheeler", t("common.ask_owner", lang))]
+
+
+def cost_rows(listing: Listing, lang: str) -> list[tuple[str, str]]:
+    rows = []
+    if listing.listing_type == ListingType.LEASE:
+        rows.append((t("listing.cost.lease", lang), amount_or_ask(listing.lease_amount, lang)))
+        rows.append(
+            (t("listing.cost.lease_term", lang), months_or_ask(listing.lease_term_months, lang))
+        )
+        if listing.rent_amount is not None:
+            rows.append((t("listing.cost.rent", lang), amount_or_ask(listing.rent_amount, lang)))
+    else:
+        rows.append((t("listing.cost.rent", lang), amount_or_ask(listing.rent_amount, lang)))
+        rows.append((t("listing.cost.deposit", lang), amount_or_ask(listing.deposit_amount, lang)))
+    rows.append(
+        (t("listing.cost.maintenance", lang), amount_or_ask(listing.maintenance_amount, lang))
+    )
+    broker_fee = listing.brokerage_amount if listing.lister_role == ListerRole.BROKER else 0
+    rows.append((t("listing.cost.broker_fee", lang), amount_or_ask(broker_fee, lang)))
+    rows.append(
+        (t("listing.cost.painting", lang), amount_or_ask(listing.painting_charge_amount, lang))
+    )
+    rows.append((t("listing.cost.other", lang), amount_or_ask(listing.other_charges_amount, lang)))
+    rows.append((t("listing.cost.notice", lang), months_or_ask(listing.notice_period_months, lang)))
+    rows.append((t("listing.cost.lock_in", lang), months_or_ask(listing.lock_in_months, lang)))
+    return rows
+
+
+def visit_tags(listing: Listing, lang: str) -> list[Tag]:
+    keys_with = (
+        t(f"choice.keys_with.{listing.viewing_keys_with}", lang)
+        if listing.viewing_keys_with
+        else t("common.ask_owner", lang)
+    )
+    times = (
+        ", ".join(t(f"visit.{v}", lang) for v in listing.viewing_times)
+        if listing.viewing_times
+        else t("common.ask_owner", lang)
+    )
+    return [
+        Tag("key", t("listing.keys", lang, who=keys_with)),
+        Tag("schedule", t("listing.visit_time", lang, hours=times)),
+    ]
+
+
+def media_of(listing: Listing, lang: str) -> tuple[list[Photo], dict | None, datetime | None]:
+    """The public photos (the first is the cover) and the first video; never the board photo
+    or a voice note (`public()` = ready photos and clips, under the owner's media consent)."""
+    photos, video, newest = [], None, None
+    for media in ListingMedia.objects.public().filter(listing=listing):
+        if media.captured_at and (newest is None or media.captured_at > newest):
+            newest = media.captured_at
+        if media.kind == MediaKind.CLIP:
+            if video is None:
+                seconds = round(media.duration_seconds or 0)
+                video = {
+                    "src": public_link(media, "clip"),
+                    # The small copy: the poster shows before anyone taps play.
+                    "poster": public_link(media, "thumb"),
+                    "label": t(
+                        "listing.video", lang, duration=f"{seconds // 60}:{seconds % 60:02d}"
+                    ),
+                }
+            continue
+        thumb, display = public_link(media, "thumb"), public_link(media, "display")
+        if thumb and display:
+            photos.append(
+                Photo(
+                    thumb,
+                    display,
+                    media.width or 4,
+                    media.height or 3,
+                    room_name(media, lang),
+                    copy_width(media, rules.THUMB_LONG_SIDE),
+                    copy_width(media, rules.DISPLAY_LONG_SIDE),
+                )
+            )
+    return photos, video, newest
+
+
+def home_page(listing: Listing, lang: str, now: datetime | None = None) -> Page:
+    now = now or timezone.now()
+    today = timezone.localdate(now)
+    home = listing.home
+    photos, video, newest = media_of(listing, lang)
+    price, price_more = price_lines(listing, lang)
+    upfront = listing.upfront_cost()
+    trust, trust_warn, explain = trust_words(listing, lang, now)
+    lister, call_words = lister_words(listing, lang)
+    bhk = t(f"choice.bhk.{home.bhk}", lang)
+    locality = home.locality.name  # OpenStreetMap's name, the same in both languages for now
+    deposit = deposit_line(listing, lang)
+    available = availability(listing, lang, today)
+    move_in = t("listing.move_in", lang, amount=group(upfront.known_total))
+
+    # The buttons (D-19, D-26): only the channels the owner said yes to; the first is the main
+    # one. TEMPORARY until P4-I04 builds the phone-code flow: they open Help (our number).
+    buttons = []
+    if has_consent(listing, ConsentPurpose.CONTACT_CALL):
+        buttons.append(("call", call_words, "btn-call"))
+    if has_consent(listing, ConsentPurpose.CONTACT_WHATSAPP):
+        buttons.append(("chat", t("listing.whatsapp", lang), "" if buttons else "btn-primary"))
+    if not buttons:  # the owner allowed no number: we connect them ourselves
+        buttons.append(("support_agent", t("help.title", lang), "btn-primary"))
+    actions = [
+        {"svg": svg(icon), "text": text, "style": style, "href": "#help", "main": n == 0}
+        for n, (icon, text, style) in enumerate(buttons)
+    ]
+
+    count = len(photos)
+    photo_count = (
+        t("listing.no_photos", lang)
+        if count == 0
+        else t("listing.photo_one", lang)
+        if count == 1
+        else t("listing.photo_count", lang, n=count)
+    )
+    return Page(
+        lang=lang,
+        other_lang="kn" if lang == "en" else "en",
+        title=t("listing.share_title", lang, bhk=bhk, area=locality, price=price),
+        description=" · ".join(part for part in (deposit, move_in, available, trust) if part),
+        image=photos[0].thumb if photos else None,
+        photos=photos,
+        photo_count=photo_count,
+        photos_by=(
+            t(
+                "listing.photos_by_team",
+                lang,
+                date=day_month(timezone.localtime(newest).date(), lang),
+            )
+            if newest
+            else None
+        ),
+        video=video,
+        price=price,
+        price_more=price_more,
+        deposit=deposit,
+        move_in=move_in,
+        move_in_more=t("listing.move_in_more", lang) if upfront.missing else None,
+        available=available,
+        place=f"{locality} · {bhk}",
+        trust=trust,
+        trust_warn=trust_warn,
+        explain=explain,
+        lister=lister,
+        who=who_tags(listing, lang),
+        about=about_tags(listing, lang),
+        water=water_tags(listing, lang),
+        parking=parking_tags(listing, lang),
+        costs=cost_rows(listing, lang),
+        visit=visit_tags(listing, lang),
+        locality=locality,
+        area=draw(home),
+        actions=actions,
+    )

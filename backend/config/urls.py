@@ -9,6 +9,7 @@ from apps.capture import views as team_views
 from apps.core import views as core_views
 from apps.core.start_page import start_page
 from apps.review import views as review_views
+from apps.seeker import views as seeker_views
 
 # The Django admin is the team's ops console (P3-I07, ADR-0006).
 admin.site.site_header = "To-Let ops console"
@@ -33,5 +34,8 @@ urlpatterns = [
     path("team/manifest.webmanifest", team_views.team_manifest, name="team-manifest"),
     # The simple review screen for reviewers (P3-I11, F5 designs).
     path("review/", review_views.review_app, name="review-app"),
+    # The seeker website (P4, ADR-0009): a home's page (P4-I01, F2-04/F2-05), shared on WhatsApp.
+    path("homes/<slug:public_id>/", seeker_views.home, name="seeker-home"),
+    path("robots.txt", seeker_views.robots_txt, name="robots-txt"),
     path(settings.ADMIN_URL, admin.site.urls),
 ]

@@ -8,6 +8,11 @@ import pytest
 from django.test import Client
 from django.urls import reverse
 
+from apps.listings.models import PublicationState
+from apps.listings.tests.factories import make_listing_in
+
+pytestmark = pytest.mark.django_db  # the seeker card lists the homes seekers may see
+
 
 @pytest.fixture
 def laptop(settings):
@@ -21,8 +26,19 @@ def test_on_a_laptop_the_start_page_links_every_staff_screen(laptop):
     body = response.content.decode()
     for name in ("team-app", "review-app", "admin:index", "healthz", "readyz"):
         assert f'href="{reverse(name)}"' in body, name
-    assert "Seeker" in body  # said to come next (P4), never a dead link
+    assert "Seeker" in body
+    assert "No home is shown yet" in body  # never a dead link
     assert '<meta name="robots" content="noindex">' in body
+
+
+def test_on_a_laptop_the_start_page_links_the_homes_seekers_may_see(laptop):
+    shown = make_listing_in(PublicationState.PUBLISHED)
+    hidden = make_listing_in(PublicationState.IN_REVIEW)
+
+    body = Client().get("/").content.decode()
+
+    assert f'href="{reverse("seeker-home", args=[shown.public_id])}"' in body
+    assert hidden.public_id not in body
 
 
 def test_anywhere_else_the_address_is_a_plain_not_found(settings):

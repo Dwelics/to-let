@@ -32,7 +32,12 @@ from apps.accounts import staff_signin
 from apps.accounts.models import User
 from apps.core.models import AuditLog
 from apps.listings.models import Listing, PublicationState
-from apps.listings.tests.factories import make_lister, make_listing, make_locality
+from apps.listings.tests.factories import (
+    make_lister,
+    make_listing,
+    make_listing_in,
+    make_locality,
+)
 from apps.ops.roles import FIELD_TEAM, REVIEWER
 from apps.ops.tests.factories import make_staff
 from apps.privacy.models import ConsentRecord
@@ -57,6 +62,8 @@ ROUTES: dict[str, str] = {
     "team-sw": OPEN,
     "team-manifest": OPEN,
     "review-app": OPEN,
+    "seeker-home": OPEN,  # a home seekers may see (P4-I01); anything else: the same 404 page
+    "robots-txt": OPEN,  # never names the back office's address
     "accounts:otp-request": CODE_LOGIN,
     "accounts:otp-verify": CODE_LOGIN,
     "accounts:token-refresh": CODE_LOGIN,
@@ -380,6 +387,20 @@ def test_our_pages_carry_a_strict_content_security_policy(name):
     assert "'unsafe-eval'" not in policy
 
 
+def test_seekers_pages_run_no_script_at_all():
+    # Drawn on the server (ADR-0009): stricter than the staff pages, nothing may run.
+    listing = make_listing_in(PublicationState.PUBLISHED)
+    for url in (url_of("seeker-home"), reverse("seeker-home", args=[listing.public_id])):
+        policy = APIClient().get(url)["Content-Security-Policy"]
+        rules = {part.split()[0]: part.split()[1:] for part in policy.split(";") if part.strip()}
+
+        assert rules["default-src"] == ["'none'"], url
+        assert "script-src" not in rules, url
+        assert rules["frame-ancestors"] == ["'none'"], url
+        assert rules["base-uri"] == ["'none'"], url
+        assert "'unsafe-inline'" not in policy, url
+
+
 @pytest.mark.parametrize("name", [n for n in ROUTES if url_of(n).startswith("/api/")])
 def test_api_answers_are_never_cached(name):
     response = getattr(APIClient(), methods_of(name)[0])(url_of(name), {}, format="json")
@@ -410,3 +431,19 @@ def test_open_routes_show_no_personal_data():
         body = APIClient().get(url_of(name)).content.decode()
         for value in private:
             assert value not in body, (name, value)
+
+
+def test_a_shown_homes_page_shows_no_personal_data():
+    lister = make_lister(display_name="Ramesh Kumar", phone="9876501234")
+    listing = make_listing_in(PublicationState.PUBLISHED, lister=lister)
+    home = listing.home
+    home.address, home.building_name = "No. 42, 5th Cross", "Lakshmi Nilaya"
+    home.save()
+    pin = f"{home.location.y:.4f}"
+
+    response = APIClient().get(reverse("seeker-home", args=[listing.public_id]))
+
+    body = response.content.decode()
+    assert response.status_code == 200
+    for value in ("9876501234", "Ramesh Kumar", "No. 42", "Lakshmi Nilaya", pin):
+        assert value not in body, value

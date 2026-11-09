@@ -19,7 +19,7 @@ import math
 import tempfile
 from collections import Counter
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from django.db import transaction
@@ -437,15 +437,22 @@ def view_urls(media: ListingMedia) -> dict[str, str]:
     }
 
 
-def view_url(media: ListingMedia, copy: str, *, cache_control: str | None = None) -> str | None:
+def view_url(
+    media: ListingMedia,
+    copy: str,
+    *,
+    cache_control: str | None = None,
+    expires: timedelta = rules.VIEW_URL_TTL,
+) -> str | None:
     """A short-lived link to ONE copy of a ready item ("thumb", "display", "clip" or "voice"),
     or None (not ready yet, or its kind has no such copy). The team's phone gets only the small
-    picture or the sound this way (apps/capture/service.py media_links, P3-I18)."""
+    picture or the sound this way (apps/capture/service.py media_links, P3-I18); the seeker's
+    home page its public copies (apps/seeker/page.py, P4-I01)."""
     names = {name.split(".")[0]: name for name in media.variant_names}
     if media.status != MediaStatus.READY or copy not in names:
         return None
     return storage.presigned_download_url(
-        media.variant_key(names[copy]), expires=rules.VIEW_URL_TTL, cache_control=cache_control
+        media.variant_key(names[copy]), expires=expires, cache_control=cache_control
     )
 
 
