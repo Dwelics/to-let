@@ -27,7 +27,9 @@ from django.views.decorators.http import require_safe
 
 from apps.core.icons import svg
 from apps.core.words import DEFAULT_LANGUAGE, LANGUAGES, t
-from apps.listings.models import Listing
+from apps.listings.models import Bhk, Listing, ListingType, TenantType
+from apps.seeker import search as finder
+from apps.seeker.area_map import draw_overview
 from apps.seeker.page import home_page
 
 LANG_COOKIE = "lang"
@@ -40,9 +42,10 @@ def _origin(url: str) -> str | None:
     return f"{parts.scheme}://{parts.netloc}" if parts.scheme and parts.netloc else None
 
 
-def seeker_csp() -> dict[str, list[str]]:
-    """No script, no frame, no form, no fetch: our stylesheets, and pictures and the video from
-    our storage (the links point there, ADR-0004)."""
+def seeker_csp(forms: bool = False) -> dict[str, list[str]]:
+    """No script, no frame, no fetch: our stylesheets, and pictures and the video from our
+    storage (the links point there, ADR-0004). Forms only where a page has one (the search's
+    GET forms, P4-I02), and only to our own address."""
     storage = _origin(settings.S3_PUBLIC_ENDPOINT_URL)
     media = [storage] if storage else []
     return {
@@ -51,7 +54,7 @@ def seeker_csp() -> dict[str, list[str]]:
         "img-src": [CSP.SELF, *media],
         "media-src": media or [CSP.NONE],
         "base-uri": [CSP.NONE],
-        "form-action": [CSP.NONE],
+        "form-action": [CSP.SELF] if forms else [CSP.NONE],
         "frame-ancestors": [CSP.NONE],
     }
 
@@ -86,8 +89,10 @@ def help_links(lang: str) -> dict:
     }
 
 
-def _finish(request: HttpRequest, response: HttpResponse, lang: str, chosen: bool) -> HttpResponse:
-    response._csp_config = seeker_csp()  # read by ContentSecurityPolicyMiddleware
+def _finish(
+    request: HttpRequest, response: HttpResponse, lang: str, chosen: bool, forms: bool = False
+) -> HttpResponse:
+    response._csp_config = seeker_csp(forms)  # read by ContentSecurityPolicyMiddleware
     # Fresh every time: a home leaves the moment its owner's answer is too old or it is rented.
     response["Cache-Control"] = "no-cache"
     patch_vary_headers(response, ("Cookie", "Accept-Language"))
@@ -105,9 +110,12 @@ def _finish(request: HttpRequest, response: HttpResponse, lang: str, chosen: boo
 
 def common_words(request: HttpRequest, lang: str) -> dict:
     other = "kn" if lang == "en" else "en"
+    # The switch keeps the search's choices (P4-I02): the same address in the other language.
+    kept = request.GET.copy()
+    kept["lang"] = other
     return {
         "lang": lang,
-        "switch_href": f"{request.path}?lang={other}",
+        "switch_href": f"{request.path}?{kept.urlencode()}",
         "switch_words": t("common.lang_switch", lang),
         "help_words": t("common.help", lang),
         "help": help_links(lang),
@@ -128,6 +136,18 @@ def common_words(request: HttpRequest, lang: str) -> dict:
             "play": svg("play_circle"),
             "photos": svg("photo_library"),
             "flag": svg("flag"),
+            "search": svg("search"),
+            "edit": svg("edit"),
+            "tune": svg("tune"),
+            "list": svg("list"),
+            "map": svg("map"),
+            "update": svg("update"),
+            "bell": svg("notifications"),
+            "search_off": svg("search_off"),
+            "check": svg("check"),
+            "forward": svg("arrow_forward"),
+            "rent": svg("home"),
+            "lease": svg("key"),
         },
     }
 
@@ -188,3 +208,189 @@ def home(request: HttpRequest, public_id: str) -> HttpResponse:
     )
     response = render(request, "seeker/home.html", context)
     return _finish(request, response, lang, chosen)
+
+
+# --- Search (P4-I02, ADR-0009 §2.9): plain GET forms, no script --------------------------------
+def _chips(
+    name: str, options: list[tuple[str, str]], chosen: str | None, prefix: str = ""
+) -> list[dict]:
+    """Radio buttons drawn as chips (CSS: the input's :checked + its label)."""
+    return [
+        {"id": f"{prefix or name}-{value or 'any'}", "name": name, "value": value, "text": text,
+         "checked": value == chosen}
+        for value, text in options
+    ]  # fmt: skip
+
+
+def _search_page(request: HttpRequest, template: str, lang: str, chosen: bool, **context):
+    words = common_words(request, lang)
+    words.update(context)
+    response = render(request, template, words)
+    return _finish(request, response, lang, chosen, forms=template.startswith("seeker/find"))
+
+
+@require_safe
+def find(request: HttpRequest) -> HttpResponse:
+    """F2-01: rent or lease, how big, up to how much; one button (three questions, SC-3)."""
+    lang, chosen = choose_language(request)
+    s = finder.Search.from_query(request.GET)
+    kinds = [(v, t(f"choice.listing_type.{v}", lang)) for v in ListingType.values]
+    sizes = [(v, t(f"choice.bhk.{v}", lang)) for v in Bhk.values]
+    budgets = {
+        kind: _chips(
+            "max",
+            [(str(b), finder.amount_words(b, kind, lang)) for b in finder.BUDGETS[kind]]
+            + [("", t("seeker.start.any", lang))],
+            # Both groups share the name "max": only the chosen kind's group has a choice.
+            str(s.max_amount or "") if s.listing_type == kind else None,
+            prefix=f"max-{kind}",
+        )
+        for kind in ListingType.values
+    }
+    return _search_page(
+        request, "seeker/find.html", lang, chosen,
+        title=t("seeker.start.title", lang),
+        kind_label=t("ask.rent_or_lease", lang),
+        kinds=_chips("type", kinds, s.listing_type),
+        size_label=t("seeker.start.size", lang),
+        sizes=_chips("bhk", [*sizes, ("", t("seeker.start.any", lang))], s.bhk or ""),
+        budget_groups=[
+            {"kind": kind, "label": t(label, lang), "chips": budgets[kind]}
+            for kind, label in ((ListingType.RENT, "seeker.start.budget"),
+                                (ListingType.LEASE, "seeker.start.budget_lease"))
+        ],
+        keep={k: v for k, v in s.params().items() if k in ("deposit", "who", "area")},
+        show=t("seeker.start.show", lang),
+        promise=t("seeker.start.promise", lang),
+    )  # fmt: skip
+
+
+@require_safe
+def find_more(request: HttpRequest) -> HttpResponse:
+    """More choices: deposit up to (rent only) and who will live there; the first three
+    choices ride along as hidden fields."""
+    lang, chosen = choose_language(request)
+    s = finder.Search.from_query(request.GET)
+    deposits = None
+    if s.listing_type == ListingType.RENT:
+        deposits = _chips(
+            "deposit",
+            [(str(d), finder.money(d, lang)) for d in finder.DEPOSIT_BUDGETS]
+            + [("", t("seeker.start.any", lang))],
+            str(s.max_deposit or ""),
+        )
+    who = _chips(
+        "who",
+        [(v, t(f"choice.tenant_type.{v}", lang)) for v in TenantType.values]
+        + [("", t("seeker.start.any", lang))],
+        s.tenant or "",
+    )
+    return _search_page(
+        request, "seeker/find_more.html", lang, chosen,
+        title=t("seeker.results.more_choices", lang),
+        summary=s.summary(lang),
+        deposit_label=t("seeker.start.deposit", lang),
+        deposits=deposits,
+        who_label=t("seeker.start.who", lang),
+        who=who,
+        keep={k: v for k, v in s.params().items() if k in ("type", "bhk", "max", "area")},
+        show=t("seeker.start.show", lang),
+    )  # fmt: skip
+
+
+def _results_words(s: finder.Search, lang: str, total: int, view: str) -> dict:
+    return {
+        "s": s,
+        "title": (
+            t("seeker.results.title_one", lang)
+            if total == 1
+            else t("seeker.results.title", lang, n=total)
+        ),
+        "summary": s.summary(lang),
+        "change": t("common.change", lang),
+        "change_href": f"/find/?{s.query(page=1)}",
+        "more_choices": t("seeker.results.more_choices", lang),
+        "more_href": f"/find/more/?{s.query(page=1)}",
+        "promise": t("seeker.start.promise", lang),
+        "list_words": t("seeker.results.list", lang),
+        "map_words": t("seeker.results.map", lang),
+        "list_href": f"/homes/?{s.query(page=1)}",
+        "map_href": f"/homes/map/?{s.query(page=1)}",
+        "view": view,
+    }
+
+
+def _empty(request: HttpRequest, lang: str, chosen: bool, s: finder.Search) -> HttpResponse:
+    """F2-10: why, the nearest searches with counts, and one main action."""
+    return _search_page(
+        request, "seeker/empty.html", lang, chosen,
+        summary=s.summary(lang),
+        change=t("common.change", lang),
+        change_href=f"/find/?{s.query(page=1)}",
+        title=t("seeker.empty.title", lang),
+        body=s.empty_body(lang),
+        try_words=t("seeker.empty.try", lang),
+        options=s.nearby(lang),
+        alert=t("seeker.empty.alert", lang),
+        alert_note=t("seeker.empty.alert_note", lang),
+    )  # fmt: skip
+
+
+@require_safe
+def results(request: HttpRequest) -> HttpResponse:
+    """F2-02: the homes that match, the newest owner's answer first; F2-10 when none does."""
+    lang, chosen = choose_language(request)
+    s = finder.Search.from_query(request.GET)
+    homes = s.homes().select_related("home__locality")
+    total = homes.count()
+    if total == 0:
+        return _empty(request, lang, chosen, s)
+    start = (s.page - 1) * finder.PER_PAGE
+    page = list(homes[start : start + finder.PER_PAGE])
+    more = start + finder.PER_PAGE < total
+    return _search_page(
+        request, "seeker/results.html", lang, chosen,
+        **_results_words(s, lang, total, "list"),
+        cards=finder.cards(page, lang),
+        see=t("seeker.results.see", lang),
+        order=t("seeker.results.order", lang),
+        more_words=t("seeker.results.more", lang) if more else "",
+        more_page_href=f"/homes/?{s.query(page=s.page + 1)}" if more else "",
+    )  # fmt: skip
+
+
+@require_safe
+def results_map(request: HttpRequest) -> HttpResponse:
+    """F2-03: a circle with a count for each ~500 m cell (close cells merge), never a pin; a
+    circle opens the list of its area. Drawn on the server like a home's area (no tiles, no
+    script)."""
+    lang, chosen = choose_language(request)
+    s = finder.Search.from_query(request.GET)
+    homes = list(s.homes().select_related("home__locality__parent"))
+    if not homes:
+        return _empty(request, lang, chosen, s)
+    spots = [
+        (point, radius, f"/homes/?{s.query(area=locality, page=1)}", finder.homes_words(n, lang))
+        for point, n, locality, radius in finder.cells(homes)
+    ]
+    roots = [h.home.locality.parent or h.home.locality for h in homes]
+    root = max(set(roots), key=roots.count)
+    by_area: dict = {}
+    for h in homes:
+        by_area.setdefault(h.home.locality, []).append(h)
+    area_links = [
+        {
+            "href": f"/homes/?{s.query(area=area, page=1)}",
+            "text": f"{area.name}: {finder.homes_words(len(found), lang)}",
+        }
+        for area, found in sorted(by_area.items(), key=lambda item: item[0].name)
+    ]
+    return _search_page(
+        request, "seeker/results_map.html", lang, chosen,
+        **_results_words(s, lang, len(homes), "map"),
+        drawing=draw_overview(root, spots),
+        area_links=area_links,
+        map_note=t("seeker.map.note", lang),
+        map_credit=t("map.credit", lang),
+        osm_copyright=OSM_COPYRIGHT,
+    )  # fmt: skip

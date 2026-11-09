@@ -34,9 +34,10 @@
           <span class="signin">Sign in: a staff account with the <b>Ops admin</b> role, or a superuser.</span>
         </a>
       </li>
-      <li class="soon">
+      <li>
         <span class="title">Seeker</span>
-        <span>A home's page (P4-I01), the first seeker screen: only homes seekers may see (shown by a reviewer, the owner's answer under 7 days old). Search comes next (P4-I02).</span>
+        <a href="{% url 'seeker-find' %}">/find/</a>
+        <span>Search (P4-I02): three questions, then the homes that match, as a list or a map. A home's page (P4-I01): only homes seekers may see (shown by a reviewer, the owner's answer under 7 days old).</span>
         {% if homes %}{% for home in homes %}<a href="{% url 'seeker-home' home.public_id %}">/homes/{{ home.public_id }}/</a> {% endfor %}
         {% else %}<span class="signin">No home is shown yet: the team sends one (/team/) and a reviewer shows it (/review/).</span>{% endif %}
       </li>

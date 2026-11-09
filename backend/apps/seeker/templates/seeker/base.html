@@ -13,7 +13,7 @@
 </head>
 {# The seeker website (ADR-0009): drawn on the server, no script. The design checks read .screen and its data-* marks (docs/screens/designs/_src/kit.js). #}
 <body>
-<div class="screen" lang="{{ lang }}" data-kind="app" data-scroll="1" data-screen="{% block screen_id %}{% endblock %}">
+<div class="screen{% block screen_class %}{% endblock %}" lang="{{ lang }}" data-kind="{% block kind %}app{% endblock %}" data-scroll="1" data-screen="{% block screen_id %}{% endblock %}">
   <header class="topbar">
     <div class="wordmark" lang="en">To-Let</div>
     <div class="grow"></div>
@@ -21,7 +21,7 @@
     <a class="tb-btn" href="#help" data-help>{{ icons.help }}<span>{{ help_words }}</span></a>
   </header>
   <main class="content">{% block content %}{% endblock %}</main>
-  <footer class="bottom">{% block bottom %}{% endblock %}</footer>
+  {% block footer %}<footer class="bottom">{% block bottom %}{% endblock %}</footer>{% endblock %}
 </div>
 <div id="help" class="sheet-back help-sheet" role="dialog" aria-modal="true" aria-labelledby="help-title">
   <div class="sheet" lang="{{ lang }}">

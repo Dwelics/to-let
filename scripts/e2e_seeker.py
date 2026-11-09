@@ -1,4 +1,5 @@
-"""End-to-end test of a home's page for seekers (/homes/<id>/, P4-I01) in Microsoft Edge.
+"""End-to-end test of the seeker website in Microsoft Edge: a home's page (/homes/<id>/,
+P4-I01) and search (/find/, /homes/, /homes/map/, P4-I02).
 
 Usage (repository root; Docker running; the venv from docs/screens/designs/README.md; Node for
 Lighthouse):
@@ -19,11 +20,15 @@ What it does:
    kit.js: SC-1, 3, 6, 7, 9, 10, 11), no sideways scrolling at 320 px, the words that must be
    there, no personal data (numbers, names, addresses, notes, pins, private files), no script
    errors; the photos and the video really load from storage; Help opens with no script.
-4. A laptop screen (1280 x 800): photos left, facts right, nothing sideways.
-5. Lighthouse 13.5.0 (mobile, simulated slow 4G) on home A, 3 runs: the median performance
+4. Search (P4-I02): the start (F2-01) by tapping chips and the button, with no script;
+   the lease chips follow "Lease"; More choices; the results (F2-02); the map (F2-03, a circle
+   per cell); no match (F2-10) with the nearest searches.
+4a. A laptop screen (1280 x 800): photos left, facts right, nothing sideways.
+5. Lighthouse 13.5.0 (mobile, simulated slow 4G) on home A and on the results, 3 runs each: the
+   median performance
    must be >= 80 [E]. The test photos are made by the media pipeline: about 20 KB for the
    phone copy and 250 KB for the big one (real phone photos: ~40-80 KB and ~250 KB [E]).
-6. --shots: one image per screen (English | Kannada) in docs/screens/p4-i01-home-page/.
+6. --shots: one image per screen (English | Kannada) in docs/screens/p4-seeker/.
 Exits with 1 if anything fails.
 """
 
@@ -37,6 +42,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -48,7 +54,7 @@ from playwright.sync_api import Page, sync_playwright
 ROOT = team.ROOT
 PORT = 8012
 ORIGIN = f"http://localhost:{PORT}"
-SHOTS = ROOT / "docs" / "screens" / "p4-i01-home-page"
+SHOTS = ROOT / "docs" / "screens" / "p4-seeker"
 EDGE = Path(os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)")) / (
     "Microsoft/Edge/Application/msedge.exe"
 )
@@ -70,6 +76,11 @@ SCREEN_NAMES = {
     "F2-04-help": "A caretaker; the owner allowed no number and no photos: the main button is Help",
     "F2-gone": "A home not shown now (or a made-up address): the same page, 404",
     "help": "Help opens over the page (no script): our hours (our number when it is set)",
+    "F2-01": "Search, the start: rent or lease, how big, up to how much; one button",
+    "F2-01-more": "More choices: deposit up to (rent only), who will live there",
+    "F2-02": "The results: the facts that decide on every card, the newest answer first",
+    "F2-03": "The map: a circle with a count for each cell, never a pin; a list of areas",
+    "F2-10": "No match: why, the nearest searches with counts, Tell me when",
 }
 
 
@@ -192,13 +203,14 @@ class Pages:
                 "photos left, facts right | ✅ no sideways scrolling |"
             )
         readme = [
-            "# A home's page for seekers, built (P4-I01) — real screenshots",
+            "# The seeker website, built (P4-I01 a home's page, P4-I02 search) — real screenshots",
             "",
             "> **Generated** by `scripts/e2e_seeker.py --shots`. Don't edit; run it again.",
             "",
-            "- **What:** the real `/homes/<id>/` page in Microsoft Edge at 360 x 720 (a phone), "
-            "drawn by the server with no script. Each image: **English (left)**, **Kannada "
-            "(right)**, switched with the page's own language link.",
+            "- **What:** the real pages (`/find/`, `/homes/`, `/homes/map/`, `/homes/<id>/`) in "
+            "Microsoft Edge at 360 x 720 (a phone), drawn by the server with no script. "
+            "Each image: **English (left)**, **Kannada (right)**, switched with the page's own "
+            "language link.",
             "- **Data:** fake test data in a temporary test database (made-up homes, numbers and "
             "pictures, processed by the real media pipeline; no real people).",
             "- **Fonts:** this laptop's (Segoe UI / Nirmala UI). Phones use their own (Roboto, "
@@ -206,10 +218,11 @@ class Pages:
             "- **Checks:** the design checks of the approved designs (SC-1, 3, 6, 7, 9, 10, 11) "
             "on every screen in both languages, no sideways scrolling at 320 px, the words that "
             "must be there, and no personal data in the page.",
-            "- **Compare with:** the approved designs F2-04 and F2-05 in "
+            "- **Compare with:** the approved designs F2-01 to F2-05 and F2-10 in "
             "`docs/screens/designs/F2-seeker-search-call/`.",
             "- **TEMPORARY:** Call / WhatsApp and Report open Help until P4-I04 (the phone code) "
-            "and P4-I08 (the report flow) are built.",
+            'and P4-I08 (the report flow) are built; "Tell me when one comes" opens Help until '
+            "P4-I14.",
             "",
             "| Screen | What | Checks |",
             "|---|---|---|",
@@ -292,7 +305,7 @@ def laptop(page: Page, failures: Failures, url: str, folder: Path):
     page.set_viewport_size({"width": 360, "height": 720})
 
 
-def lighthouse(url: str, folder: Path, failures: Failures, runs: int = 3) -> dict:
+def lighthouse(url: str, folder: Path, failures: Failures, runs: int = 3, name: str = "") -> dict:
     """Lighthouse's own advice: scores vary from run to run, so take the median of 3."""
     npx = shutil.which("npx") or shutil.which("npx.cmd")
     if not npx or not EDGE.exists():
@@ -300,7 +313,7 @@ def lighthouse(url: str, folder: Path, failures: Failures, runs: int = 3) -> dic
         return {}
     reports = []
     for n in range(runs):
-        out = folder / f"lighthouse-{n}.json"
+        out = folder / f"lighthouse-{name}{n}.json"
         command = [
             npx, "-y", LIGHTHOUSE, url, "--quiet", "--form-factor=mobile",
             "--only-categories=performance,accessibility,best-practices,seo",
@@ -308,18 +321,27 @@ def lighthouse(url: str, folder: Path, failures: Failures, runs: int = 3) -> dic
         ]  # fmt: skip
         # A fixed command (no user input); CHROME_PATH points Lighthouse at the installed Edge.
         env = {**os.environ, "CHROME_PATH": str(EDGE)}
-        result = subprocess.run(  # noqa: S603
-            command, cwd=ROOT, env=env, capture_output=True, text=True, timeout=600, check=False
-        )
-        if not out.exists():
-            failures.append(f"Lighthouse failed: {result.stderr[-800:]}")
+        report, why = None, ""
+        # On a busy Windows laptop a run sometimes measures nothing (NO_NAVSTART, NO_FCP) or
+        # can't stop its browser and writes no report: such a run is tried again (3 tries).
+        for _attempt in range(3):
+            out.unlink(missing_ok=True)  # never read an earlier run's report
+            result = subprocess.run(  # noqa: S603
+                command, cwd=ROOT, env=env, capture_output=True, text=True, timeout=600, check=False
+            )
+            if not out.exists():
+                why = f"no report: {result.stderr[-300:]}"
+            else:
+                found = json.loads(out.read_text(encoding="utf-8"))
+                if found["categories"]["performance"]["score"] is not None:
+                    report = found
+                    break
+                why = found.get("runtimeError", {}).get("code", "no score")
+            print(f"  Lighthouse run {n + 1} measured nothing ({why}); trying again")
+            time.sleep(10)  # let the last browser finish closing (its temporary folder)
+        if report is None:
+            failures.append(f"Lighthouse measured nothing in 3 tries ({why})")
             return {}
-        report = json.loads(out.read_text(encoding="utf-8"))
-        if report["categories"]["performance"]["score"] is None:
-            # A run that measured nothing (e.g. NO_FCP from a busy laptop): say so, count it as 0.
-            error = report.get("runtimeError", {}).get("code", "no score")
-            print(f"  Lighthouse run {n + 1} gave no performance score ({error})")
-            report["categories"]["performance"]["score"] = 0
         reports.append(report)
     reports.sort(key=lambda r: r["categories"]["performance"]["score"])
     report = reports[len(reports) // 2]
@@ -426,6 +448,56 @@ def main(argv: list[str]) -> int:
                 failures.check(answer.status == 404, f"D answers 404 ({answer.status})")
                 pages.check("F2-gone", expect={"seeker.gone.title": {}, "seeker.gone.ask": {}})
 
+                print("Search: the start, the results, the map, no match (P4-I02)")
+                page.goto(f"{ORIGIN}/find/?lang=en")
+                pages.check("F2-01", expect={"seeker.start.title": {}, "seeker.start.show": {}})
+                # The real flow with no script: tap two chips, then the button.
+                page.goto(f"{ORIGIN}/find/?lang=en")
+                page.click("label[for=bhk-2bhk]")
+                page.click("label[for=max-rent-25000]")
+                with page.expect_navigation():
+                    page.click("[data-main]")
+                failures.check(
+                    "/homes/?type=rent&bhk=2bhk&max=25000" in page.url,
+                    f"the form's address: {page.url}",
+                )
+                pages.check(
+                    "F2-02",
+                    expect={
+                        "seeker.results.title_one": {},
+                        "listing.rent": {"amount": "22,000"},
+                        "listing.move_in": {"amount": "1,55,500"},
+                        "seeker.results.see": {},
+                    },
+                )
+                page.goto(f"{ORIGIN}/find/?lang=en")
+                page.click("label[for=type-lease]")
+                failures.check(
+                    page.is_visible("label[for=max-lease-1000000]")
+                    and not page.is_visible("label[for=max-rent-25000]"),
+                    "the budget chips follow Lease (lakh amounts, no rent amounts)",
+                )
+                page.goto(f"{ORIGIN}/find/more/?type=rent&bhk=2bhk&lang=en")
+                pages.check(
+                    "F2-01-more", expect={"seeker.start.deposit": {}, "seeker.start.who": {}}
+                )
+                page.goto(f"{ORIGIN}/homes/map/?type=rent&lang=en")
+                circles = page.eval_on_selector_all("circle.spot", "c => c.length")
+                failures.check(circles >= 1, f"the map draws a circle per cell ({circles})")
+                pages.check("F2-03", expect={"seeker.map.note": {}, "map.credit": {}})
+                page.goto(f"{ORIGIN}/homes/?type=rent&bhk=2bhk&max=15000&lang=en")
+                pages.check(
+                    "F2-10",
+                    expect={
+                        "seeker.empty.title": {},
+                        "seeker.empty.alert": {},
+                        "seeker.empty.option_up_to": {
+                            "amount": "₹25,000",
+                            "homes": lambda lang: w("seeker.map.count_one", lang),
+                        },
+                    },
+                )
+
                 print("A laptop screen")
                 laptop(page, failures, url["A"], folder)
                 # The "not shown now" page answers 404 on purpose: the browser logs that.
@@ -434,10 +506,18 @@ def main(argv: list[str]) -> int:
                 browser.close()
 
             print("Lighthouse (mobile, simulated slow 4G) on home A")
-            scores = lighthouse(url["A"] + "?lang=en", folder, failures)
+            scores = {"home A": lighthouse(url["A"] + "?lang=en", folder, failures)}
+            print("Lighthouse (mobile, simulated slow 4G) on the results")
+            scores["results"] = lighthouse(
+                # No "&" in the address: npx.cmd runs through cmd.exe, where "&" splits commands.
+                f"{ORIGIN}/homes/?type=rent",
+                folder,
+                failures,
+                name="results-",
+            )
             if shots:
                 pages.write_sheets()
-                if scores:
+                if all(scores.values()):
                     (SHOTS / "lighthouse.json").write_text(
                         json.dumps(scores, indent=2) + "\n", encoding="utf-8", newline="\n"
                     )

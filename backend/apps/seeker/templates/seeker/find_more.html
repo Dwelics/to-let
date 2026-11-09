@@ -1,0 +1,16 @@
+{% extends "seeker/base.html" %}
+{% block title %}{{ title }} · To-Let{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block screen_id %}F2-01-more{% endblock %}
+{% block content %}
+  <h1 class="title">{{ title }}</h1>
+  <div class="fact">{{ icons.tune }}<span>{{ summary }}</span></div>
+  <form id="find" class="find" method="get" action="{% url 'seeker-results' %}">
+    {% if deposits %}{% include "seeker/parts/chips.html" with label=deposit_label chips=deposits %}{% endif %}
+    {% include "seeker/parts/chips.html" with label=who_label chips=who %}
+    {% for name, value in keep.items %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+  </form>
+{% endblock %}
+{% block bottom %}
+  <button class="btn btn-primary" type="submit" form="find" data-main>{{ icons.search }}<span>{{ show }}</span></button>
+{% endblock %}

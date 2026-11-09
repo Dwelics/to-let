@@ -102,7 +102,8 @@ h1, h2 { margin: 0; }
 /* ---- Wide screens (laptops, tablets): photos left, facts right ---- */
 @media (min-width: 60rem) {
   .screen { max-width: 72rem; }
-  .content {
+  .screen:not(.home-page) .content > * { width: 100%; max-width: 40rem; margin-left: auto; margin-right: auto; }
+  .home-page .content {
     display: grid;
     grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
     column-gap: 2rem;
@@ -110,10 +111,64 @@ h1, h2 { margin: 0; }
     align-content: start;
     padding: 1.25rem 1.5rem;
   }
-  .content > * { grid-column: 2; }
-  .content > .gallery-block { grid-column: 1; grid-row: 1 / span 40; position: sticky; top: 0; align-self: start; }
+  .home-page .content > * { grid-column: 2; }
+  .home-page .content > .gallery-block { grid-column: 1; grid-row: 1 / span 40; position: sticky; top: 0; align-self: start; }
   .slide img { height: 26rem; }
   .video video { max-height: 22rem; }
   .bottom { flex-direction: row; justify-content: flex-end; padding-left: 1.5rem; padding-right: 1.5rem; }
   .bottom .btn { width: auto; min-width: 16rem; }
 }
+
+/* ==== Search (P4-I02, F2-01/F2-02/F2-03/F2-10) ==== */
+
+/* ---- Questions as chips: a hidden radio, then its label (no script) ---- */
+.find { display: flex; flex-direction: column; gap: 1rem; }
+fieldset.q { border: 0; margin: 0; padding: 0; min-width: 0; }
+fieldset.q > legend { padding: 0; margin-bottom: 0.5rem; }
+.chip-input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.chip .tick { display: none; }
+.chip-input:checked + .chip { background: var(--primary-weak); border-color: var(--primary); color: var(--on-primary-weak); }
+.chip-input:checked + .chip .tick { display: inline-flex; }
+.chip-input:focus-visible + .chip { outline: 3px solid var(--primary); outline-offset: 2px; }
+/* The budget chips follow rent or lease. Browsers without :has() show both groups. */
+.budgets { display: flex; flex-direction: column; gap: 1rem; }
+.find:has(#type-lease:checked) .budget[data-kind="rent"] { display: none; }
+.find:has(#type-rent:checked) .budget[data-kind="lease"] { display: none; }
+
+/* ---- Results ---- */
+.links { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
+a.chip { text-decoration: none; }
+.chip[aria-current="page"] { background: var(--primary-weak); border-color: var(--primary); color: var(--on-primary-weak); }
+.card { border: 1px solid var(--line); border-radius: 0.875rem; overflow: hidden; display: flex; flex-direction: column; }
+.card-photo { position: relative; height: 12rem; background: var(--placeholder); display: flex; align-items: center; justify-content: center; }
+.card-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.card-count {
+  position: absolute;
+  left: 0.5rem;
+  bottom: 0.5rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.625rem;
+  border-radius: 1rem;
+  background: rgba(27, 27, 31, 0.82);
+  color: #fff;
+  font-size: 1rem;
+  line-height: 1.4;
+}
+.card-count .ic { color: #fff; }
+.card-body { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.75rem; }
+
+/* ---- The search map: the area's shapes, a circle with a count per cell (never a pin) ---- */
+.overview { margin: 0; display: flex; flex-direction: column; gap: 0.25rem; }
+.overview-map { width: 100%; height: auto; max-height: 28rem; border-radius: 0.75rem; background: #e4ebe6; display: block; }
+.overview-map .outer { fill: rgba(11, 87, 208, 0.05); stroke: #44474e; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.overview-map .part { fill: none; stroke: #74777f; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.overview-map .spot { fill: rgba(11, 87, 208, 0.22); stroke: #0b57d0; stroke-width: 2.5; vector-effect: non-scaling-stroke; }
+/* Dark words with a light halo: readable on any part of the drawing. */
+.overview-map .spot-label { fill: #0b1d4a; stroke: #ffffff; paint-order: stroke; stroke-linejoin: round; font-weight: 700; }
+.overview-map a:focus-visible .spot { stroke-width: 6; }
+
+/* ---- No match ---- */
+.big-icon { display: flex; justify-content: center; }
+.big-icon .ic { width: 4.5rem; height: 4.5rem; color: var(--text); }
