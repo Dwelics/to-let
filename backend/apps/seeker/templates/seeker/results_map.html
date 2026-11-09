@@ -1,0 +1,22 @@
+{% extends "seeker/base.html" %}
+{% block title %}{{ title }} · To-Let{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block kind %}list{% endblock %}
+{% block screen_id %}F2-03{% endblock %}
+{% block content %}
+{% include "seeker/parts/results_top.html" %}
+  {% if drawing %}
+  <figure class="overview">
+    {# Drawn on the server from public data only (ADR-0005): the area's shapes and each cell's masked point; a circle, never a pin. #}
+    <svg class="overview-map" viewBox="{{ drawing.view_box }}" role="group" aria-label="{{ map_note }}">
+      <path class="outer" d="{{ drawing.outer }}"/>
+      {% for part in drawing.parts %}<path class="part" d="{{ part }}"/>{% endfor %}
+      {% for spot in drawing.spots %}<a href="{{ spot.href }}"><circle class="spot" cx="{{ spot.cx }}" cy="{{ spot.cy }}" r="{{ spot.r }}"/><text class="spot-label" x="{{ spot.cx }}" y="{{ spot.label_y }}" font-size="{{ drawing.font }}" stroke-width="{{ drawing.pad }}" text-anchor="middle">{{ spot.label }}</text></a>{% endfor %}
+    </svg>
+    <a class="area-credit small-ok" href="{{ osm_copyright }}" rel="noopener noreferrer">{{ map_credit }}</a>
+  </figure>
+  {% endif %}
+  <div class="fact">{{ icons.place }}<span>{{ map_note }}</span></div>
+  {% for area in area_links %}<a class="btn" href="{{ area.href }}">{{ icons.place }}<span>{{ area.text }}</span></a>{% endfor %}
+{% endblock %}
+{% block footer %}{% endblock %}

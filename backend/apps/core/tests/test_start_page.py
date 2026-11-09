@@ -24,7 +24,7 @@ def test_on_a_laptop_the_start_page_links_every_staff_screen(laptop):
 
     assert response.status_code == 200
     body = response.content.decode()
-    for name in ("team-app", "review-app", "admin:index", "healthz", "readyz"):
+    for name in ("team-app", "review-app", "seeker-find", "admin:index", "healthz", "readyz"):
         assert f'href="{reverse(name)}"' in body, name
     assert "Seeker" in body
     assert "No home is shown yet" in body  # never a dead link

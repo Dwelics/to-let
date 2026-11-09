@@ -1,0 +1,30 @@
+{% extends "seeker/base.html" %}
+{% block title %}{{ title }} · To-Let{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block kind %}list{% endblock %}
+{% block screen_id %}F2-02{% endblock %}
+{% block content %}
+{% include "seeker/parts/results_top.html" %}
+  <p class="muted">{{ order }}</p>
+  {% for card in cards %}
+  <article class="card">
+    <div class="card-photo">
+      {% if card.image %}<img src="{{ card.image }}" width="{{ card.image_w }}" height="{{ card.image_h }}" alt="" {% if forloop.first %}fetchpriority="high"{% else %}loading="lazy" decoding="async"{% endif %}>{% endif %}
+      <span class="card-count">{{ icons.photos }}<span>{{ card.photo_count }}</span></span>
+    </div>
+    <div class="card-body">
+      <h2 class="fact-big">{{ card.price }}</h2>
+      {% if card.deposit %}<p class="p">{{ card.deposit }}</p>{% endif %}
+      <p class="p strong">{{ card.move_in }}</p>
+      <div class="fact">{{ icons.calendar }}<span>{{ card.available }}</span></div>
+      <div class="fact">{{ icons.place }}<span>{{ card.place }}</span></div>
+      <div class="box trust{% if card.trust_warn %} warn{% endif %}">{% if card.trust_warn %}{{ icons.warn }}{% else %}{{ icons.trust }}{% endif %}<span>{{ card.trust }}</span></div>
+      <div class="fact">{{ icons.person }}<span>{{ card.lister }}</span></div>
+      {% if card.tags %}<div class="tags">{% for tag in card.tags %}<span class="tag">{{ tag.svg }}<span>{{ tag.text }}</span></span>{% endfor %}</div>{% endif %}
+      <a class="btn" href="{{ card.href }}">{{ icons.forward }}<span>{{ see }}</span></a>
+    </div>
+  </article>
+  {% endfor %}
+  {% if more_page_href %}<a class="btn" href="{{ more_page_href }}">{{ icons.list }}<span>{{ more_words }}</span></a>{% endif %}
+{% endblock %}
+{% block footer %}{% endblock %}

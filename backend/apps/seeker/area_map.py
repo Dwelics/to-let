@@ -32,6 +32,12 @@ class AreaMap:
     r: int
 
 
+def metres_between(a: Point, b: Point) -> float:
+    """A drawing's distance (an equirectangular sketch; fine across one neighbourhood)."""
+    per_lng = METRES_PER_DEGREE_LAT * math.cos(math.radians((a.y + b.y) / 2))
+    return math.hypot((a.x - b.x) * per_lng, (a.y - b.y) * METRES_PER_DEGREE_LAT)
+
+
 def _rings(shape: MultiPolygon | Polygon):
     polygons = shape if isinstance(shape, MultiPolygon) else [shape]
     for polygon in polygons:
@@ -79,4 +85,80 @@ def draw(home: Home) -> AreaMap | None:
         cx=cx,
         cy=cy,
         r=PUBLIC_RADIUS_M,
+    )
+
+
+# --- The search map (P4-I02, F2-03): the whole area, a circle with a count per cell ---------
+LABEL_PX = 17  # the count's size on the narrowest phone (SC-11: at least 16 px)
+NARROWEST_PX = 288  # a 320 px phone minus the page's 2rem margin
+
+
+@dataclass(frozen=True)
+class Spot:
+    cx: int
+    cy: int
+    r: int
+    href: str
+    label: str
+    label_y: int
+
+
+@dataclass(frozen=True)
+class OverviewMap:
+    view_box: str
+    outer: str  # the area's outline
+    parts: list[str]  # its parts (e.g. HSR's sectors)
+    spots: list[Spot]
+    font: int  # the labels' size in the drawing's units (metres)
+    pad: int  # the label's half-height, for its background
+
+
+def draw_overview(root, cells: list[tuple[Point, int, str, str]]) -> OverviewMap | None:
+    """`root` = the area drawn (its outline and its parts' outlines); `cells` = (centre, radius
+    in metres, link, words) for each circle. Only public data (ADR-0005): shapes and masked
+    points."""
+    if root.boundary is None:
+        return None
+    outer = root.boundary.simplify(SIMPLIFY_DEGREES, preserve_topology=True)
+    parts = [
+        child.boundary.simplify(SIMPLIFY_DEGREES, preserve_topology=True)
+        for child in root.children.filter(is_active=True).exclude(boundary__isnull=True)
+    ]
+    min_x, min_y, max_x, max_y = outer.extent
+    per_lng = METRES_PER_DEGREE_LAT * math.cos(math.radians((min_y + max_y) / 2))
+    radius_lng = PUBLIC_RADIUS_M / per_lng
+    radius_lat = PUBLIC_RADIUS_M / METRES_PER_DEGREE_LAT
+    for point, radius, _href, _words in cells:
+        grow = radius / PUBLIC_RADIUS_M
+        min_x = min(min_x, point.x - radius_lng * grow)
+        max_x = max(max_x, point.x + radius_lng * grow)
+        min_y = min(min_y, point.y - radius_lat * grow)
+        max_y = max(max_y, point.y + radius_lat * grow)
+
+    def xy(lng: float, lat: float) -> tuple[int, int]:
+        x = round((lng - min_x) * per_lng)
+        y = round((max_y - lat) * METRES_PER_DEGREE_LAT)
+        return x + MARGIN_M, y + MARGIN_M
+
+    def path(shape) -> str:
+        out = []
+        for ring in _rings(shape):
+            out.append("M" + " ".join(f"{x},{y}" for x, y in (xy(*c) for c in ring.coords)) + "Z")
+        return "".join(out)
+
+    width, height = xy(max_x, min_y)
+    width, height = width + MARGIN_M, height + MARGIN_M
+    # The drawing is as wide as the screen: a label of LABEL_PX on the narrowest phone.
+    font = round(LABEL_PX * width / NARROWEST_PX)
+    spots = []
+    for point, radius, href, words in cells:
+        cx, cy = xy(point.x, point.y)
+        spots.append(Spot(cx, cy, radius, href, words, cy + round(font * 0.35)))
+    return OverviewMap(
+        view_box=f"0 0 {width} {height}",
+        outer=path(outer),
+        parts=[path(part) for part in parts],
+        spots=spots,
+        font=font,
+        pad=round(font * 0.8),
     )

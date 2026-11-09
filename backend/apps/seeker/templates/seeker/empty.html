@@ -1,0 +1,19 @@
+{% extends "seeker/base.html" %}
+{% block title %}{{ title }} · To-Let{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block screen_id %}F2-10{% endblock %}
+{% block content %}
+  <div class="big-icon">{{ icons.search_off }}</div>
+  <h1 class="title">{{ title }}</h1>
+  <p class="p">{{ body }}</p>
+  <div class="links"><a class="btn-link" href="{{ change_href }}">{{ icons.edit }}<span>{{ change }}</span></a></div>
+  {% if options %}
+  <p class="p strong">{{ try_words }}</p>
+  {% for option in options %}<a class="btn" href="/homes/?{{ option.query }}">{{ icons.tune }}<span>{{ option.text }}</span></a>{% endfor %}
+  {% endif %}
+{% endblock %}
+{% block bottom %}
+  {# TEMPORARY until P4-I14 (it needs P4-I04's phone code): "Tell me when" opens Help; our team notes the wish by hand. #}
+  <a class="btn btn-primary" href="#help" data-main>{{ icons.bell }}<span>{{ alert }}</span></a>
+  <p class="muted">{{ alert_note }}</p>
+{% endblock %}

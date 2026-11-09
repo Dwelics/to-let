@@ -1,0 +1,4 @@
+{# One question as radio buttons drawn as chips (no script): a hidden radio, then its label. #}<fieldset class="q choice"{% if not grouped %} data-input{% endif %}>
+  <legend class="q-label">{{ label }}</legend>
+  <div class="chips">{% for c in chips %}<input class="chip-input" type="radio" id="{{ c.id }}" name="{{ c.name }}" value="{{ c.value }}"{% if c.checked %} checked{% endif %}><label class="chip" for="{{ c.id }}"><span class="tick">{{ icons.check }}</span><span>{{ c.text }}</span></label>{% endfor %}</div>
+</fieldset>

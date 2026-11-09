@@ -34,7 +34,12 @@ urlpatterns = [
     path("team/manifest.webmanifest", team_views.team_manifest, name="team-manifest"),
     # The simple review screen for reviewers (P3-I11, F5 designs).
     path("review/", review_views.review_app, name="review-app"),
-    # The seeker website (P4, ADR-0009): a home's page (P4-I01, F2-04/F2-05), shared on WhatsApp.
+    # The seeker website (P4, ADR-0009): search (P4-I02, F2-01/02/03/10) and a home's page
+    # (P4-I01, F2-04/F2-05), shared on WhatsApp. The map's address before a home's.
+    path("find/", seeker_views.find, name="seeker-find"),
+    path("find/more/", seeker_views.find_more, name="seeker-find-more"),
+    path("homes/", seeker_views.results, name="seeker-results"),
+    path("homes/map/", seeker_views.results_map, name="seeker-map"),
     path("homes/<slug:public_id>/", seeker_views.home, name="seeker-home"),
     path("robots.txt", seeker_views.robots_txt, name="robots-txt"),
     path(settings.ADMIN_URL, admin.site.urls),

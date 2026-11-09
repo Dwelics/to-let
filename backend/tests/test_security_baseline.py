@@ -63,6 +63,10 @@ ROUTES: dict[str, str] = {
     "team-manifest": OPEN,
     "review-app": OPEN,
     "seeker-home": OPEN,  # a home seekers may see (P4-I01); anything else: the same 404 page
+    "seeker-find": OPEN,  # search (P4-I02): the questions, plain GET forms
+    "seeker-find-more": OPEN,
+    "seeker-results": OPEN,  # only homes seekers may see; no personal data
+    "seeker-map": OPEN,  # circles at masked points, never a pin
     "robots-txt": OPEN,  # never names the back office's address
     "accounts:otp-request": CODE_LOGIN,
     "accounts:otp-verify": CODE_LOGIN,
@@ -390,7 +394,9 @@ def test_our_pages_carry_a_strict_content_security_policy(name):
 def test_seekers_pages_run_no_script_at_all():
     # Drawn on the server (ADR-0009): stricter than the staff pages, nothing may run.
     listing = make_listing_in(PublicationState.PUBLISHED)
-    for url in (url_of("seeker-home"), reverse("seeker-home", args=[listing.public_id])):
+    pages = [url_of(n) for n in ("seeker-home", "seeker-find", "seeker-find-more",
+                                 "seeker-results", "seeker-map")]  # fmt: skip
+    for url in (*pages, reverse("seeker-home", args=[listing.public_id])):
         policy = APIClient().get(url)["Content-Security-Policy"]
         rules = {part.split()[0]: part.split()[1:] for part in policy.split(";") if part.strip()}
 
