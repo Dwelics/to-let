@@ -237,6 +237,9 @@ class TestWhoMayGetIt:
 
     def test_a_withdrawn_permission_stops_it(self, owner, memory_sender):
         consent = allow(owner)
+        # Given before it is withdrawn (DAY is a fixed date: "now" passed it on 2026-11-09).
+        consent.granted_at = DAY - timedelta(days=1)
+        consent.save(update_fields=["granted_at"])
         consent.withdraw(DAY - timedelta(hours=1))
         queue(owner, consent_purpose=ConsentPurpose.OWNER_UPDATES)
 

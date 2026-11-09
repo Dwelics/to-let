@@ -1,4 +1,4 @@
-"""Download the Material Symbols the team app and the review screen use into one JS module.
+"""Download the Material Symbols the team app, the review screen and the seeker pages use.
 
 Usage (from the repository root; host Python, internet needed):
     python scripts/fetch_team_icons.py
@@ -51,11 +51,13 @@ ICONS = [
     "edit_note",
     "error",
     "fact_check",
+    "flag",
     "family_restroom",
     "groups",
     "handshake",
     "help",
     "history",
+    "info",
     "home",
     "house",
     "key",

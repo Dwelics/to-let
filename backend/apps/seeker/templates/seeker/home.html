@@ -1,0 +1,108 @@
+{% extends "seeker/base.html" %}
+{% block title %}{{ page.title }} · To-Let{% endblock %}
+{% block head %}
+<meta name="description" content="{{ page.description }}">
+<link rel="canonical" href="{{ canonical }}">
+{% for code, href in alternates %}<link rel="alternate" hreflang="{{ code }}" href="{{ href }}">
+{% endfor %}<meta property="og:type" content="website">
+<meta property="og:site_name" content="To-Let">
+<meta property="og:locale" content="{{ og_locale }}">
+<meta property="og:title" content="{{ page.title }}">
+<meta property="og:description" content="{{ page.description }}">
+<meta property="og:url" content="{{ canonical }}">
+{% if page.image %}<meta property="og:image" content="{{ page.image }}">{% endif %}
+{% endblock %}
+{% block screen_id %}F2-04{% endblock %}
+{% block content %}
+  <section class="gallery-block">
+    {% if page.photos %}
+    <div class="gallery" role="region" aria-label="{{ page.photo_count }}" tabindex="0">
+      {% for photo in page.photos %}
+      <figure class="slide">
+        <img src="{{ photo.thumb }}" srcset="{{ photo.thumb }} {{ photo.thumb_w }}w, {{ photo.display }} {{ photo.display_w }}w" sizes="(min-width: 60rem) 39rem, calc(100vw - 2rem)" width="{{ photo.width }}" height="{{ photo.height }}" alt="{{ photo.caption }}" {% if forloop.first %}fetchpriority="high"{% else %}loading="lazy" decoding="async"{% endif %}>
+        <figcaption>{{ photo.caption }} · {{ forloop.counter }}/{{ page.photos|length }}</figcaption>
+      </figure>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="photo no-photo">{{ icons.photos }}<span>{{ page.photo_count }}</span></div>
+    {% endif %}
+    <div class="fact muted">{{ icons.photos }}<span>{{ page.photo_count }}{% if page.photos_by %} · {{ page.photos_by }}{% endif %}</span></div>
+    {% if page.video %}<a class="fact video-link" href="#video">{{ icons.play }}<span>{{ page.video.label }}</span></a>{% endif %}
+  </section>
+
+  <section class="money">
+    <h1 class="fact-big">{{ page.price }}</h1>
+    {% if page.price_more %}<p class="p">{{ page.price_more }}</p>{% endif %}
+    {% if page.deposit %}<p class="p">{{ page.deposit }}</p>{% endif %}
+    <p class="p strong">{{ page.move_in }}</p>
+    {% if page.move_in_more %}<p class="muted">{{ page.move_in_more }}</p>{% endif %}
+  </section>
+
+  <div class="fact">{{ icons.calendar }}<span>{{ page.available }}</span></div>
+  <div class="fact">{{ icons.place }}<span>{{ page.place }}</span></div>
+  <div class="box trust{% if page.trust_warn %} warn{% endif %}">{% if page.trust_warn %}{{ icons.warn }}{% else %}{{ icons.trust }}{% endif %}<span>{{ page.trust }}</span></div>
+  <details class="explain">
+    <summary>{{ icons.info }}<span>{{ words.explain_title }}</span></summary>
+    {% for line in page.explain %}<p class="p">{{ line }}</p>{% endfor %}
+  </details>
+  <div class="fact">{{ icons.person }}<span>{{ page.lister }}</span></div>
+  {# The video sits under the money facts (F2-04: price first); the link above jumps here. #}
+  {% if page.video %}
+  <figure class="video" id="video">
+    <video controls preload="none" playsinline poster="{{ page.video.poster }}" src="{{ page.video.src }}" aria-label="{{ page.video.label }}"></video>
+    <figcaption class="fact">{{ icons.play }}<span>{{ page.video.label }}</span></figcaption>
+  </figure>
+  {% endif %}
+
+  <section class="sec">
+    <h2 class="sec-title">{{ words.section_who }}</h2>
+    <div class="tags">{% for tag in page.who %}<span class="tag">{{ tag.svg }}<span>{{ tag.text }}</span></span>{% endfor %}</div>
+  </section>
+  <section class="sec">
+    <h2 class="sec-title">{{ words.section_home }}</h2>
+    <div class="tags">{% for tag in page.about %}<span class="tag">{{ tag.svg }}<span>{{ tag.text }}</span></span>{% endfor %}</div>
+  </section>
+  <section class="sec">
+    <h2 class="sec-title">{{ words.section_water }}</h2>
+    <div class="tags">{% for tag in page.water %}<span class="tag">{{ tag.svg }}<span>{{ tag.text }}</span></span>{% endfor %}</div>
+  </section>
+  <section class="sec">
+    <h2 class="sec-title">{{ words.section_parking }}</h2>
+    <div class="tags">{% for tag in page.parking %}<span class="tag">{{ tag.svg }}<span>{{ tag.text }}</span></span>{% endfor %}</div>
+  </section>
+  <section class="sec">
+    <h2 class="sec-title">{{ words.section_costs }}</h2>
+    <table class="costs">
+      {% for label, value in page.costs %}<tr><th scope="row">{{ label }}</th><td>{{ value }}</td></tr>
+      {% endfor %}
+    </table>
+  </section>
+  <section class="sec">
+    <h2 class="sec-title">{{ words.section_visit }}</h2>
+    {% for tag in page.visit %}<div class="fact">{{ tag.svg }}<span>{{ tag.text }}</span></div>{% endfor %}
+  </section>
+  <section class="sec">
+    <h2 class="sec-title">{{ words.section_place }}</h2>
+    <div class="fact">{{ icons.place }}<span>{{ page.locality }}</span></div>
+    <p class="muted">{{ words.area_note }}</p>
+    {% if page.area %}
+    <figure class="area">
+      <svg class="area-map" viewBox="{{ page.area.view_box }}" role="img" aria-label="{{ words.map_note }}">
+        <path class="outer" d="{{ page.area.outer }}"/>
+        {% if page.area.inner %}<path class="inner" d="{{ page.area.inner }}"/>{% endif %}
+        <circle class="spot" cx="{{ page.area.cx }}" cy="{{ page.area.cy }}" r="{{ page.area.r }}"/>
+      </svg>
+      <figcaption class="muted">{{ words.map_note }}</figcaption>
+      <a class="area-credit small-ok" href="{{ osm_copyright }}" rel="noopener noreferrer">{{ words.map_credit }}</a>
+    </figure>
+    {% endif %}
+  </section>
+  {# TEMPORARY until P4-I08 builds the report flow: Help (our number) takes the report. #}
+  <a class="btn-link danger report" href="#help">{{ icons.flag }}<span>{{ words.report }}</span></a>
+{% endblock %}
+{% block bottom %}
+  {% for action in page.actions %}
+  <a class="btn {{ action.style }}" href="{{ action.href }}"{% if action.main %} data-main{% endif %}>{{ action.svg }}<span>{{ action.text }}</span></a>
+  {% endfor %}
+{% endblock %}

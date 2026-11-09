@@ -32,6 +32,22 @@ def test_after_migrate_each_group_holds_exactly_its_permissions():
         assert held(role) == set(names)
 
 
+def test_the_roles_sync_at_the_last_app_that_migrate_tells(monkeypatch):
+    # migrate sends post_migrate only to apps with models; the last INSTALLED_APP may have none
+    # (apps.seeker): found in P4-I01, when no group existed on a fresh test database.
+    from django.core.management import call_command
+
+    from apps.ops.apps import last_app_with_models
+
+    assert last_app_with_models().label == "outbox"  # apps.seeker (last) has no models
+    Group.objects.filter(name__in=ROLES).delete()
+
+    call_command("migrate", verbosity=0)  # nothing to apply: only the signals run
+
+    assert Group.objects.filter(name__in=ROLES).count() == len(ROLES)
+    assert held(REVIEWER) == set(ROLES[REVIEWER])
+
+
 def test_sync_undoes_hand_edits_and_can_run_again():
     group = Group.objects.get(name=FIELD_TEAM)
     group.permissions.remove(Permission.objects.get(codename="submit_listing"))

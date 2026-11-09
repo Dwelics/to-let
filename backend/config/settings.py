@@ -51,6 +51,7 @@ INSTALLED_APPS = [
     "apps.capture",
     "apps.review",
     "apps.outbox",
+    "apps.seeker",
 ]
 
 MIDDLEWARE = [
@@ -245,6 +246,11 @@ TEAM_HELP_PHONE = env_str("TEAM_HELP_PHONE", "")
 # the credit on the map, a Referer, no offline caching. Empty = no street map (the area's
 # outline only). A busier deployment picks another tile source here (P4-L01).
 TEAM_MAP_TILES = env_str("TEAM_MAP_TILES", "https://tile.openstreetmap.org/{z}/{x}/{y}.png")
+
+# --- The seeker website (P4, ADR-0009) ---------------------------------------------------
+# The number behind "Help" on seekers' pages (call + WhatsApp). Empty = the team app's number;
+# both empty = Help shows only our hours.
+SEEKER_HELP_PHONE = env_str("SEEKER_HELP_PHONE", "") or TEAM_HELP_PHONE
 
 # --- Logging: plain lines to the console (Docker collects them) ------------------
 LOGGING = {

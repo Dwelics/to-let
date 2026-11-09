@@ -36,6 +36,12 @@ VOICE_BITRATE = "64k"  # [E] the AAC copy reviewers play: mono speech
 # --- Timing ---------------------------------------------------------------------------------
 UPLOAD_URL_TTL = timedelta(minutes=15)  # the upload must START within this
 VIEW_URL_TTL = timedelta(hours=1)  # links for staff/owner screens
+# Seekers' links to public copies (P4-I01, ADR-0009): the same link is handed out for
+# PUBLIC_LINK_REUSE, so a phone that opens the home again finds the photos in its own cache;
+# signed for PUBLIC_LINK_TTL, so a reused link still works for at least an hour.
+PUBLIC_LINK_TTL = timedelta(hours=2)  # [E]
+PUBLIC_LINK_REUSE = timedelta(hours=1)  # [E]
+PUBLIC_LINK_CACHE_CONTROL = "private, max-age=3600"  # the phone keeps a copy for an hour
 ABANDONED_AFTER = timedelta(hours=24)  # never-finished uploads and failed items are deleted
 STUCK_PROCESSING_AFTER = timedelta(hours=1)  # a crashed worker's item is tried again
 MAX_PROCESSING_ATTEMPTS = 3  # then it fails with "processing_error"
@@ -43,7 +49,9 @@ PROBE_TIMEOUT_SECONDS = 60
 TRANSCODE_TIMEOUT_SECONDS = 600
 
 # --- Public copies (plan §13.12: a card image under 150 KB) ---------------------------------
-THUMB_LONG_SIDE = 480  # [E] cards
+# The small copy is what a phone shows (cards, the home page's photo strip, P4-I01): a 360 px
+# phone at 2x needs ~660 px. Was 480 until P4-I01 (ADR-0009 §2.4); older items keep 480.
+THUMB_LONG_SIDE = 720  # [E] cards and phones; ~40-80 KB for a phone photo (plan §13.12)
 DISPLAY_LONG_SIDE = 1600  # [E] detail page
 THUMB_WEBP_QUALITY = 72  # [E]
 DISPLAY_WEBP_QUALITY = 80  # [E]
