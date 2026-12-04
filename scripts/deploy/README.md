@@ -68,8 +68,10 @@ REQUIRED ones are there (it says exactly which).
    `MSG91_OTP_TEMPLATE_ID` (and `MSG91_OTP_TEMPLATE_ID_KN` for Kannada). The template's text:
    `Your To-Let code is ##OTP##. It works for 5 minutes. Don't share it.` (+ the WebOTP line).
 2. **WhatsApp messages (Meta's Cloud API)** — a Meta Business account, business verification, a
-   phone number for WhatsApp, and approved message templates (the owner's weekly "still free?",
-   the seeker's alert: their words are in the copy deck §5). Put `WHATSAPP_PHONE_NUMBER_ID`,
+   phone number for WhatsApp, and an approved message template for every key in
+   `backend/apps/outbox/messages.py` (the owner's weekly "still free?" and its replies, the
+   seeker's alert, and Post a home's question to the owner, its reminder and the two replies to
+   the owner's yes; their words are in the copy deck §5, §18 and §20). Put `WHATSAPP_PHONE_NUMBER_ID`,
    `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_APP_SECRET` and `WHATSAPP_TEMPLATES` (JSON, e.g.
    `{"owner_check": {"name": "owner_weekly_check", "language": {"en": "en", "kn": "kn"}}}`).
 3. **Email** for staff (password resets): any SMTP service; `DJANGO_EMAIL_HOST`, user, password.

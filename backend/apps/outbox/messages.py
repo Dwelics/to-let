@@ -1,7 +1,7 @@
 """Every message the outbox sends, by its template key (P4-I06, P4-I07; ADR-0010 D-59).
 
 Code queues a message with a template key and its params (apps/outbox/service.enqueue). The
-words are the copy deck's (docs/copy-deck-v1.md §5 and §16); a real sender sends the
+words are the copy deck's (docs/copy-deck-v1.md §5, §18 and §20); a real sender sends the
 provider's approved template with the same words, in the person's language. Dev: the console
 sender only writes the key to the log.
 
