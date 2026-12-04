@@ -8,6 +8,7 @@
   {% include "seeker/parts/steps.html" %}
   <h1 class="title">{{ title }}</h1>
   <p class="p" id="code-sent">{{ sent }}</p>
+  {% if demo_code %}<div class="box warn" role="status" data-demo-code>{{ icons.info }}<div class="stack"><span class="strong demo-code">{{ demo_code }}</span><span>{{ demo_code_note }}</span></div></div>{% endif %}
   {# One box for the 6 digits: the phone's keyboard offers the code from the SMS (one-time-code), and Android's WebOTP fills it (code.js). #}
   <form id="code" method="post" action="{{ request.get_full_path }}" novalidate data-code>
     {% csrf_token %}

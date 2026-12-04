@@ -13,7 +13,7 @@
 <script type="module" src="{% static 'review/app.js' %}"></script>
 </head>
 {# The simple review screen (P3-I11, F5 designs). This page is the same for everyone and holds no data: the screen asks the review API. #}
-<body data-help-phone="{{ help_phone }}">
+<body data-help-phone="{{ help_phone }}"{% if demo_mode %} data-demo="1"{% endif %}>
 <div id="app" class="app" aria-live="polite"></div>
 <noscript><p class="noscript">To-Let review needs JavaScript. Please use Chrome.</p></noscript>
 </body>

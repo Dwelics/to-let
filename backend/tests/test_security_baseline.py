@@ -57,6 +57,9 @@ ACCOUNT = "account"  # any logged-in person (phone login or staff)
 MEDIA = "media"  # logged in; the listing's owner or our team (apps/media/pipeline.py)
 TEAM = "team"  # the field team (staff with the capture permissions)
 REVIEW = "review"  # reviewers
+# Demo mode only (ADR-0010 D-55): 404 whenever demo mode is off; its one-tap sign-in is a POST
+# with the CSRF token, to demo accounts that have no password (apps/demo/tests).
+DEMO = "demo"
 
 ROUTES: dict[str, str] = {
     "start": OPEN,  # links only, and only with DEBUG on (404 here: tests run without DEBUG)
@@ -75,6 +78,8 @@ ROUTES: dict[str, str] = {
     "seeker-around": OPEN,
     "seeker-around-area": OPEN,  # a part of the area; any other address: back to the whole
     "robots-txt": OPEN,  # never names the back office's address
+    "demo-try": DEMO,
+    "demo-sign-in": DEMO,
     "seeker-contact": SEEKER_CODE,  # F2-06; F2-08 (the number) only to a signed-in seeker
     "seeker-contact-code": SEEKER_CODE,  # F2-07: the code; the only page with a script
     "seeker-tell-me": SEEKER_CODE,  # "Tell me when one comes": the wish
@@ -127,6 +132,7 @@ SAMPLE_KWARGS = {
     "media_id": "abc123def456",
     "what": "original",
     "area": "no-such-area",
+    "role": "field",
 }
 UNSAFE = ("post", "put", "patch", "delete")
 
@@ -160,6 +166,8 @@ SEEKER_FORM_METHODS = {
     "seeker-tell-me-code": ["get", "post"],
     "seeker-my-searches": ["get"],
     "seeker-stop-search": ["post"],
+    "demo-try": ["get"],
+    "demo-sign-in": ["post"],
 }
 
 
@@ -206,6 +214,17 @@ def test_every_route_says_who_may_call_it():
 
     assert not unlisted, f"add these routes to ROUTES with who may call them: {unlisted}"
     assert not gone, f"these routes no longer exist: {gone}"
+
+
+@pytest.mark.parametrize(("name", "method"), calls(DEMO))
+def test_demo_routes_do_not_exist_while_demo_mode_is_off(name, method, settings):
+    settings.DEMO_MODE = False
+    admin = User.objects.create_superuser(username="root-demo", password="x" * 12)
+
+    for client in (APIClient(), signed_in(admin)):
+        response = getattr(client, method)(url_of(name))
+
+        assert response.status_code == 404, (name, method, response.status_code)
 
 
 # --- Who may call what ---------------------------------------------------------------------------

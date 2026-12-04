@@ -57,7 +57,11 @@ export function signinScreen(state) {
       title(t("capture.signin.title")) +
       (s.again ? box("info", "login", esc(t("capture.signin.again"))) : "") +
       field(t("capture.signin.name"), "username", s.username || "", { kind: "username" }) +
-      field(t("capture.signin.password"), "password", "", { kind: "password", error: s.error || "" }),
+      field(t("capture.signin.password"), "password", "", { kind: "password", error: s.error || "" }) +
+      // Demo mode only (ADR-0010 D-55): the one-tap sign-in on /demo/, no password.
+      (document.body.dataset.demo === "1"
+        ? `<div class="links-left"><a class="btn-link" href="/demo/">${icon("login")}<span>${esc(t("demo.team_link"))}</span></a></div>`
+        : ""),
     bottom: button("primary", "login", s.busy ? t("common.please_wait") : t("capture.signin.go"), { action: "signin" }),
   };
 }

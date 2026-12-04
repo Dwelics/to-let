@@ -9,6 +9,7 @@
     <p class="fact-big" lang="en">{{ number }}</p>
     <div class="tags"><span class="tag">{{ icons.person }}<span>{{ who }}</span></span></div>
   </div>
+  {% if demo_note %}<div class="box info" role="note">{{ icons.info }}<span class="strong">{{ demo_note }}</span></div>{% endif %}
   <div class="box warn" role="note">{{ icons.warn }}<div class="stack"><span class="strong">{{ safety_title }}</span><span>{{ safety_money }}</span><span>{{ safety_report }}</span></div></div>
   <div class="fact muted">{{ icons.info }}<span>{{ your_number }}</span></div>
   <div class="fact muted">{{ icons.seen }}<span>{{ left }}</span></div>

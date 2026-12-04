@@ -30,6 +30,14 @@ ON_SERVER = DJANGO_ENV in {"production", "demo"}
 SECRET_KEY = env_str("DJANGO_SECRET_KEY")
 DEBUG = env_bool("DJANGO_DEBUG", default=False)
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", default=["localhost", "127.0.0.1"])
+
+# --- Demo mode (ADR-0010 D-55) ----------------------------------------------------------
+# Sample homes marked "demo", one-tap sign-in per person on /demo/ (no password) and the phone
+# code shown on screen. Laptops turn it on in docker-compose.yml; production refuses it.
+DEMO_MODE = env_bool("TOLET_DEMO", default=False)
+# On a public demo server the one-tap staff sign-in also needs this key once per browser
+# (/demo/?key=...). Empty = no key (a laptop).
+DEMO_KEY = env_str("DEMO_KEY", "")
 CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
 
 # --- Applications (modular monolith, plan §13.1) -----------------------------
@@ -57,6 +65,7 @@ INSTALLED_APPS = [
     "apps.review",
     "apps.outbox",
     "apps.seeker",
+    "apps.demo",
 ]
 
 MIDDLEWARE = [
@@ -87,6 +96,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "apps.demo.context_processors.demo",
             ],
         },
     },
@@ -247,7 +257,11 @@ WHATSAPP_OTP_LANGUAGES = env_list("WHATSAPP_OTP_LANGUAGES", default=["en"])
 # --- Phone-OTP login (ADR-0003) -------------------------------------------------------
 # NIST SP 800-63B §3.1.3: codes of 6+ random digits, used once, valid at most 10 minutes;
 # wrong tries must be limited, and a new code must not reset the wrong-try count.
-OTP_SENDER_BACKEND = env_str("OTP_SENDER_BACKEND", "apps.accounts.otp.ConsoleOtpSender")
+# Demo mode: the code is also shown on the code page (apps/demo/otp.py), never sent.
+OTP_SENDER_BACKEND = env_str(
+    "OTP_SENDER_BACKEND",
+    "apps.demo.otp.DemoOtpSender" if DEMO_MODE else "apps.accounts.otp.ConsoleOtpSender",
+)
 OTP_CODE_TTL_SECONDS = 300
 OTP_MAX_ATTEMPTS_PER_CODE = 5
 OTP_RESEND_COOLDOWN_SECONDS = 60
@@ -319,13 +333,6 @@ SEEKER_HELP_PHONE = env_str("SEEKER_HELP_PHONE", "") or TEAM_HELP_PHONE
 # call every fitting home in one area, too few to copy the list. The same home again is free.
 SEEKER_NUMBERS_PER_DAY = env_int("SEEKER_NUMBERS_PER_DAY", default=10)
 
-# --- Demo mode (ADR-0010 D-55) ----------------------------------------------------------
-# Sample homes marked "demo", one-tap sign-in per person on /demo/ (no password) and the phone
-# code shown on screen. Laptops turn it on in docker-compose.yml; production refuses it.
-DEMO_MODE = env_bool("TOLET_DEMO", default=False)
-# On a public demo server the one-tap staff sign-in also needs this key once per browser
-# (/demo/?key=...). Empty = no key (a laptop).
-DEMO_KEY = env_str("DEMO_KEY", "")
 
 # --- Logging: plain lines to the console (Docker collects them) ------------------
 LOGGING = {

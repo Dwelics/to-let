@@ -137,6 +137,8 @@ def common_words(request: HttpRequest, lang: str) -> dict:
         "switch_words": t("common.lang_switch", lang),
         "help_words": t("common.help", lang),
         "help": help_links(lang),
+        # Demo mode only (the ribbon on every page, ADR-0010 D-55).
+        "demo_ribbon": t("seeker.demo.ribbon", lang),
         # The way around the website: in the top bar on a wide screen, and at a page's foot.
         "nav": {
             "find": t("seeker.nav.find", lang),
@@ -203,6 +205,8 @@ ROBOTS = "\n".join(
         "Disallow: /homes/*/contact/",
         "Disallow: /tell-me/",
         "Disallow: /my-searches/",
+        # The demo page (demo mode only, ADR-0010).
+        "Disallow: /demo/",
         "",
     ]
 )

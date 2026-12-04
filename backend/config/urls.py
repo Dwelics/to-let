@@ -8,6 +8,7 @@ from apps.accounts.staff_signin import AdminSignInForm
 from apps.capture import views as team_views
 from apps.core import views as core_views
 from apps.core.start_page import start_page
+from apps.demo import views as demo_views
 from apps.review import views as review_views
 from apps.seeker import phone_views
 from apps.seeker import views as seeker_views
@@ -62,6 +63,9 @@ urlpatterns = [
     # What is around the pilot area and its parts: public places from OpenStreetMap (D-52).
     path("around/", seeker_views.around_area, name="seeker-around"),
     path("around/<slug:area>/", seeker_views.around_area, name="seeker-around-area"),
+    # Demo mode only (ADR-0010 D-55): everyone on one page, one-tap sign-in (404 otherwise).
+    path("demo/", demo_views.try_page, name="demo-try"),
+    path("demo/sign-in/<slug:role>/", demo_views.sign_in, name="demo-sign-in"),
     path("robots.txt", seeker_views.robots_txt, name="robots-txt"),
     path(settings.ADMIN_URL, admin.site.urls),
 ]

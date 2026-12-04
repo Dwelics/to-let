@@ -539,3 +539,40 @@ a.chip { text-decoration: none; }
 @media (hover: hover) and (min-width: 60rem) {
   .topbar .tb-btn:hover, .topbar .brand:hover { background: var(--surface); }
 }
+
+/* --- Demo mode (ADR-0010 D-55): the ribbon, the "Try To-Let" page, the code on screen ---- */
+.demo-ribbon {
+  background: #ffd666;
+  color: #3e2e00;
+  text-align: center;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  padding: 0.25rem 0.75rem;
+}
+.demo-cards { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.75rem; }
+@media (min-width: 40rem) { .demo-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.demo-card {
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  background: var(--bg);
+}
+.demo-card form { margin-top: auto; display: flex; }
+.demo-card form .btn, .demo-card > .btn { margin-top: auto; flex: 1; }
+.demo-card-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 1.25rem;
+  line-height: var(--lh-head);
+  margin: 0;
+}
+.demo-card-title svg { color: var(--primary); flex: none; }
+.demo-seeker { border-color: var(--primary); background: var(--primary-weak); color: var(--on-primary-weak); }
+.demo-how { margin-top: 0.75rem; }
+.demo-dev { margin-top: 1rem; }
+.demo-code { font-size: 1.375rem; letter-spacing: 0.08em; }

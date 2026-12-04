@@ -1,0 +1,45 @@
+{% extends "seeker/base.html" %}
+{% block title %}{{ title }} · To-Let{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block screen_id %}DEMO-01{% endblock %}
+{% block content %}
+  <h1 class="title">{{ title }}</h1>
+  <p class="p">{{ lead }}</p>
+  {% if signed_in_as %}<div class="box trust">{{ icons.done }}<span>{{ signed_in_as }}</span></div>{% endif %}
+  <div class="box info">{{ icons.info }}<span>{{ homes }}</span></div>
+
+  <ul class="demo-cards" role="list">
+    <li class="demo-card demo-seeker">
+      <h2 class="demo-card-title">{{ icons.search }}<span>{{ seeker.title }}</span></h2>
+      <p class="p">{{ seeker.body }}</p>
+      <a class="btn btn-primary" href="{{ seeker.href }}" data-demo="seeker">{{ icons.play }}<span>{{ seeker.go }}</span></a>
+    </li>
+    {% for card in staff %}
+    <li class="demo-card">
+      <h2 class="demo-card-title">{% if card.role == "field" %}{{ icons.photos }}{% elif card.role == "reviewer" %}{{ icons.done }}{% else %}{{ icons.list }}{% endif %}<span>{{ card.title }}</span></h2>
+      <p class="p">{{ card.body }}</p>
+      {% if key_needed %}
+        <div class="box warn">{{ icons.lock }}<div class="stack"><span class="strong">{{ key_title }}</span><span>{{ key_body }}</span></div></div>
+      {% else %}
+        <form method="post" action="{% url 'demo-sign-in' card.role %}">
+          {% csrf_token %}
+          <button class="btn btn-primary" type="submit" data-demo="{{ card.role }}">{{ icons.forward }}<span>{{ card.go }}</span></button>
+        </form>
+      {% endif %}
+    </li>
+    {% endfor %}
+    <li class="demo-card">
+      <h2 class="demo-card-title">{{ icons.rent }}<span>{{ owner.title }}</span></h2>
+      <p class="p">{{ owner.body }}</p>
+      {% if owner.href %}<a class="btn" href="{{ owner.href }}" data-demo="owner">{{ icons.forward }}<span>{{ owner.go }}</span></a>{% endif %}
+    </li>
+  </ul>
+
+  <p class="muted demo-how">{{ how }}</p>
+  {% if dev %}
+  <section class="demo-dev" aria-labelledby="demo-dev-title">
+    <h2 class="block-title" id="demo-dev-title">{{ dev_words.title }}</h2>
+    <div class="links"><a class="btn-link" href="/healthz">{{ icons.check }}<span>{{ dev_words.health }}</span></a></div>
+  </section>
+  {% endif %}
+{% endblock %}

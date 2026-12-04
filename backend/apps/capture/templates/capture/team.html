@@ -13,7 +13,7 @@
 <script type="module" src="{% static 'team/app.js' %}"></script>
 </head>
 {# The team's offline phone app (P3-I10, ADR-0007). This page is the same for everyone and holds no data: the app asks the team API, and keeps drafts on the phone. #}
-<body data-version="{{ version }}" data-help-phone="{{ help_phone }}" data-tiles="{{ tiles }}" data-worker="{% url 'team-sw' %}">
+<body data-version="{{ version }}" data-help-phone="{{ help_phone }}" data-tiles="{{ tiles }}" data-worker="{% url 'team-sw' %}"{% if demo_mode %} data-demo="1"{% endif %}>
 <div id="app" class="app" aria-live="polite"></div>
 <noscript><p class="noscript">To-Let team needs JavaScript. Please use Chrome on the phone.</p></noscript>
 </body>

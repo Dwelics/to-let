@@ -29,7 +29,8 @@ from apps.accounts import otp_login
 from apps.accounts.throttles import OtpRequestThrottle, OtpVerifyThrottle
 from apps.core.phone import normalize_indian_phone
 from apps.core.words import day_month, t
-from apps.listings.models import Listing
+from apps.demo.otp import waiting_code
+from apps.listings.models import Listing, Source
 from apps.seeker import contact
 from apps.seeker.models import ContactChannel, SavedSearch
 from apps.seeker.search import Search
@@ -166,6 +167,9 @@ def _code_page(request, lang, chosen, flow: Flow, phone: str, *, error="", tries
         change=t("login.code.change_number", lang),
         agree=t("login.code.agree", lang),
         go=t("common.continue", lang),
+        # Demo mode only: the code is never sent, so it shows here (ADR-0010 D-55).
+        demo_code=(code := waiting_code(phone)) and t("demo.code", lang, code=code),
+        demo_code_note=t("demo.code_note", lang),
     )  # fmt: skip
 
 
@@ -270,6 +274,9 @@ def _number_page(request, lang, chosen, listing: Listing, seeker, via: str) -> H
                 "text": t("contact.whatsapp", lang),
             }
         )
+    demo_home = listing.source == Source.DEMO
+    if demo_home:  # a drawn sample home: its number is made up, so nothing to call (D-57)
+        buttons = []
     if via == ContactChannel.WHATSAPP:  # the button the seeker tapped comes first
         buttons.sort(key=lambda b: b["kind"] != "chat")
     for n, button in enumerate(buttons):
@@ -294,6 +301,7 @@ def _number_page(request, lang, chosen, listing: Listing, seeker, via: str) -> H
             else t("contact.limit_last", lang)
         ),
         buttons=buttons,
+        demo_note=t("demo.calls_off", lang) if demo_home else "",
     )  # fmt: skip
 
 

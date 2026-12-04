@@ -553,3 +553,36 @@ BUILDERS = {
     "bathroom": _bathroom,
     "balcony": _balcony,
 }
+
+
+def board_picture(
+    phone_digits: str, *, seed: int, size: tuple[int, int] = (1600, 1200)
+) -> Image.Image:
+    """The To-Let board on a gate, as our team photographs it (staff only, never shown to
+    seekers: it carries the number). A made-up number on a drawn board."""
+    rng = random.Random(f"board:{seed}")  # noqa: S311 - drawing, not security
+    pal = palette_for(seed)
+    width, height = size
+    canvas = Canvas(size, mix(pal.exterior, (120, 110, 96), 0.25))
+    for y in range(0, height, 90):  # the wall's blocks
+        shift = 60 if (y // 90) % 2 else 0
+        for x in range(-shift, width, 180):
+            tone = shade(canvas.image.getpixel((5, 5)), rng.uniform(0.92, 1.04))
+            canvas.polygon(
+                [(x + 3, y + 3), (x + 177, y + 3), (x + 177, y + 87), (x + 3, y + 87)], tone
+            )
+    x0, y0, x1, y1 = width * 0.16, height * 0.2, width * 0.84, height * 0.78
+    canvas.polygon(
+        [(x0 + 18, y0 + 22), (x1 + 18, y0 + 22), (x1 + 18, y1 + 22), (x0 + 18, y1 + 22)],
+        (70, 64, 58),
+    )
+    canvas.polygon([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], (250, 250, 246))
+    canvas.outline([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], (190, 36, 32), 14)
+    draw = ImageDraw.Draw(canvas.image)
+    for text, size_share, y_share in (("TO-LET", 0.2, 0.36), (phone_digits, 0.09, 0.62)):
+        font = bold_font(int(height * size_share))
+        left, top, right, bottom = draw.textbbox((0, 0), text, font=font)
+        x = (width - (right - left)) / 2 - left
+        y = height * y_share - (bottom - top) / 2 - top
+        draw.text((x, y), text, fill=(196, 34, 30), font=font)
+    return stamp_badge(canvas.image)

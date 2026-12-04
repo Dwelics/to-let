@@ -1,0 +1,351 @@
+"""The demo homes (ADR-0010 D-57): about a dozen sample homes across HSR Layout's sectors, made
+through the same steps a real home goes through, so every screen shows them the way it would
+show a real one:
+
+  the field team records it (a home, its owner, the owner's permissions, the board photo and
+  the room photos through the media pipeline) -> the owner's "still free" -> sent to review ->
+  the reviewer opens it and shows it to seekers.
+
+Everything is marked: `source = demo` (shown only in demo mode), owners called "Demo owner N",
+made-up numbers (+91 80000000NN: no Bengaluru subscriber number starts with 0, and the demo
+never calls), drawn pictures with a DEMO badge. The walkthrough clips are drawn by a background
+job (they take ~20 s each), unless asked for now.
+"""
+
+from __future__ import annotations
+
+import random
+import tempfile
+from dataclasses import dataclass, field
+from datetime import timedelta
+from io import BytesIO
+from pathlib import Path
+
+from django.contrib.gis.geos import Point
+from django.core.management import call_command
+from django.db import transaction
+from django.utils import timezone
+
+from apps.accounts.models import User
+from apps.core import storage
+from apps.demo.render import HomeSpec, make_clip, render_home
+from apps.demo.render.rooms import board_picture
+from apps.demo.staff import demo_staff
+from apps.listings import lifecycle
+from apps.listings.models import (
+    AvailabilityState,
+    ConfirmationSource,
+    Home,
+    Lister,
+    Listing,
+    Locality,
+    PublicationState,
+    Source,
+    StateReason,
+)
+from apps.media import pipeline
+from apps.media.models import ListingMedia, MediaKind, MediaStatus
+from apps.privacy.models import ConsentMethod, ConsentPurpose, ConsentRecord
+
+# A drawn picture's kind -> the room our team files it under (apps/media Room).
+ROOMS = {
+    "living": "hall",
+    "building": "exterior",
+    "kitchen": "kitchen",
+    "bedroom": "bedroom",
+    "bathroom": "bathroom",
+    "balcony": "balcony",
+}
+NOTICE = "demo"  # the consent records' notice version: these owners are made up
+
+
+@dataclass(frozen=True)
+class DemoHome:
+    bhk: str
+    home_type: str
+    furnishing: str
+    lister_role: str = "owner"
+    rent: int | None = None
+    lease: int | None = None
+    deposit: int | None = None
+    maintenance: int | None = None
+    broker_fee: int | None = None
+    tenants: tuple[str, ...] = ("family",)
+    floor: int = 1
+    free_in_days: int = 0  # 0 = free now
+    answered_hours: int = 30  # when the owner last said it is free
+    water: tuple[str, ...] = ("municipal",)
+    car: bool = False
+    veg_only: bool = False
+    pets: bool | None = None
+    extras: dict = field(default_factory=dict)
+
+
+# Realistic HSR Layout homes (rents and deposits of 2025-26 listings, rounded) [E].
+HOMES = (
+    DemoHome("2bhk", "apartment", "semi", rent=28000, deposit=150000, maintenance=2500,
+             tenants=("family", "bachelor_women"), floor=2, answered_hours=20),
+    DemoHome("1bhk", "house_portion", "unfurnished", rent=16500, deposit=80000, maintenance=0,
+             tenants=("bachelor_men", "bachelor_women"), floor=2, free_in_days=10,
+             answered_hours=70, water=("municipal", "borewell")),
+    DemoHome("3bhk", "apartment", "full", lister_role="broker", rent=52000, deposit=300000,
+             maintenance=4500, broker_fee=52000, floor=4, answered_hours=40, car=True),
+    DemoHome("2bhk", "independent_house", "semi", lease=1200000, floor=0, free_in_days=20,
+             answered_hours=110, car=True, extras={"lease_term_months": 36}),
+    DemoHome("1bhk", "apartment", "full", lister_role="caretaker", rent=19000, deposit=100000,
+             maintenance=1500, tenants=("bachelor_women",), floor=3, answered_hours=140),
+    DemoHome("2bhk", "apartment", "full", rent=32000, deposit=200000, maintenance=3000,
+             floor=2, answered_hours=6, pets=True),
+    DemoHome("1rk", "house_portion", "unfurnished", rent=11000, deposit=50000,
+             tenants=("bachelor_men",), floor=3, answered_hours=50),
+    DemoHome("3bhk", "apartment", "full", lease=2500000, floor=5, answered_hours=30, car=True,
+             extras={"lease_term_months": 36}),
+    DemoHome("2bhk", "house_portion", "unfurnished", lister_role="broker", rent=26000,
+             deposit=120000, broker_fee=13000, floor=1, answered_hours=90, veg_only=True),
+    DemoHome("2bhk", "apartment", "semi", rent=30000, deposit=180000, maintenance=2800,
+             tenants=("family", "bachelor_men", "bachelor_women"), floor=1, free_in_days=5,
+             answered_hours=16),
+    DemoHome("1bhk", "apartment", "full", rent=21000, deposit=105000, maintenance=1800,
+             tenants=("bachelor_women", "family"), floor=4, answered_hours=60),
+    DemoHome("3bhk", "independent_house", "semi", rent=45000, deposit=250000, floor=0,
+             answered_hours=80, car=True, water=("municipal", "borewell")),
+)  # fmt: skip
+
+
+def demo_homes():
+    return Listing.objects.filter(source=Source.DEMO)
+
+
+def phone_of(n: int) -> str:
+    return f"+9180000000{n:02d}"
+
+
+@dataclass
+class SeedResult:
+    made: list[Listing] = field(default_factory=list)
+    clips_waiting: list[int] = field(default_factory=list)
+
+
+def seed(count: int = len(HOMES), *, with_clips: bool = False, defer_clips=None) -> SeedResult:
+    """Make `count` demo homes. `defer_clips(listing_id)` queues a clip for later (the job);
+    with_clips draws them now instead."""
+    team, reviewer = demo_staff("field"), demo_staff("reviewer")
+    if not Locality.objects.exists():
+        call_command("load_localities", verbosity=0)
+    areas = _sectors()
+    result = SeedResult()
+    start = demo_homes().count()
+    for i, spec in enumerate(HOMES[:count]):
+        n = start + i + 1
+        listing = _make_home(n, spec, areas[i % len(areas)], team, reviewer)
+        result.made.append(listing)
+        if with_clips:
+            add_clip(listing)
+        elif defer_clips is not None:
+            defer_clips(listing.pk)
+            result.clips_waiting.append(listing.pk)
+    return result
+
+
+def _sectors() -> list[Locality]:
+    sectors = list(
+        Locality.objects.filter(
+            parent__slug="hsr-layout", is_active=True, boundary__isnull=False
+        ).order_by("slug")
+    )
+    if sectors:
+        return sectors
+    return list(Locality.objects.order_by("-boundary", "slug")[:1])
+
+
+# The middle of HSR Layout, for an area without a drawn boundary (lng, lat).
+HSR_MIDDLE = (77.6474, 12.9116)
+
+
+def _point_in(area: Locality, rng: random.Random) -> Point:
+    shape = area.boundary
+    if shape is None:
+        return Point(HSR_MIDDLE[0] + rng.uniform(-0.004, 0.004),
+                     HSR_MIDDLE[1] + rng.uniform(-0.003, 0.003), srid=4326)  # fmt: skip
+    centre = shape.point_on_surface
+    for _ in range(40):  # a spot near the middle, inside the sector
+        dx, dy = rng.uniform(-0.004, 0.004), rng.uniform(-0.003, 0.003)
+        candidate = Point(centre.x + dx, centre.y + dy, srid=4326)
+        if shape.contains(candidate):
+            return candidate
+    return Point(centre.x, centre.y, srid=4326)
+
+
+def _make_home(n: int, spec: DemoHome, area: Locality, team: User, reviewer: User) -> Listing:
+    rng = random.Random(f"demo-home:{n}")  # noqa: S311 - made-up homes, not security
+    now = timezone.now()
+    answered = now - timedelta(hours=spec.answered_hours)
+    with transaction.atomic():
+        home = Home.objects.create(
+            locality=area,
+            location=_point_in(area, rng),
+            address=f"Demo home {n}, a made-up street",
+            building_name=f"Demo Nilaya {n}",
+            home_type=spec.home_type,
+            bhk=spec.bhk,
+            floor_number=spec.floor,
+            water_sources=list(spec.water),
+            water_24x7=True,
+            has_bike_parking=True,
+            has_car_parking=spec.car,
+        )
+        lister = Lister.objects.create(
+            display_name=f"Demo owner {n}", phone=phone_of(n), created_by=team
+        )
+        lease = spec.lease is not None
+        listing = Listing.objects.create(
+            home=home,
+            lister=lister,
+            lister_role=spec.lister_role,
+            created_by=team,
+            source=Source.DEMO,
+            board_spotted_on=timezone.localdate() - timedelta(days=rng.randint(2, 9)),
+            listing_type="lease" if lease else "rent",
+            rent_amount=None if lease else spec.rent,
+            lease_amount=spec.lease,
+            deposit_amount=None if lease else spec.deposit,
+            maintenance_amount=spec.maintenance,
+            brokerage_amount=spec.broker_fee,
+            painting_charge_amount=None,
+            other_charges_amount=0,
+            notice_period_months=None if lease else 2,
+            lock_in_months=None if lease else rng.choice([0, 6, 11]),
+            furnishing=spec.furnishing,
+            tenant_types=list(spec.tenants),
+            food_preference="vegetarian_only" if spec.veg_only else "any",
+            pets_allowed=spec.pets,
+            max_occupants={"1rk": 2, "1bhk": 3, "2bhk": 4, "3bhk": 6}.get(spec.bhk),
+            viewing_keys_with=rng.choice(["owner", "neighbour", "caretaker"]),
+            viewing_times=rng.sample(["morning", "evening", "weekends", "call_first"], 2),
+            field_note=f"Demo home {n}: drawn, not a real home.",
+            **spec.extras,
+        )
+        for purpose in (
+            ConsentPurpose.MEDIA_CAPTURE,
+            ConsentPurpose.CONTACT_CALL,
+            ConsentPurpose.CONTACT_WHATSAPP,
+        ):
+            ConsentRecord.objects.create(
+                lister=lister,
+                listing=listing,
+                purpose=purpose,
+                method=ConsentMethod.VERBAL_PHONE,
+                notice_version=NOTICE,
+                recorded_by=team,
+            )
+    _add_pictures(listing, n, spec, team)
+    free_on = timezone.localdate() + timedelta(days=spec.free_in_days)
+    lifecycle.confirm_availability(
+        listing,
+        by=team,
+        source=ConfirmationSource.OWNER_CALL,
+        state=(
+            AvailabilityState.AVAILABLE_FROM
+            if spec.free_in_days
+            else AvailabilityState.AVAILABLE_NOW
+        ),
+        available_from=free_on if spec.free_in_days else None,
+        occurred_at=answered,
+        note="Demo home",
+    )
+    lifecycle.submit(listing, by=team)
+    lifecycle.start_review(listing, by=reviewer)
+    lifecycle.approve(listing, by=reviewer, note="Demo home")
+    listing.refresh_from_db()
+    return listing
+
+
+def _upload(listing: Listing, by: User, kind: str, data: bytes, content_type: str, room: str = ""):
+    media, _ticket = pipeline.start_upload(
+        listing, by=by, kind=kind, content_type=content_type, size_bytes=len(data), room=room
+    )
+    storage.upload(media.original_key, data, content_type=content_type)
+    media = pipeline.finish_upload(media, by=by)
+    if media.status == MediaStatus.UPLOADED:  # a video: processed now (the job does it later)
+        media = pipeline.process(media)
+    if media.status != MediaStatus.READY:
+        raise RuntimeError(f"demo media not ready: {kind} {room} {media.failure_code}")
+    return media
+
+
+def _jpeg(picture) -> bytes:
+    out = BytesIO()
+    picture.save(out, "JPEG", quality=86, optimize=True)
+    return out.getvalue()
+
+
+def _add_pictures(listing: Listing, n: int, spec: DemoHome, team: User) -> None:
+    digits = phone_of(n).removeprefix("+91")
+    board = board_picture(f"{digits[:5]} {digits[5:]}", seed=n)
+    _upload(listing, team, MediaKind.BOARD_PHOTO, _jpeg(board), "image/jpeg")
+    bhk = {"1rk": 1, "1bhk": 1, "2bhk": 2, "3bhk": 3}.get(spec.bhk, 2)
+    with tempfile.TemporaryDirectory() as folder:
+        drawn = render_home(
+            HomeSpec(seed=n, bhk=bhk, furnishing=spec.furnishing, with_clip=False,
+                     balcony=spec.home_type == "apartment"),
+            Path(folder),
+        )  # fmt: skip
+        for path, kind in zip(drawn.photos, drawn.kinds, strict=True):
+            _upload(listing, team, MediaKind.PHOTO, path.read_bytes(), "image/jpeg", ROOMS[kind])
+
+
+def add_clip(listing: Listing) -> ListingMedia | None:
+    """Draw the home's walkthrough from its own pictures and add it (the job, or --with-clips)."""
+    if ListingMedia.objects.filter(listing=listing, kind=MediaKind.CLIP).exists():
+        return None
+    by = listing.created_by
+    photos = list(
+        ListingMedia.objects.filter(
+            listing=listing, kind=MediaKind.PHOTO, status=MediaStatus.READY
+        ).order_by("created_at")
+    )
+    with tempfile.TemporaryDirectory() as folder:
+        paths = []
+        for i, media in enumerate(photos):
+            path = Path(folder) / f"{i:02d}.jpg"
+            with path.open("wb") as file:
+                storage.download(media.original_key, file, max_bytes=media.max_bytes)
+            paths.append(path)
+        if not paths:
+            return None
+        clip = make_clip(paths, Path(folder) / "walkthrough.mp4")
+        return _upload(listing, by, MediaKind.CLIP, clip.read_bytes(), "video/mp4", "hall")
+
+
+def keep_fresh(now=None) -> int:
+    """Demo homes never go stale in a running demo: the owner's "still free" again, daily."""
+    now = now or timezone.now()
+    team = demo_staff("field")
+    done = 0
+    shown = (PublicationState.PUBLISHED, PublicationState.EXPIRED)
+    for listing in demo_homes().filter(publication_state__in=shown):
+        if listing.last_confirmed_at and listing.last_confirmed_at > now - timedelta(days=2):
+            continue
+        lifecycle.confirm_availability(
+            listing,
+            by=team,
+            source=ConfirmationSource.OWNER_CALL,
+            state=AvailabilityState.AVAILABLE_NOW,
+            occurred_at=now - timedelta(hours=random.Random(listing.pk).randint(1, 30)),  # noqa: S311
+            note="Demo home: still free",
+        )
+        done += 1
+    return done
+
+
+def remove_all() -> int:
+    """Take every demo home down (through the lifecycle, so the history says so). Their pictures
+    stay in storage until the laptop's data is wiped (docker compose down -v)."""
+    office = demo_staff("office")
+    count = 0
+    for listing in demo_homes().exclude(publication_state=PublicationState.REMOVED):
+        lifecycle.remove(
+            listing, by=office, reason=StateReason.OWNER_WITHDREW, note="Demo homes taken down"
+        )
+        count += 1
+    return count

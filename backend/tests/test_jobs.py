@@ -24,6 +24,7 @@ SCHEDULE = {
     "accounts.purge_auth_records": "45 21 * * *",  # 03:15 India
     "outbox.purge_finished": "55 21 * * *",  # 03:25 India
     "builtin:procrastinate.builtin_tasks.remove_old_jobs": "5 22 * * *",  # 03:35 India
+    "demo.keep_fresh": "10 2 * * *",  # 07:40 India; demo mode only (ADR-0010 D-57)
 }
 
 
