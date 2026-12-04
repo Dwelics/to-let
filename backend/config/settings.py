@@ -238,6 +238,9 @@ REST_FRAMEWORK = {
 # console sender writes messages to the worker's log; production refuses it (config/safety.py).
 # The real one: apps.outbox.senders.WhatsAppCloudSender with the WHATSAPP_* keys below (D-59).
 OUTBOX_SENDER_BACKEND = env_str("OUTBOX_SENDER_BACKEND", "apps.outbox.senders.ConsoleSender")
+# The site's address in messages' links (e.g. https://homes.example.in). Empty = from the
+# trusted origins or the first allowed host (apps/outbox/messages.py site_url).
+SITE_URL = env_str("SITE_URL", "")
 
 # --- WhatsApp: Meta's Cloud API (D-59; empty until the owner has the account) -------------
 # The business phone number's id and a permanent access token (a system user's) from Meta.
