@@ -98,6 +98,9 @@ DATABASES = {
         "PORT": env_int("POSTGRES_PORT", default=5432),
         "CONN_MAX_AGE": env_int("POSTGRES_CONN_MAX_AGE", default=60),
         "CONN_HEALTH_CHECKS": True,
+        # pytest's temporary database. Empty = Django's "test_<name>". Two test runs at the same
+        # time (a browser test and the suite, or two people) each pass their own name.
+        "TEST": {"NAME": env_str("POSTGRES_TEST_DB", "") or None},
     }
 }
 # Primary keys: Django 6.x defaults to BigAutoField, so DEFAULT_AUTO_FIELD is not set.

@@ -99,7 +99,9 @@ def test_change_brings_back_the_choices_made():
     assert 'name="bhk" value="3bhk" checked' in text
     assert 'name="max" value="1000000" checked' in text
     assert '<input type="hidden" name="who" value="family">' in text  # kept for the next search
-    assert text.count(" checked") == 3  # one per question: never two budgets at once
+    # One ticked chip per question: never two budgets at once. Count the inputs only, not words
+    # such as "not checked" under the places around the area.
+    assert len(re.findall(r"<input [^>]* checked>", text)) == 3
 
 
 def test_more_choices_asks_deposit_only_for_rent():

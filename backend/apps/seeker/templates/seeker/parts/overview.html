@@ -1,0 +1,7 @@
+{# The area drawn on the server from public data only (ADR-0005): its outline, its parts with their numbers, and a circle with a count per cell of homes (never a pin). `words` = what the drawing is, for screen readers. #}<svg class="overview-map" viewBox="{{ drawing.view_box }}" role="group" aria-label="{{ words }}">
+      <path class="outer" d="{{ drawing.outer }}"/>
+      {% for part in drawing.parts %}<path class="part" d="{{ part }}"/>{% endfor %}
+      {% if drawing.chosen %}<path class="chosen" d="{{ drawing.chosen }}"/>{% endif %}
+      {% for name in drawing.labels %}<text class="part-label" x="{{ name.x }}" y="{{ name.y }}" font-size="{{ drawing.font }}" text-anchor="middle">{{ name.text }}</text>{% endfor %}
+      {% for spot in drawing.spots %}<a href="{{ spot.href }}"><circle class="spot" cx="{{ spot.cx }}" cy="{{ spot.cy }}" r="{{ spot.r }}"/><text class="spot-label" x="{{ spot.cx }}" y="{{ spot.label_y }}" font-size="{{ drawing.font }}" stroke-width="{{ drawing.pad }}" text-anchor="middle">{{ spot.label }}</text></a>{% endfor %}
+    </svg>

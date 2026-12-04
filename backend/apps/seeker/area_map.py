@@ -10,7 +10,8 @@ with PUBLIC_RADIUS_M, the same promise as everywhere: the home is somewhere insi
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, field
 
 from django.contrib.gis.geos import MultiPolygon, Point, Polygon
 
@@ -104,6 +105,15 @@ class Spot:
 
 
 @dataclass(frozen=True)
+class PartLabel:
+    """A part's short name on the drawing: a sector's number ("2")."""
+
+    x: int
+    y: int
+    text: str
+
+
+@dataclass(frozen=True)
 class OverviewMap:
     view_box: str
     outer: str  # the area's outline
@@ -111,18 +121,28 @@ class OverviewMap:
     spots: list[Spot]
     font: int  # the labels' size in the drawing's units (metres)
     pad: int  # the label's half-height, for its background
+    labels: list[PartLabel] = field(default_factory=list)
+    chosen: str = ""  # the part a page is about (path data), drawn stronger
 
 
-def draw_overview(root, cells: list[tuple[Point, int, str, str]]) -> OverviewMap | None:
+def short_name(name: str) -> str:
+    """ "HSR Layout Sector 2" -> "2": the number a part's name ends with, or "" (no label)."""
+    found = re.search(r"(\d+)\s*$", name)
+    return found.group(1) if found else ""
+
+
+def draw_overview(
+    root, cells: list[tuple[Point, int, str, str]], chosen=None
+) -> OverviewMap | None:
     """`root` = the area drawn (its outline and its parts' outlines); `cells` = (centre, radius
-    in metres, link, words) for each circle. Only public data (ADR-0005): shapes and masked
-    points."""
-    if root.boundary is None:
+    in metres, link, words) for each circle; `chosen` = the part the page is about. Only public
+    data (ADR-0005): shapes and masked points."""
+    if root is None or root.boundary is None:
         return None
     outer = root.boundary.simplify(SIMPLIFY_DEGREES, preserve_topology=True)
+    children = list(root.children.filter(is_active=True).exclude(boundary__isnull=True))
     parts = [
-        child.boundary.simplify(SIMPLIFY_DEGREES, preserve_topology=True)
-        for child in root.children.filter(is_active=True).exclude(boundary__isnull=True)
+        child.boundary.simplify(SIMPLIFY_DEGREES, preserve_topology=True) for child in children
     ]
     min_x, min_y, max_x, max_y = outer.extent
     per_lng = METRES_PER_DEGREE_LAT * math.cos(math.radians((min_y + max_y) / 2))
@@ -154,6 +174,20 @@ def draw_overview(root, cells: list[tuple[Point, int, str, str]]) -> OverviewMap
     for point, radius, href, words in cells:
         cx, cy = xy(point.x, point.y)
         spots.append(Spot(cx, cy, radius, href, words, cy + round(font * 0.35)))
+    labels = []
+    for child, shape in zip(children, parts, strict=True):
+        text = short_name(child.name)
+        if not text:
+            continue
+        inside = shape.point_on_surface  # always inside the part, also for a bent shape
+        x, y = xy(inside.x, inside.y)
+        # A number under a circle's own words would only blur both: the circle wins.
+        if any(math.hypot(x - s.cx, y - s.cy) < s.r + font for s in spots):
+            continue
+        labels.append(PartLabel(x, y + round(font * 0.35), text))
+    chosen_path = ""
+    if chosen is not None and chosen.pk != root.pk and chosen.boundary is not None:
+        chosen_path = path(chosen.boundary.simplify(SIMPLIFY_DEGREES, preserve_topology=True))
     return OverviewMap(
         view_box=f"0 0 {width} {height}",
         outer=path(outer),
@@ -161,4 +195,6 @@ def draw_overview(root, cells: list[tuple[Point, int, str, str]]) -> OverviewMap
         spots=spots,
         font=font,
         pad=round(font * 0.8),
+        labels=labels,
+        chosen=chosen_path,
     )

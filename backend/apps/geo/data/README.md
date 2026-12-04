@@ -27,3 +27,19 @@
 2. Run the script. It makes one Overpass request.
 3. Review the diff.
 4. Load it: `docker compose exec web python manage.py load_localities`. That is a dev-DB write: you run it yourself.
+
+# Places around the area (OpenStreetMap data, D-52)
+
+`hsr-layout-places.json` holds the public places in and around HSR Layout that the seeker pages name: metro stations, bus stops, hospitals, clinics, medical shops, schools, colleges, grocery shops, parks, banks, places to eat, gyms, and PGs / hostels / guest houses. `apps/geo/places.py` reads it once per process; there is no table and nothing to load.
+
+- **Data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors**, under the [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The file says so in its own header (`attribution`, `license`).
+- One row per place: `kind`, `name`, `name_kn` (OSM's `name:kn`, or empty), `lon`, `lat`, `locality` (the sector it lies in, or `null` outside HSR Layout) and `osm` (the element: `n`ode, `w`ay or `r`elation + its ID).
+- **Nothing personal, nothing we can't stand behind.** Only the columns above are kept: never a phone number, e-mail, website, address, opening hours or the mapper's name. A place without a name is left out. The pages say that we have not checked these places, and they are never shown as homes on To-Let.
+- **Attribution and share-alike** work as for the localities above: every page that shows a place carries the linked credit, and this file is the derived data we offer under the ODbL.
+- **Distances** on a home's page are measured from the home's masked point (ADR-0005), never from its pin, and shown rounded ("about 400 m").
+
+## Refresh the places
+
+1. Run `python scripts/fetch_osm_places.py` (host Python, internet). It makes one Overpass request around the area's localities file and rewrites the JSON, one place per line.
+2. Review the diff (new kinds need their words in the copy deck: `place.kind.*`, and `place.near.*` for the kinds a home's page names).
+3. Commit it. Nothing to load: the next start of the web process reads the new file.

@@ -20,14 +20,16 @@ from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.http import HttpRequest, HttpResponse
-from django.shortcuts import render
+from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.utils.cache import add_never_cache_headers, patch_vary_headers
 from django.utils.csp import CSP
 from django.views.decorators.http import require_safe
 
 from apps.core.icons import svg
 from apps.core.words import DEFAULT_LANGUAGE, LANGUAGES, t
-from apps.listings.models import Bhk, Listing, ListingType, TenantType
+from apps.listings.models import Bhk, Listing, ListingType, Locality, TenantType
+from apps.seeker import around
 from apps.seeker import search as finder
 from apps.seeker.area_map import draw_overview
 from apps.seeker.page import home_page
@@ -135,6 +137,14 @@ def common_words(request: HttpRequest, lang: str) -> dict:
         "switch_words": t("common.lang_switch", lang),
         "help_words": t("common.help", lang),
         "help": help_links(lang),
+        # The way around the website: in the top bar on a wide screen, and at a page's foot.
+        "nav": {
+            "find": t("seeker.nav.find", lang),
+            "around": t("seeker.nav.around", lang),
+            "about": t("seeker.foot.about", lang),
+            "credit": t("map.credit", lang),
+        },
+        "osm_copyright": OSM_COPYRIGHT,
         # Icons the templates draw by name (the tags and buttons carry their own).
         "icons": {
             "translate": svg("translate"),
@@ -175,6 +185,8 @@ def common_words(request: HttpRequest, lang: str) -> dict:
             "unticked": svg("radio_button_unchecked"),
             "done": svg("task_alt"),
             "stop": svg("block"),
+            # The area and what is around it (Session 021).
+            "around": svg("explore"),
         },
     }
 
@@ -246,11 +258,26 @@ def home(request: HttpRequest, public_id: str) -> HttpResponse:
             "map_note": t("seeker.map.note", lang),
             "map_credit": t("map.credit", lang),
             "report": t("listing.report", lang),
+            "section_near": t("listing.section.near", lang),
+            "near_note": t("listing.near_note", lang),
+            "not_checked": t("place.not_checked", lang),
+            "more_area": t("listing.more_area", lang),
         },
-        osm_copyright=OSM_COPYRIGHT,
+        # Public places near the home's masked point (OpenStreetMap; never from the pin).
+        near=around.near_home(listing.home, lang),
+        area_href=_area_href(listing.home.locality),
     )
     response = render(request, "seeker/home.html", context)
     return _finish(request, response, lang, chosen)
+
+
+def _area_href(locality: Locality) -> str:
+    """The area page of a home's locality: the pilot area, or one of its parts; "" otherwise."""
+    if locality.slug == around.PILOT_AREA:
+        return "/around/"
+    if locality.parent is not None and locality.parent.slug == around.PILOT_AREA:
+        return f"/around/{locality.slug}/"
+    return ""
 
 
 # --- Search (P4-I02, ADR-0009 §2.9): plain GET forms, no script --------------------------------
@@ -305,7 +332,54 @@ def find(request: HttpRequest) -> HttpResponse:
         keep={k: v for k, v in s.params().items() if k in ("deposit", "who", "area")},
         show=t("seeker.start.show", lang),
         promise=t("seeker.start.promise", lang),
+        **_start_extras(lang),
     )  # fmt: skip
+
+
+# The kinds of places the start page names (the area page shows every kind).
+START_TILES = ("metro", "bus", "hospital", "pharmacy", "school", "grocery", "park", "stay")
+HOW_STEPS = (("find", "signpost"), ("ask", "update"), ("call", "call"))
+
+
+def _start_extras(lang: str) -> dict:
+    """Under the three questions: how To-Let works, the homes on the area's drawing, and the
+    public places around (OpenStreetMap). Each is true with no home at all, so the first page
+    is never empty; none of it is a home we show."""
+    root = around.pilot_area()
+    rent = finder.Search()
+    homes = list(rent.homes().select_related("home__locality__parent")) if root else []
+    spots = [
+        (point, radius, f"/homes/?{rent.query(area=locality, page=1)}", finder.homes_words(n, lang))
+        for point, n, locality, radius in finder.cells(homes)
+    ]
+    drawing = draw_overview(root, spots)
+    slugs = around.area_slugs(root) if root else None
+    tiles = [g for g in around.groups(slugs, lang, first=0) if g.kind in START_TILES]
+    return {
+        "how": {
+            "title": t("seeker.how.title", lang),
+            "steps": [
+                {
+                    "svg": svg(icon),
+                    "title": t(f"seeker.how.{key}_title", lang),
+                    "body": t(f"seeker.how.{key}_body", lang),
+                }
+                for key, icon in HOW_STEPS
+            ],
+        },
+        "drawing": drawing,
+        "map_title": t("seeker.start.map_title", lang),
+        "map_note": t("seeker.map.note", lang) if spots else "",
+        "sectors_note": t("seeker.map.sectors", lang) if drawing and drawing.labels else "",
+        "map_words": t("seeker.results.map", lang),
+        "map_href": f"/homes/map/?{rent.query(page=1)}" if spots else "",
+        "map_credit": t("map.credit", lang),
+        "tiles": tiles,
+        "around_title": t("seeker.nav.around", lang),
+        "around_intro": t("seeker.around.intro", lang),
+        "see_all": t("seeker.around.see_all", lang),
+        "not_checked": t("place.not_checked", lang),
+    }
 
 
 @require_safe
@@ -429,12 +503,70 @@ def results_map(request: HttpRequest) -> HttpResponse:
         }
         for area, found in sorted(by_area.items(), key=lambda item: item[0].name)
     ]
+    drawing = draw_overview(root, spots)
     return _search_page(
         request, "seeker/results_map.html", lang, chosen,
         **_results_words(s, lang, len(homes), "map"),
-        drawing=draw_overview(root, spots),
+        drawing=drawing,
+        sectors_note=t("seeker.map.sectors", lang) if drawing and drawing.labels else "",
         area_links=area_links,
         map_note=t("seeker.map.note", lang),
         map_credit=t("map.credit", lang),
         osm_copyright=OSM_COPYRIGHT,
+    )  # fmt: skip
+
+
+# --- Around the area (Session 021, D-52): public places from OpenStreetMap ---------------------
+@require_safe
+def around_area(request: HttpRequest, area: str | None = None) -> HttpResponse:
+    """What is around the pilot area, or around one of its parts: metro stations, bus stops,
+    hospitals, schools, shops, parks, PGs. OpenStreetMap's public data (ODbL, credited), shipped
+    as a file: no query for the places, nothing personal, and not homes on To-Let. A wrong
+    address goes to the whole area's page (never a dead end), in the language chosen."""
+    lang, chosen = choose_language(request)
+    root = around.pilot_area()
+    here = root
+    if area is not None:
+        here = None
+        if root is not None and area != root.slug:
+            here = Locality.objects.filter(slug=area, parent=root, is_active=True).first()
+        if here is None:
+            target = reverse("seeker-around") + (f"?lang={lang}" if chosen else "")
+            return _finish(request, redirect(target), lang, chosen)
+    parts = list(root.children.filter(is_active=True).order_by("name")) if root else []
+    whole = here is None or here == root
+    slugs = None if root is None else ({here.slug} if not whole else around.area_slugs(root))
+    search = finder.Search(area=None if whole else here)
+    chips = [{"href": "/around/", "text": t("seeker.around.all", lang), "on": whole}]
+    chips += [
+        {
+            "href": f"/around/{part.slug}/",
+            # "HSR Layout Sector 2" -> "Sector 2": the page's title names the layout already.
+            "text": part.name.removeprefix(root.name).strip() or part.name,
+            "on": part == here,
+        }
+        for part in parts
+    ]
+    drawing = draw_overview(root, [], chosen=here)
+    return _search_page(
+        request, "seeker/around.html", lang, chosen,
+        # The whole area in the deck's words (as in the top bar); a part by its map name.
+        title=(
+            t("seeker.nav.around", lang) if whole
+            else t("seeker.around.title", lang, area=here.name)
+        ),
+        intro=t("seeker.around.intro", lang),
+        pick=t("seeker.around.pick", lang),
+        chips=chips if parts else [],
+        drawing=drawing,
+        sectors_note=t("seeker.map.sectors", lang) if drawing and drawing.labels else "",
+        groups=around.groups(slugs, lang),
+        none=t("seeker.around.none", lang),
+        not_checked=t("place.not_checked", lang),
+        map_credit=t("map.credit", lang),
+        homes_words=(
+            t("seeker.around.homes", lang, area=here.name) if here
+            else t("seeker.start.show", lang)
+        ),
+        homes_href=f"/homes/?{search.query(page=1)}",
     )  # fmt: skip

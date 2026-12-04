@@ -59,6 +59,9 @@ urlpatterns = [
         phone_views.stop_search,
         name="seeker-stop-search",
     ),
+    # What is around the pilot area and its parts: public places from OpenStreetMap (D-52).
+    path("around/", seeker_views.around_area, name="seeker-around"),
+    path("around/<slug:area>/", seeker_views.around_area, name="seeker-around-area"),
     path("robots.txt", seeker_views.robots_txt, name="robots-txt"),
     path(settings.ADMIN_URL, admin.site.urls),
 ]

@@ -71,6 +71,9 @@ ROUTES: dict[str, str] = {
     "seeker-find-more": OPEN,
     "seeker-results": OPEN,  # only homes seekers may see; no personal data
     "seeker-map": OPEN,  # circles at masked points, never a pin
+    # Public places from OpenStreetMap (D-52): a shipped file, no homes, nothing personal.
+    "seeker-around": OPEN,
+    "seeker-around-area": OPEN,  # a part of the area; any other address: back to the whole
     "robots-txt": OPEN,  # never names the back office's address
     "seeker-contact": SEEKER_CODE,  # F2-06; F2-08 (the number) only to a signed-in seeker
     "seeker-contact-code": SEEKER_CODE,  # F2-07: the code; the only page with a script
@@ -123,6 +126,7 @@ SAMPLE_KWARGS = {
     "listing_id": "abc123def456",
     "media_id": "abc123def456",
     "what": "original",
+    "area": "no-such-area",
 }
 UNSAFE = ("post", "put", "patch", "delete")
 
@@ -438,7 +442,8 @@ def test_seekers_pages_run_no_script_at_all():
     # Drawn on the server (ADR-0009): stricter than the staff pages, nothing may run.
     listing = make_listing_in(PublicationState.PUBLISHED)
     pages = [url_of(n) for n in ("seeker-home", "seeker-find", "seeker-find-more",
-                                 "seeker-results", "seeker-map")]  # fmt: skip
+                                 "seeker-results", "seeker-map", "seeker-around",
+                                 "seeker-around-area")]  # fmt: skip
     for url in (*pages, reverse("seeker-home", args=[listing.public_id])):
         policy = APIClient().get(url)["Content-Security-Policy"]
         rules = {part.split()[0]: part.split()[1:] for part in policy.split(";") if part.strip()}
