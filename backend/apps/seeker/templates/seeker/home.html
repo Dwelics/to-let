@@ -50,6 +50,14 @@
       {% for line in page.explain %}<p class="p">{{ line }}</p>{% endfor %}
     </details>
     <div class="fact">{{ icons.person }}<span>{{ page.lister }}</span></div>
+    {# Save (in this browser, no account) and Share on WhatsApp (ADR-0010 D-54). #}
+    <div class="links save-share">
+      <form method="post" action="{% url 'seeker-save' home_public_id %}">
+        {% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}">
+        <button class="btn-link" type="submit" aria-pressed="{% if saved %}true{% else %}false{% endif %}">{% if saved %}{{ icons.saved_on }}<span>{{ words.saved }}</span>{% else %}{{ icons.saved_nav }}<span>{{ words.save }}</span>{% endif %}</button>
+      </form>
+      <a class="btn-link" href="{{ share_href }}" rel="noopener noreferrer">{{ icons.share }}<span>{{ words.share }}</span></a>
+    </div>
     {# A wide screen shows the buttons here, in the box of facts; a phone shows the bar at the bottom. #}
     <div class="wide-only actions" data-exempt>
       {% for action in page.actions %}<a class="btn {{ action.style }}" href="{{ action.href }}">{{ action.svg }}<span>{{ action.text }}</span></a>

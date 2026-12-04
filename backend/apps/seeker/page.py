@@ -13,9 +13,11 @@ the owner's number only through the phone-code flow (P4-I04).
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
+from urllib.parse import quote, urlencode
 
 from django.core.cache import cache
 from django.db.models import Q
@@ -60,6 +62,9 @@ HOME_TYPE_ICONS = {
     HomeType.OTHER: "house",
 }
 TENANT_ICONS = {"family": "family_restroom", "bachelor_men": "person", "bachelor_women": "person"}
+# A sample home drawn for demo mode (ADR-0010 D-55, D-57): marked as one wherever it shows.
+DEMO_SOURCE = "demo"
+AMOUNT = re.compile(r"₹[0-9,]+")
 
 
 @dataclass(frozen=True)
@@ -114,6 +119,7 @@ class Page:
     locality: str
     area: AreaMap | None
     actions: list[dict] = field(default_factory=list)
+    demo: bool = False  # a sample home (demo mode, ADR-0010 D-55)
 
 
 def public_link(media: ListingMedia, copy: str) -> str | None:
@@ -175,6 +181,83 @@ def has_consent(listing: Listing, purpose: str) -> bool:
         .filter(Q(listing=listing) | Q(listing__isnull=True))
         .exists()
     )
+
+
+def channels_of(listings: list[Listing]) -> dict[int, tuple[bool, bool]]:
+    """`has_consent` for calls and WhatsApp of many listings in one query: {listing pk: (call,
+    WhatsApp)} (Watch draws 8 homes at once, ADR-0010 D-53)."""
+    purposes = (ConsentPurpose.CONTACT_CALL, ConsentPurpose.CONTACT_WHATSAPP)
+    listers = {listing.lister_id for listing in listings if listing.lister_id}
+    yeses = set(
+        ConsentRecord.objects.active()
+        .filter(lister_id__in=listers, purpose__in=purposes)
+        .filter(Q(listing__in=listings) | Q(listing__isnull=True))
+        .values_list("lister_id", "listing_id", "purpose")
+    )
+    found = {}
+    for listing in listings:
+        call, whatsapp = (
+            any((listing.lister_id, where, purpose) in yeses for where in (listing.pk, None))
+            for purpose in purposes
+        )
+        found[listing.pk] = (call, whatsapp)
+    return found
+
+
+def contact_actions(listing: Listing, lang: str, *, call: bool, whatsapp: bool) -> list[dict]:
+    """The buttons (D-19, D-26): only the channels the owner said yes to; the first is the main
+    one. Each opens the phone code, then the number (P4-I04, apps/seeker/phone_views.py)."""
+    _lister, call_words = lister_words(listing, lang)
+    contact = f"/homes/{listing.public_id}/contact/"
+    buttons = []
+    if call:
+        buttons.append(("call", call_words, "btn-call", f"{contact}?via=call"))
+    if whatsapp:
+        style = "" if buttons else "btn-primary"
+        buttons.append(("chat", t("listing.whatsapp", lang), style, f"{contact}?via=whatsapp"))
+    if not buttons:  # the owner allowed no number: we connect them ourselves
+        buttons.append(("support_agent", t("help.title", lang), "btn-primary", "#help"))
+    return [
+        {"svg": svg(icon), "text": text, "style": style, "href": href, "main": n == 0}
+        for n, (icon, text, style, href) in enumerate(buttons)
+    ]
+
+
+def share_title(listing: Listing, lang: str) -> str:
+    """ "2 BHK in HSR Layout Sector 2 · ₹22,000 a month": the page's title, the WhatsApp
+    preview's title and the start of a shared message."""
+    price, _more = price_lines(listing, lang)
+    bhk = t(f"choice.bhk.{listing.home.bhk}", lang)
+    return t("listing.share_title", lang, bhk=bhk, area=listing.home.locality.name, price=price)
+
+
+def share_href(title: str, address: str, lang: str) -> str:
+    """Share on WhatsApp with no script and no account (ADR-0010 D-54): wa.me opens the app with
+    the words and the home's address typed, and the person picks who gets it."""
+    words = f"{t('share.text', lang, home=title)} {address}"
+    return "https://wa.me/?" + urlencode({"text": words}, quote_via=quote)
+
+
+def split_amount(words: str) -> tuple[str, str, str]:
+    """ "₹22,000 a month" -> ("", "₹22,000", " a month"), so the amount can be drawn bigger in
+    either language ("ತಿಂಗಳಿಗೆ ₹22,000" -> ("ತಿಂಗಳಿಗೆ ", "₹22,000", ""))."""
+    found = AMOUNT.search(words)
+    if found is None:
+        return words, "", ""
+    return words[: found.start()], found.group(), words[found.end() :]
+
+
+def area_name(locality) -> str:
+    """ "HSR Layout Sector 2" -> "Sector 2" when its parent's name comes first (as on the area
+    page); any other name as it is."""
+    parent = locality.parent
+    if parent is not None and locality.name.startswith(parent.name):
+        return locality.name.removeprefix(parent.name).strip() or locality.name
+    return locality.name
+
+
+def is_demo(listing: Listing) -> bool:
+    return listing.source == DEMO_SOURCE
 
 
 def availability(listing: Listing, lang: str, today) -> str:

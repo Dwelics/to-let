@@ -7,5 +7,7 @@
   <p class="p">{{ body }}</p>
 {% endblock %}
 {% block bottom %}
-  <a class="btn btn-primary" href="#help" data-main>{{ icons.support_agent }}<span>{{ ask }}</span></a>
+  <a class="btn btn-primary" href="/" data-main>{{ icons.play }}<span>{{ see_free }}</span></a>
+  <a class="btn" href="{% url 'seeker-tell-me' %}">{{ icons.bell }}<span>{{ alert }}</span></a>
+  <a class="btn-link" href="#help">{{ icons.support_agent }}<span>{{ ask }}</span></a>
 {% endblock %}

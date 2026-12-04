@@ -7,10 +7,9 @@ from django.urls import include, path
 from apps.accounts.staff_signin import AdminSignInForm
 from apps.capture import views as team_views
 from apps.core import views as core_views
-from apps.core.start_page import start_page
 from apps.demo import views as demo_views
 from apps.review import views as review_views
-from apps.seeker import phone_views
+from apps.seeker import phone_views, watch_views
 from apps.seeker import views as seeker_views
 
 # The Django admin is the team's ops console (P3-I07, ADR-0006).
@@ -20,9 +19,13 @@ admin.site.index_title = "Ops console"
 # Its sign-in shares the team pages' guess limits (P3-I19).
 admin.site.login_form = AdminSignInForm
 
+# Friendly error pages in the website's look (ADR-0010); the API keeps its JSON.
+handler404 = "apps.seeker.errors.page_not_found"
+handler500 = "apps.seeker.errors.server_error"
+
 urlpatterns = [
-    # On a laptop (DEBUG on): one link per screen. Elsewhere 404 until the seeker website (P4).
-    path("", start_page, name="start"),
+    # The seeker website starts here: homes as reels you swipe (ADR-0010 D-53).
+    path("", watch_views.watch_page, name="seeker-watch"),
     path("healthz", core_views.healthz, name="healthz"),
     path("readyz", core_views.readyz, name="readyz"),
     # JSON API for the app and the website (contract: docs/data-model-v1.md §6).
@@ -61,6 +64,9 @@ urlpatterns = [
         name="seeker-stop-search",
     ),
     # What is around the pilot area and its parts: public places from OpenStreetMap (D-52).
+    # Saved homes, kept in the visitor's own browser: no account (ADR-0010 D-54).
+    path("saved/", watch_views.saved_list, name="seeker-saved"),
+    path("saved/<slug:public_id>/", watch_views.save, name="seeker-save"),
     path("around/", seeker_views.around_area, name="seeker-around"),
     path("around/<slug:area>/", seeker_views.around_area, name="seeker-around-area"),
     # Demo mode only (ADR-0010 D-55): everyone on one page, one-tap sign-in (404 otherwise).

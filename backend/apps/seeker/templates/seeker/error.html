@@ -1,0 +1,12 @@
+{% extends "seeker/base.html" %}
+{% block title %}{{ title }} · To-Let{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block screen_id %}{{ screen }}{% endblock %}
+{% block content %}
+  <h1 class="title">{{ title }}</h1>
+  <p class="p">{{ body }}</p>
+{% endblock %}
+{% block bottom %}
+  <a class="btn btn-primary" href="{{ go_href }}" data-main>{{ icons.forward }}<span>{{ go }}</span></a>
+  <a class="btn-link" href="#help">{{ icons.support_agent }}<span>{{ help_words }}</span></a>
+{% endblock %}

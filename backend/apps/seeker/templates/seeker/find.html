@@ -8,7 +8,7 @@
     <div class="hero-main">
       <h1 class="title">{{ title }}</h1>
       {# A plain GET form (ADR-0009 §2.9): the answer is an address, /homes/?type=…&bhk=…&max=… #}
-      <form id="find" class="find" method="get" action="{% url 'seeker-results' %}">
+      <form id="find" class="find" method="get" action="{{ find_action }}">
         {% include "seeker/parts/chips.html" with label=kind_label chips=kinds %}
         {% include "seeker/parts/chips.html" with label=size_label chips=sizes %}
         {# One question: the budget chips follow rent or lease (CSS :has(); older browsers show both). #}

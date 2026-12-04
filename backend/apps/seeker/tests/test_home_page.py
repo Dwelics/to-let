@@ -488,7 +488,7 @@ def test_the_page_runs_no_script_and_keeps_to_a_strict_policy(settings):
     assert rules["img-src"] == ["'self'", "https://media.example.test"]
     assert rules["media-src"] == ["https://media.example.test"]
     assert rules["frame-ancestors"] == ["'none'"]
-    assert rules["form-action"] == ["'none'"]
+    assert rules["form-action"] == ["'self'"]  # Save, to our own address (ADR-0010 D-54)
     assert "<script" not in text(response)
     assert "style=" not in text(response)
 

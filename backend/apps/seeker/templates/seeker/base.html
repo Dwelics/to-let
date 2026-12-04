@@ -16,13 +16,14 @@
 {% if demo_mode %}<div class="demo-ribbon" role="note" lang="{{ lang }}">{{ demo_ribbon }}</div>{% endif %}
 <div class="screen{% block screen_class %} narrow{% endblock %}" lang="{{ lang }}" data-kind="{% block kind %}app{% endblock %}" data-scroll="1" data-screen="{% block screen_id %}{% endblock %}">
   <header class="topbar">
-    {% block topstart %}<a class="brand" href="{% url 'seeker-find' %}" lang="en"><svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect class="tile" width="32" height="32" rx="8"/><path class="roof" d="M16 6.5 5.5 15h3v9.5h5.25V18h4.5v6.5h5.25V15h3z"/></svg><span class="wordmark">To-Let</span></a>{% endblock %}
+    {% block topstart %}<a class="brand" href="/" lang="en"><svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect class="tile" width="32" height="32" rx="8"/><path class="roof" d="M16 6.5 5.5 15h3v9.5h5.25V18h4.5v6.5h5.25V15h3z"/></svg><span class="wordmark">To-Let</span></a>{% endblock %}
     <div class="grow"></div>
     {# On a wide screen only (hidden on a phone, so not one of its targets). #}
     <nav class="topnav" aria-label="To-Let" data-exempt>
       <a class="tb-btn" href="{% url 'seeker-find' %}">{{ icons.search }}<span>{{ nav.find }}</span></a>
       <a class="tb-btn" href="{% url 'seeker-around' %}">{{ icons.around }}<span>{{ nav.around }}</span></a>
     </nav>
+    <a class="tb-btn" href="{% url 'seeker-saved' %}" data-saved-nav aria-label="{{ nav.saved }}">{{ icons.saved_nav }}<span>{{ nav.saved }}</span></a>
     <a class="tb-btn" href="{{ switch_href }}" hreflang="{% if lang == 'en' %}kn{% else %}en{% endif %}" data-lang-switch>{{ icons.translate }}<span>{{ switch_words }}</span></a>
     <a class="tb-btn" href="#help" data-help>{{ icons.help }}<span>{{ help_words }}</span></a>
   </header>
@@ -38,7 +39,9 @@
     </div>
     {# Not a second <nav>: the top bar's is the page's one way around (no two landmarks with one name). #}
     <div class="foot-links">
+      <a class="btn-link" href="/">{{ icons.play }}<span>{{ nav.watch }}</span></a>
       <a class="btn-link" href="{% url 'seeker-find' %}">{{ icons.search }}<span>{{ nav.find }}</span></a>
+      <a class="btn-link" href="{% url 'seeker-saved' %}">{{ icons.saved_nav }}<span>{{ nav.saved }}</span></a>
       <a class="btn-link" href="{% url 'seeker-around' %}">{{ icons.around }}<span>{{ nav.around }}</span></a>
       <a class="btn-link" href="#help">{{ icons.help }}<span>{{ help_words }}</span></a>
     </div>

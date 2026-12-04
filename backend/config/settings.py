@@ -329,6 +329,8 @@ TEAM_HELP_PHONE = env_str("TEAM_HELP_PHONE", "")
 TEAM_MAP_TILES = env_str("TEAM_MAP_TILES", "https://tile.openstreetmap.org/{z}/{x}/{y}.png")
 
 # --- The seeker website (P4, ADR-0009) ---------------------------------------------------
+# A form sent from a page open too long: a friendly "Please try again" (ADR-0010).
+CSRF_FAILURE_VIEW = "apps.seeker.errors.csrf_failure"
 # The number behind "Help" on seekers' pages (call + WhatsApp). Empty = the team app's number;
 # both empty = Help shows only our hours.
 SEEKER_HELP_PHONE = env_str("SEEKER_HELP_PHONE", "") or TEAM_HELP_PHONE

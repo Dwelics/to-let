@@ -62,7 +62,12 @@ REVIEW = "review"  # reviewers
 DEMO = "demo"
 
 ROUTES: dict[str, str] = {
-    "start": OPEN,  # links only, and only with DEBUG on (404 here: tests run without DEBUG)
+    # Watch at "/" (ADR-0010 D-53): only homes seekers may see; its one script is our own file.
+    "seeker-watch": OPEN,
+    # Saved homes (D-54): public ids in a signed cookie, nothing personal; Save is a POST
+    # with the CSRF token.
+    "seeker-saved": OPEN,
+    "seeker-save": OPEN,
     "healthz": OPEN,
     "readyz": OPEN,
     "team-app": OPEN,
@@ -167,6 +172,7 @@ SEEKER_FORM_METHODS = {
     "seeker-my-searches": ["get"],
     "seeker-stop-search": ["post"],
     "demo-try": ["get"],
+    "seeker-save": ["post"],
     "demo-sign-in": ["post"],
 }
 
@@ -474,8 +480,20 @@ def test_seekers_pages_run_no_script_at_all():
         assert "'unsafe-inline'" not in policy, url
 
 
-def test_only_the_code_page_runs_a_script_and_only_our_own_file():
-    # ADR-0009 §2.10: WebOTP needs a few lines of script; nothing inline, nothing from others.
+def test_only_the_code_page_and_watch_run_a_script_and_only_our_own_file():
+    # ADR-0009 §2.10: WebOTP needs a few lines of script; ADR-0010 D-53: Watch plays the home in
+    # view and saves without a reload. Nothing inline, nothing from others, nowhere else.
+    make_listing_in(PublicationState.PUBLISHED)
+    watch = Client().get(url_of("seeker-watch"))
+    rules = {
+        part.split()[0]: part.split()[1:]
+        for part in watch["Content-Security-Policy"].split(";")
+        if part.strip()
+    }
+    assert rules["default-src"] == ["'none'"]
+    assert rules["script-src"] == ["'self'"]
+    assert rules["connect-src"] == ["'self'"]
+    assert "'unsafe-inline'" not in watch["Content-Security-Policy"]
     for name in routes(SEEKER_CODE):
         if "post" not in methods_of(name) or "get" not in methods_of(name):
             continue

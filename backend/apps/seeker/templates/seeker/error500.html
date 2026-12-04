@@ -1,0 +1,21 @@
+{% load static %}<!doctype html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>{{ title }} · To-Let</title>
+<link rel="stylesheet" href="{% static 'team/team.css' %}">
+<link rel="stylesheet" href="{% static 'seeker/seeker.css' %}">
+</head>
+{# Sorry, our side broke (500): nothing here can fail again (no database, no session). #}
+<body>
+<div class="screen narrow" lang="{{ lang }}" data-kind="app" data-screen="E-500">
+  <main class="content">
+    <h1 class="title">{{ title }}</h1>
+    <p class="p">{{ body }}</p>
+  </main>
+  <footer class="bottom"><a class="btn btn-primary" href="/" data-main><span>{{ again }}</span></a></footer>
+</div>
+</body>
+</html>

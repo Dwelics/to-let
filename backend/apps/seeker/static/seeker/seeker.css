@@ -576,3 +576,17 @@ a.chip { text-decoration: none; }
 .demo-how { margin-top: 0.75rem; }
 .demo-dev { margin-top: 1rem; }
 .demo-code { font-size: 1.375rem; letter-spacing: 0.08em; }
+
+/* Watch and the saved homes (ADR-0010 D-53, D-54). */
+.topbar .wordmark { white-space: nowrap; }
+.card-link { color: inherit; text-decoration: none; }
+.card-link:hover { text-decoration: underline; }
+.save-share { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
+.save-share form { margin: 0; }
+.gone-card .card-body { gap: 0.25rem; }
+/* A narrow phone: the Saved button keeps its heart, its word stays for screen readers only. */
+@media (max-width: 26rem) {
+  [data-saved-nav] span {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+}

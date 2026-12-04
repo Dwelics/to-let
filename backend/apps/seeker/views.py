@@ -32,7 +32,8 @@ from apps.listings.models import Bhk, Listing, ListingType, Locality, TenantType
 from apps.seeker import around
 from apps.seeker import search as finder
 from apps.seeker.area_map import draw_overview
-from apps.seeker.page import home_page
+from apps.seeker.page import home_page, share_href, share_title
+from apps.seeker.saved import saved_ids
 
 LANG_COOKIE = "lang"
 LANG_COOKIE_AGE = 365 * 24 * 3600
@@ -44,7 +45,9 @@ def _origin(url: str) -> str | None:
     return f"{parts.scheme}://{parts.netloc}" if parts.scheme and parts.netloc else None
 
 
-def seeker_csp(forms: bool = False, script: bool = False) -> dict[str, list[str]]:
+def seeker_csp(
+    forms: bool = False, script: bool = False, fetch: bool = False
+) -> dict[str, list[str]]:
     """No script, no frame, no fetch: our stylesheets, and pictures and the video from our
     storage (the links point there, ADR-0004). Forms only where a page has one (the search's
     GET forms, P4-I02; the phone code, P4-I04), and only to our own address. Script only on the
@@ -62,6 +65,8 @@ def seeker_csp(forms: bool = False, script: bool = False) -> dict[str, list[str]
     }
     if script:
         policy["script-src"] = [CSP.SELF]
+    if fetch:  # Watch's Save without a reload (ADR-0010 D-54): our own address only
+        policy["connect-src"] = [CSP.SELF]
     return policy
 
 
@@ -103,9 +108,12 @@ def _finish(
     forms: bool = False,
     *,
     script: bool = False,
+    fetch: bool = False,
     private: bool = False,
 ) -> HttpResponse:
-    response._csp_config = seeker_csp(forms, script)  # read by ContentSecurityPolicyMiddleware
+    response._csp_config = seeker_csp(
+        forms, script, fetch
+    )  # read by ContentSecurityPolicyMiddleware
     if private:
         # A phone number is on the page (the seeker's own, or the owner's): never kept by the
         # browser's cache or anything in between (P4-I04).
@@ -141,6 +149,8 @@ def common_words(request: HttpRequest, lang: str) -> dict:
         "demo_ribbon": t("seeker.demo.ribbon", lang),
         # The way around the website: in the top bar on a wide screen, and at a page's foot.
         "nav": {
+            "watch": t("seeker.nav.watch", lang),
+            "saved": t("seeker.nav.saved", lang),
             "find": t("seeker.nav.find", lang),
             "around": t("seeker.nav.around", lang),
             "about": t("seeker.foot.about", lang),
@@ -189,6 +199,8 @@ def common_words(request: HttpRequest, lang: str) -> dict:
             "stop": svg("block"),
             # The area and what is around it (Session 021).
             "around": svg("explore"),
+            # Watch and the saved homes (ADR-0010 D-53, D-54).
+            "saved_nav": svg("favorite"),
         },
     }
 
@@ -207,6 +219,7 @@ ROBOTS = "\n".join(
         "Disallow: /my-searches/",
         # The demo page (demo mode only, ADR-0010).
         "Disallow: /demo/",
+        "Disallow: /saved/",
         "",
     ]
 )
@@ -219,6 +232,9 @@ def gone(request: HttpRequest, lang: str, chosen: bool) -> HttpResponse:
         title=t("seeker.gone.title", lang),
         body=t("seeker.gone.body", lang),
         ask=t("seeker.gone.ask", lang),
+        # The way on: the homes free now, first (ADR-0010; old WhatsApp links land here).
+        see_free=t("seeker.see_free", lang),
+        alert=t("seeker.empty.alert", lang),
     )
     response = render(request, "seeker/gone.html", context, status=404)
     return _finish(request, response, lang, chosen)
@@ -244,8 +260,12 @@ def home(request: HttpRequest, public_id: str) -> HttpResponse:
     context = common_words(request, lang)
     page = home_page(listing, lang)
     canonical = request.build_absolute_uri(request.path)
+    context["icons"].update(saved_on=svg("favorite.fill"), share=svg("share"))
     context.update(
         page=page,
+        home_public_id=listing.public_id,
+        saved=listing.public_id in saved_ids(request),
+        share_href=share_href(share_title(listing, lang), canonical, lang),
         canonical=canonical,
         alternates=[(code, f"{canonical}?lang={code}") for code in LANGUAGES],
         og_locale="kn_IN" if lang == "kn" else "en_IN",
@@ -266,13 +286,16 @@ def home(request: HttpRequest, public_id: str) -> HttpResponse:
             "near_note": t("listing.near_note", lang),
             "not_checked": t("place.not_checked", lang),
             "more_area": t("listing.more_area", lang),
+            "save": t("save.button", lang),
+            "saved": t("save.done", lang),
+            "share": t("share.button", lang),
         },
         # Public places near the home's masked point (OpenStreetMap; never from the pin).
         near=around.near_home(listing.home, lang),
         area_href=_area_href(listing.home.locality),
     )
     response = render(request, "seeker/home.html", context)
-    return _finish(request, response, lang, chosen)
+    return _finish(request, response, lang, chosen, forms=True)
 
 
 def _area_href(locality: Locality) -> str:
@@ -323,6 +346,8 @@ def find(request: HttpRequest) -> HttpResponse:
     }
     return _search_page(
         request, "seeker/find.html", lang, chosen,
+        # From Watch's filter pill: "Show homes" goes back to Watch (ADR-0010 D-53).
+        find_action="/" if request.GET.get("view") == "watch" else reverse("seeker-results"),
         title=t("seeker.start.title", lang),
         kind_label=t("ask.rent_or_lease", lang),
         kinds=_chips("type", kinds, s.listing_type),
