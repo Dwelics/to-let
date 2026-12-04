@@ -99,6 +99,8 @@ def test_a_tap_on_yes_shows_the_home(demo_on, waiting):
     assert "Yes, show it" in chat
     assert "Demo: the home is on To-Let now." in chat
     assert "Thank you! Your home is on To-Let now." in chat
+    # As on WhatsApp: the owner's answer first, then our reply to it.
+    assert chat.index('class="msg mine"') < chat.index("Thank you! Your home is on To-Let now.")
     assert 'name="text" value=""' in chat  # nothing waits for a yes any more
 
 
@@ -112,7 +114,10 @@ def test_typing_yes_and_the_code_shows_the_home(demo_on, waiting):
     assert Listing.objects.get(pk=waiting.listing_id).publication_state == (
         PublicationState.PUBLISHED
     )
-    assert "Demo: the home is on To-Let now." in text(client.get(chat_of(waiting)))
+    chat = text(client.get(chat_of(waiting)))
+    assert "Demo: the home is on To-Let now." in chat
+    # Thanked as for a tap, after the owner's words.
+    assert chat.index('class="msg mine"') < chat.index("Thank you! Your home is on To-Let now.")
 
 
 def test_a_wrong_code_is_said_and_changes_nothing(demo_on, waiting):

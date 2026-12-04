@@ -29,7 +29,7 @@ from django.views.decorators.http import require_http_methods
 
 from apps.accounts.models import User
 from apps.listings import owner_check
-from apps.listings.models import Lister
+from apps.listings.models import Lister, PublicationState
 from apps.outbox import messages
 from apps.outbox.models import Channel, InboundMessage, OutboxMessage
 from apps.outbox.service import enqueue
@@ -138,6 +138,9 @@ def handle(message: dict) -> str:
             # "YES <code>" from the owner's own number: a home a tenant or neighbour shared
             # (ADR-0011 D-62). Only that number counts; anything else is "wrong_number".
             outcome = said
+            asked = _question_for(text)
+            _thank(asked, said, message_id)  # as for a tap on "Yes, show it"
+            ours = ours or asked
         else:
             code = messages.answer_for(payload, text)
             if code and ours and ours.listing_id and ours.template in messages.OWNER_ASKS:
@@ -158,9 +161,39 @@ def _shared_answer(ours: OutboxMessage, payload: str, text: str, message_id: str
     if answer is None or post is None:
         return "ignored"
     outcome = posting.answer_from_button(post, answer, at=at)
-    if answer == messages.SHOW_IT and outcome != "already":
-        _reply(ours, messages.OWNER_SHARED_THANKS, message_id)
+    if answer == messages.SHOW_IT:
+        _thank(ours, outcome, message_id)
     return outcome
+
+
+# Our reply to the owner's yes about a shared home: true to where the home is now. It says
+# "on To-Let now" only when it is; otherwise a check comes first (a person, or the video).
+NO_THANKS = ("already", "unknown_code", "wrong_number", "ignored")
+SHOWN = ("shown", PublicationState.PUBLISHED)
+
+
+def _thank(asked: OutboxMessage | None, outcome: str, message_id: str) -> None:
+    if asked is None or outcome in NO_THANKS:
+        return
+    shown = outcome in SHOWN
+    _reply(
+        asked,
+        messages.OWNER_SHARED_THANKS if shown else messages.OWNER_SHARED_CHECKING,
+        message_id,
+    )
+
+
+def _question_for(text: str) -> OutboxMessage | None:
+    """Our question that a "YES <code>" answers (the newest, if we asked twice)."""
+    code = posting.code_in(text)
+    post = Post.objects.filter(code=code).first() if code else None
+    if post is None:
+        return None
+    return (
+        OutboxMessage.objects.filter(listing_id=post.listing_id, template__in=messages.SHARED_ASKS)
+        .order_by("-pk")
+        .first()
+    )
 
 
 def _reply(ours: OutboxMessage, template: str | None, message_id: str) -> None:

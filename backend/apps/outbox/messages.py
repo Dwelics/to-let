@@ -19,6 +19,7 @@ seeker_alert       seeker  whatsapp.alert.body      search, count, link, stop
 owner_shared       owner   whatsapp.shared.body     bhk, area, code
 owner_shared_again owner   whatsapp.shared2.body    bhk, area, code
 owner_shared_thanks owner  whatsapp.shared.thanks   (none)
+owner_shared_checking owner whatsapp.shared.checking (none)
 
 - Every message's params also hold `lang`: "en" or "kn", the language of the template to send
   (the owner's or the seeker's own language). It is not a placeholder.
@@ -37,6 +38,9 @@ owner_shared_thanks owner  whatsapp.shared.thanks   (none)
       not_free  whatsapp.shared.not_free  "Not free now"
       not_mine  whatsapp.shared.not_mine  "Not my home"
   The owner may also write "YES <code>" from their own number (apps/posting/service.py).
+  Either yes is answered: owner_shared_thanks when the home is shown at once,
+  owner_shared_checking when it is not shown yet (a check asks for a person, or the video is
+  still being made): never "it is on To-Let now" before it is.
 - Footer (owner_check, owner_check_again, owner_expired, seeker_alert): whatsapp.footer
   ("Reply STOP to stop these messages"); the webhook stops them when "STOP" comes back.
 - The sender must return the provider's message id (WhatsApp: messages[0].id, "wamid...."): a
@@ -96,7 +100,8 @@ SEEKER_ALERT = "seeker_alert"
 # A tenant or neighbour shared the owner's home (ADR-0011 D-62): is it yours, and free?
 OWNER_SHARED = "owner_shared"
 OWNER_SHARED_AGAIN = "owner_shared_again"
-OWNER_SHARED_THANKS = "owner_shared_thanks"
+OWNER_SHARED_THANKS = "owner_shared_thanks"  # the yes: shown at once
+OWNER_SHARED_CHECKING = "owner_shared_checking"  # the yes: shown after a check
 # The messages that ask an owner about a home: a button tapped on them is an answer.
 OWNER_ASKS = (OWNER_CHECK, OWNER_CHECK_AGAIN, OWNER_EXPIRED)
 SHARED_ASKS = (OWNER_SHARED, OWNER_SHARED_AGAIN)
@@ -143,6 +148,7 @@ KINDS: dict[str, MessageKind] = {
         STILL_WAITING,
     ),
     OWNER_SHARED_THANKS: MessageKind("whatsapp.shared.thanks"),
+    OWNER_SHARED_CHECKING: MessageKind("whatsapp.shared.checking"),
     SEEKER_ALERT: MessageKind(
         "whatsapp.alert.body",
         ("search", "count", "link", "stop"),

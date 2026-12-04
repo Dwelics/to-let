@@ -11,8 +11,8 @@ from apps.outbox import messages
 from apps.outbox.models import InboundMessage, MessageStatus, OutboxMessage
 from apps.outbox.senders import MemorySender
 from apps.outbox.tests.test_owner_answers import SECRET, TOKEN, post_signed
-from apps.posting.models import Contributor, Post
-from apps.posting.tests.helpers import OWNER_DIGITS, sent_shared
+from apps.posting.models import Contributor, Post, Standing
+from apps.posting.tests.helpers import OWNER_DIGITS, person, sent_shared
 
 pytestmark = pytest.mark.django_db
 
@@ -59,6 +59,22 @@ def our_question(post: Post) -> OutboxMessage:
     return question
 
 
+def replies() -> list[str]:
+    """Our answers to the owner's yes."""
+    answers = (messages.OWNER_SHARED_THANKS, messages.OWNER_SHARED_CHECKING)
+    ours = OutboxMessage.objects.filter(template__in=answers)
+    return list(ours.values_list("template", flat=True))
+
+
+def checked_poster():
+    """A poster with 2 strikes: the checks send each of their homes to a person first."""
+    poster = person()
+    Contributor.objects.create(
+        user=poster, phone_hash=poster.phone_hash, strikes=2, standing=Standing.CHECKED
+    )
+    return poster
+
+
 def state(post: Post) -> str:
     return Listing.objects.get(pk=post.listing_id).publication_state
 
@@ -84,6 +100,7 @@ def test_the_code_from_another_number_is_refused(area, whatsapp):
 
     assert outcome("wamid.in-1") == "wrong_number"
     assert state(post) == PublicationState.DRAFT
+    assert replies() == []  # nobody is thanked: the owner never said yes
 
 
 def test_yes_on_our_question_shows_the_home_and_thanks_the_owner(area, whatsapp):
@@ -96,6 +113,32 @@ def test_yes_on_our_question_shows_the_home_and_thanks_the_owner(area, whatsapp)
     assert state(post) == PublicationState.PUBLISHED
     thanks = OutboxMessage.objects.get(template=messages.OWNER_SHARED_THANKS)
     assert thanks.lister == question.lister
+
+
+def test_a_typed_yes_thanks_the_owner_as_a_tap_does(area, whatsapp):
+    post = sent_shared()
+    question = our_question(post)
+
+    post_signed(written(f"YES {post.code}"))
+
+    assert replies() == [messages.OWNER_SHARED_THANKS]
+    thanks = OutboxMessage.objects.get(template=messages.OWNER_SHARED_THANKS)
+    assert thanks.lister == question.lister
+    assert InboundMessage.objects.get(provider_message_id="wamid.in-1").reply_to == question
+
+
+@pytest.mark.parametrize("how", ["tap", "typed"])
+def test_a_home_a_person_checks_first_is_never_called_shown(area, whatsapp, how):
+    post = sent_shared(user=checked_poster())
+    question = our_question(post)
+
+    if how == "tap":
+        post_signed(tapped(question.provider_message_id, messages.SHOW_IT))
+    else:
+        post_signed(written(f"YES {post.code}"))
+
+    assert state(post) == PublicationState.SUBMITTED
+    assert replies() == [messages.OWNER_SHARED_CHECKING]
 
 
 def test_not_my_home_on_our_question_closes_it_with_a_strike(area, whatsapp):

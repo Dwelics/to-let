@@ -100,10 +100,10 @@ def _said(request: HttpRequest, lister: Lister) -> list[dict]:
     return list(request.session.get(SESSION_KEY, {}).get(str(lister.pk), []))
 
 
-def _remember(request: HttpRequest, lister: Lister, words: str, note: str) -> None:
+def _remember(request: HttpRequest, lister: Lister, words: str, note: str, at: datetime) -> None:
     kept = dict(request.session.get(SESSION_KEY, {}))
     rows = list(kept.get(str(lister.pk), []))
-    rows.append({"words": words[:200], "at": timezone.now().isoformat(), "note": note})
+    rows.append({"words": words[:200], "at": at.isoformat(), "note": note})
     kept[str(lister.pk)] = rows[-SAID_KEPT:]
     request.session[SESSION_KEY] = kept
 
@@ -271,6 +271,7 @@ def answer(request: HttpRequest) -> HttpResponse:
     if stop is not None:
         return stop
     listing, lister = _owner_of(request.POST.get("home", ""))
+    said_at = timezone.now()  # before our reply, which the answer may queue: the chat's order
     payload = request.POST.get("payload", "")
     typed = " ".join(request.POST.get("text", "").split())[:200]
     if payload:
@@ -287,5 +288,5 @@ def answer(request: HttpRequest) -> HttpResponse:
         said = typed
     else:
         return redirect(f"/demo/phone/?home={listing.public_id}")
-    _remember(request, lister, said, NOTES.get(outcome, "other"))
+    _remember(request, lister, said, NOTES.get(outcome, "other"), said_at)
     return redirect(f"/demo/phone/?home={listing.public_id}#end")
