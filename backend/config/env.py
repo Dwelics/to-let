@@ -7,6 +7,7 @@ variable stops startup with a clear message instead of failing later.
 
 from __future__ import annotations
 
+import json
 import os
 
 from django.core.exceptions import ImproperlyConfigured
@@ -57,3 +58,17 @@ def env_list(name: str, *, default: list[str] | None = None) -> list[str]:
     if raw is None:
         return list(default or [])
     return [item.strip() for item in raw.split(",") if item.strip()]
+
+
+def env_json(name: str, *, default: object) -> object:
+    """Return a JSON value (an object, a list, ...). Empty or missing = the default."""
+    raw = os.environ.get(name)
+    if raw is None or raw.strip() == "":
+        return default
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError as exc:
+        # The position only: the value itself may hold something private.
+        raise ImproperlyConfigured(
+            f"{name} must be JSON ({exc.msg} at line {exc.lineno}, column {exc.colno})."
+        ) from exc

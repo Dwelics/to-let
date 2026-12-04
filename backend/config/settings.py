@@ -3,24 +3,29 @@
 One settings file for every environment. Values that differ between laptops,
 staging and production (secrets, hosts, service addresses) come from
 environment variables; see .env.example in the repository root.
-DJANGO_ENV=production switches on HTTPS-only settings and refuses unsafe values
-(config/safety.py).
+DJANGO_ENV=production (the real site) and DJANGO_ENV=demo (a public showcase server) switch on
+HTTPS-only settings and refuse unsafe values (config/safety.py, ADR-0010 D-55).
 """
 
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
 
-from config.env import env_bool, env_int, env_list, env_str
-from config.safety import production_problems
+from config.env import env_bool, env_int, env_json, env_list, env_str
+from config.safety import server_problems, whatsapp_template_problems
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 # --- Environment -------------------------------------------------------------
+# dev = a laptop; test = CI and pytest; demo = a public showcase server; production = the pilot.
 DJANGO_ENV = env_str("DJANGO_ENV", "dev")
-if DJANGO_ENV not in {"dev", "test", "production"}:
-    raise ImproperlyConfigured(f"DJANGO_ENV must be dev, test or production, got {DJANGO_ENV!r}.")
+if DJANGO_ENV not in {"dev", "test", "demo", "production"}:
+    raise ImproperlyConfigured(
+        f"DJANGO_ENV must be dev, test, demo or production, got {DJANGO_ENV!r}."
+    )
 IS_PRODUCTION = DJANGO_ENV == "production"
+# A server (production or demo): HTTPS only, strong secrets, the production image (D-58).
+ON_SERVER = DJANGO_ENV in {"production", "demo"}
 
 SECRET_KEY = env_str("DJANGO_SECRET_KEY")
 DEBUG = env_bool("DJANGO_DEBUG", default=False)
@@ -132,6 +137,18 @@ USE_TZ = True
 # --- Static files ---------------------------------------------------------------
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+if ON_SERVER:
+    # The production image serves /static/ itself with WhiteNoise (D-58): the files are
+    # collected and gzipped when the image is built (backend/Dockerfile). Only on a server:
+    # the dev image has no WhiteNoise, and runserver serves the files on a laptop.
+    # No hashed file names (the manifest storage): the team app's modules import each other
+    # by their plain names (the phone's offline copy must match), and the vendored Leaflet
+    # files point to images and a source map we don't ship.
+    MIDDLEWARE.insert(1, "whitenoise.middleware.WhiteNoiseMiddleware")
+    STORAGES = {
+        "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+        "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
+    }
 
 # --- Object storage over the S3 API (dev: RustFS; production: R2/S3 at deploy) ---
 S3_ENDPOINT_URL = env_str("S3_ENDPOINT_URL", "")
@@ -156,13 +173,20 @@ if not PII_ENCRYPTION_KEYS:
 PII_HASH_KEY = env_str("PII_HASH_KEY")
 
 # --- Cache: DRF rate limits keep their counters here --------------------------------
-# Dev runs one process, so local memory is fine. Production must use a cache that every
+# Dev runs one process, so local memory is fine. A server must use a cache that every
 # worker shares (DatabaseCache costs ₹0; Redis later): with local memory each worker counts
 # separately, and a dummy cache switches rate limits off completely (config/safety.py).
+# So a server uses the database cache unless env says otherwise; its table is made at each
+# start (`createcachetable`, backend/docker/start.sh).
 CACHES = {
     "default": {
-        "BACKEND": env_str("DJANGO_CACHE_BACKEND", "django.core.cache.backends.locmem.LocMemCache"),
-        "LOCATION": env_str("DJANGO_CACHE_LOCATION", "tolet-dev"),
+        "BACKEND": env_str(
+            "DJANGO_CACHE_BACKEND",
+            "django.core.cache.backends.db.DatabaseCache"
+            if ON_SERVER
+            else "django.core.cache.backends.locmem.LocMemCache",
+        ),
+        "LOCATION": env_str("DJANGO_CACHE_LOCATION", "tolet_cache" if ON_SERVER else "tolet-dev"),
     }
 }
 
@@ -179,8 +203,10 @@ REST_FRAMEWORK = {
     "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
     # Per client IP (apps/accounts/throttles.py). Per-phone limits are in the OTP_* settings.
     "DEFAULT_THROTTLE_RATES": {
-        "otp_request": "20/hour",
-        "otp_verify": "40/hour",
+        # High enough that one office, college or mobile network behind one address doesn't
+        # block everyone; the strict limits are per phone (OTP_*, otp_login.py).
+        "otp_request": "60/hour",
+        "otp_verify": "120/hour",
         "token_refresh": "60/hour",
         # Upload starts per user (apps/media/api.py). A full home is ~20-40 files [E].
         "media_upload": "300/hour",
@@ -192,16 +218,31 @@ REST_FRAMEWORK = {
     },
     # Use only the real client address. DRF's default (None) trusts any X-Forwarded-For
     # header, so a client could fake a new IP on every request and dodge the rate limits.
-    # Behind a proxy (Cloudflare, nginx) set DJANGO_NUM_PROXIES at deploy time (P4-L01).
+    # Behind a proxy set DJANGO_NUM_PROXIES to their number (the deploy kit's Caddy: 1).
     "NUM_PROXIES": env_int("DJANGO_NUM_PROXIES", default=0),
     "TEST_REQUEST_DEFAULT_FORMAT": "json",
 }
 
 # --- Messages to people (P3-I08, apps/outbox) -----------------------------------------
 # Each message once (an idempotency key), never between 9 pm and 8 am in India. Dev: the
-# console sender writes messages to the worker's log; production refuses it (config/safety.py)
-# until a real WhatsApp/SMS provider is chosen (P4-I06, P4-L03).
+# console sender writes messages to the worker's log; production refuses it (config/safety.py).
+# The real one: apps.outbox.senders.WhatsAppCloudSender with the WHATSAPP_* keys below (D-59).
 OUTBOX_SENDER_BACKEND = env_str("OUTBOX_SENDER_BACKEND", "apps.outbox.senders.ConsoleSender")
+
+# --- WhatsApp: Meta's Cloud API (D-59; empty until the owner has the account) -------------
+# The business phone number's id and a permanent access token (a system user's) from Meta.
+WHATSAPP_PHONE_NUMBER_ID = env_str("WHATSAPP_PHONE_NUMBER_ID", "")
+WHATSAPP_ACCESS_TOKEN = env_str("WHATSAPP_ACCESS_TOKEN", "")
+WHATSAPP_GRAPH_VERSION = env_str("WHATSAPP_GRAPH_VERSION", "v26.0")
+# Our outbox template key -> the approved WhatsApp template (JSON; apps/outbox/senders.py):
+# {"owner.weekly_check": {"name": "owner_weekly_check", "language": {"en": "en", "kn": "kn"}}}
+WHATSAPP_TEMPLATES = env_json("WHATSAPP_TEMPLATES", default={})
+if _template_problems := whatsapp_template_problems(WHATSAPP_TEMPLATES):
+    raise ImproperlyConfigured("\n".join(_template_problems))
+# The phone code on WhatsApp (apps.accounts.otp.WhatsAppOtpSender): an approved authentication
+# template's name and its languages, e.g. "en,kn" (Meta's codes; the first is the fallback).
+WHATSAPP_OTP_TEMPLATE = env_str("WHATSAPP_OTP_TEMPLATE", "")
+WHATSAPP_OTP_LANGUAGES = env_list("WHATSAPP_OTP_LANGUAGES", default=["en"])
 
 # --- Phone-OTP login (ADR-0003) -------------------------------------------------------
 # NIST SP 800-63B §3.1.3: codes of 6+ random digits, used once, valid at most 10 minutes;
@@ -217,6 +258,11 @@ OTP_MAX_FAILURES_PER_PHONE_PER_DAY = 10
 OTP_MAX_CONSECUTIVE_FAILURES = 100
 # Cost cap on paid SMS (plan §13.1 rule 6): codes for all phones together, rolling 24 hours.
 OTP_MAX_SENDS_PER_DAY = env_int("OTP_MAX_SENDS_PER_DAY", default=2000)
+# The real SMS sender (apps.accounts.otp.Msg91OtpSender, D-59): MSG91's key and its OTP
+# templates, registered with DLT (India's SMS rules). Kannada empty = the English template.
+MSG91_AUTH_KEY = env_str("MSG91_AUTH_KEY", "")
+MSG91_OTP_TEMPLATE_ID = env_str("MSG91_OTP_TEMPLATE_ID", "")
+MSG91_OTP_TEMPLATE_ID_KN = env_str("MSG91_OTP_TEMPLATE_ID_KN", "")
 
 # App tokens (RFC 9700 §4.14: rotate refresh tokens, expire them when unused).
 APP_ACCESS_TOKEN_TTL_SECONDS = 3600
@@ -224,9 +270,10 @@ APP_REFRESH_TOKEN_IDLE_DAYS = 30
 # A phone that lost our reply may retry with its old refresh token for this long.
 APP_REFRESH_RETRY_GRACE_SECONDS = 60
 
-# TEMPORARY: placeholder until the real privacy notice is written (P2-D08). Every login
-# records which notice version the person accepted. Production refuses "dev-" versions.
-PRIVACY_NOTICE_VERSION = "dev-draft-0"
+# TEMPORARY: the placeholder until the real privacy notice is written (P2-D08). Every login
+# records which notice version the person accepted. Production refuses "dev-" versions; a demo
+# server may keep this one.
+PRIVACY_NOTICE_VERSION = env_str("PRIVACY_NOTICE_VERSION", "dev-draft-0")
 
 # --- Email (Django 6.1 MAILERS). Dev prints emails to the console (₹0 profile) -----
 MAILERS = {
@@ -236,6 +283,20 @@ MAILERS = {
         ),
     },
 }
+if MAILERS["default"]["BACKEND"] == "django.core.mail.backends.smtp.EmailBackend":
+    # A real mail server (production): its address and login; STARTTLS on port 587.
+    MAILERS["default"]["OPTIONS"] = {
+        "host": env_str("DJANGO_EMAIL_HOST", "") or None,
+        "port": env_int("DJANGO_EMAIL_PORT", default=587),
+        "username": env_str("DJANGO_EMAIL_USER", ""),
+        "password": env_str("DJANGO_EMAIL_PASSWORD", ""),
+        "use_tls": env_bool("DJANGO_EMAIL_USE_TLS", default=True),
+        "timeout": 10,
+    }
+    if MAILERS["default"]["OPTIONS"]["host"] is None:
+        raise ImproperlyConfigured("The SMTP mailer needs DJANGO_EMAIL_HOST (the mail server).")
+# The sender address of our emails (a real domain's, or mail servers refuse them).
+DEFAULT_FROM_EMAIL = SERVER_EMAIL = env_str("DJANGO_EMAIL_FROM", "To-Let <noreply@localhost>")
 
 # --- Admin = ops console (P3-I07) ------------------------------------------------
 ADMIN_URL = env_str("DJANGO_ADMIN_URL", "admin/")
@@ -258,6 +319,14 @@ SEEKER_HELP_PHONE = env_str("SEEKER_HELP_PHONE", "") or TEAM_HELP_PHONE
 # call every fitting home in one area, too few to copy the list. The same home again is free.
 SEEKER_NUMBERS_PER_DAY = env_int("SEEKER_NUMBERS_PER_DAY", default=10)
 
+# --- Demo mode (ADR-0010 D-55) ----------------------------------------------------------
+# Sample homes marked "demo", one-tap sign-in per person on /demo/ (no password) and the phone
+# code shown on screen. Laptops turn it on in docker-compose.yml; production refuses it.
+DEMO_MODE = env_bool("TOLET_DEMO", default=False)
+# On a public demo server the one-tap staff sign-in also needs this key once per browser
+# (/demo/?key=...). Empty = no key (a laptop).
+DEMO_KEY = env_str("DEMO_KEY", "")
+
 # --- Logging: plain lines to the console (Docker collects them) ------------------
 LOGGING = {
     "version": 1,
@@ -267,25 +336,39 @@ LOGGING = {
     "root": {"handlers": ["console"], "level": env_str("DJANGO_LOG_LEVEL", "INFO")},
 }
 
-# --- Production: refuse unsafe values, then force HTTPS ----------------------------
-if IS_PRODUCTION:
-    _problems = production_problems(
+# --- A server (production or demo): refuse unsafe values, then force HTTPS -------------
+if ON_SERVER:
+    _problems = server_problems(
+        DJANGO_ENV,
         debug=DEBUG,
         secret_key=SECRET_KEY,
         allowed_hosts=ALLOWED_HOSTS,
+        postgres_password=DATABASES["default"]["PASSWORD"],
         s3_endpoint_url=S3_ENDPOINT_URL,
         s3_public_endpoint_url=S3_PUBLIC_ENDPOINT_URL,
         s3_cors_allowed_origins=S3_CORS_ALLOWED_ORIGINS,
+        s3_access_key_id=S3_ACCESS_KEY_ID,
+        s3_secret_access_key=S3_SECRET_ACCESS_KEY,
         mailer_backends=[mailer["BACKEND"] for mailer in MAILERS.values()],
         pii_encryption_keys=PII_ENCRYPTION_KEYS,
         pii_hash_key=PII_HASH_KEY,
         otp_sender_backend=OTP_SENDER_BACKEND,
         outbox_sender_backend=OUTBOX_SENDER_BACKEND,
+        sender_settings={
+            "MSG91_AUTH_KEY": MSG91_AUTH_KEY,
+            "MSG91_OTP_TEMPLATE_ID": MSG91_OTP_TEMPLATE_ID,
+            "WHATSAPP_PHONE_NUMBER_ID": WHATSAPP_PHONE_NUMBER_ID,
+            "WHATSAPP_ACCESS_TOKEN": WHATSAPP_ACCESS_TOKEN,
+            "WHATSAPP_OTP_TEMPLATE": WHATSAPP_OTP_TEMPLATE,
+            "WHATSAPP_TEMPLATES": WHATSAPP_TEMPLATES,
+        },
         cache_backends=[cache["BACKEND"] for cache in CACHES.values()],
         privacy_notice_version=PRIVACY_NOTICE_VERSION,
+        demo_mode=DEMO_MODE,
+        demo_key=DEMO_KEY,
     )
     if _problems:
-        raise ImproperlyConfigured("Unsafe production settings:\n- " + "\n- ".join(_problems))
+        raise ImproperlyConfigured(f"Unsafe {DJANGO_ENV} settings:\n- " + "\n- ".join(_problems))
 
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SECURE_SSL_REDIRECT = True
