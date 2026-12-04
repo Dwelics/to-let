@@ -42,6 +42,7 @@ from apps.demo.render.rooms import board_picture
 from apps.demo.staff import demo_staff
 from apps.listings import lifecycle
 from apps.listings.models import (
+    CLOSED_PUBLICATION_STATES,
     AvailabilityState,
     ConfirmationSource,
     Home,
@@ -364,6 +365,23 @@ def add_clip(listing: Listing) -> ListingMedia | None:
         return _upload(listing, by, MediaKind.CLIP, clip.read_bytes(), "video/mp4", "hall")
 
 
+def redraw_clips(*, since=None) -> int:
+    """Every demo home's video again, from its own pictures (after the drawing changed), one
+    home at a time. The old video goes through the pipeline's audited remove. `since`: leave a
+    video made at or after this time (a run that stopped half-way goes on where it was); a home
+    left without one gets it now."""
+    drawn = 0
+    for listing in demo_homes():
+        clip = ListingMedia.objects.filter(listing=listing, kind=MediaKind.CLIP).first()
+        if clip is not None and since is not None and clip.created_at >= since:
+            continue
+        if clip is not None:
+            pipeline.remove(clip, by=demo_staff("field"))
+        if add_clip(listing) is not None:
+            drawn += 1
+    return drawn
+
+
 def _media_allowed(listing: Listing) -> bool:
     return (
         ConsentRecord.objects.active()
@@ -403,6 +421,35 @@ def keep_fresh(now=None) -> int:
         asked_at=now
     )
     return done
+
+
+# A visitor's home on the tour stays this long (D-67): long enough to show a friend, short enough
+# that the next visitor's Watch is not the same sample home again and again [E].
+VISITOR_HOMES_STAY = timedelta(hours=12)
+
+
+def tidy_visitor_homes(now=None, *, stay: timedelta = VISITOR_HOMES_STAY) -> int:
+    """Demo mode: the homes visitors posted (not the seeded ones) come down after `stay`, through
+    the lifecycle like any home taken down (the history says so). stay=0: all of them now.
+    Drafts stay: they are never shown."""
+    now = now or timezone.now()
+    office = demo_staff("office")
+    count = 0
+    visitors = (
+        Listing.objects.exclude(source=Source.DEMO)
+        # A draft (a post never sent) is never shown, and has no owner to take it down for.
+        .exclude(publication_state__in=(*CLOSED_PUBLICATION_STATES, PublicationState.DRAFT))
+        .filter(created_at__lte=now - stay)
+    )
+    for listing in visitors:
+        lifecycle.remove(
+            listing,
+            by=office,
+            reason=StateReason.OWNER_WITHDREW,
+            note="Demo: a visitor's home, taken down after the tour",
+        )
+        count += 1
+    return count
 
 
 def remove_all() -> int:

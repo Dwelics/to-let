@@ -35,6 +35,17 @@ def ensure_walkthrough() -> bool:
     return True
 
 
+def drawn_since(when) -> bool:
+    """Is the stored sample walkthrough from `when` or later?"""
+    made = storage.object_modified(WALKTHROUGH_KEY)
+    return made is not None and made >= when
+
+
+def forget_walkthrough() -> None:
+    """Delete the stored sample walkthrough: the next ensure_walkthrough() draws it again."""
+    storage.delete([WALKTHROUGH_KEY])
+
+
 def walkthrough() -> bytes:
     """The sample walkthrough's bytes (drawn first if it is not there yet)."""
     ensure_walkthrough()

@@ -7,6 +7,7 @@
 {% block topstart %}{% include "seeker/parts/back.html" with href=back_href words=back_words %}{% endblock %}
 {% block content %}
   <div class="stepbar" data-steps><div class="bars">{% for i in "1234" %}<span class="done"></span>{% endfor %}</div><div class="lbl">{{ steps.words }}</div></div>
+  {% include "seeker/parts/buddy.html" with say=guide %}
   <h1 class="title">{{ title }}</h1>
   {% if error %}<div class="box danger" role="alert">{{ icons.error }}<span>{{ error }}</span></div>{% endif %}
   {% if missing %}

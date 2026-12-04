@@ -6,7 +6,7 @@
 {% block screen_id %}P1-01{% endblock %}
 {% block content %}
   <section class="post-hero">
-    <span class="post-hero-icon">{{ icons.videocam }}</span>
+    {% include "seeker/parts/buddy.html" with say=guide %}
     <h1 class="title">{{ title }}</h1>
     <p class="p lead">{{ lead }}</p>
   </section>

@@ -9,7 +9,15 @@ import subprocess
 import pytest
 from PIL import ImageChops, ImageStat
 
-from apps.demo.render import KINDS, HomeSpec, draw_room, make_clip, render_home
+from apps.demo.render import (
+    CLIP_SIZE,
+    KINDS,
+    HomeSpec,
+    clip_badge_xy,
+    draw_room,
+    make_clip,
+    render_home,
+)
 from apps.demo.render.canvas import badge_box
 
 SMALL = (400, 300)
@@ -111,3 +119,12 @@ def test_the_walkthrough_is_a_vertical_h264_clip_with_no_sound(tmp_path):
         1280,
     )
     assert 2.0 < float(probe["format"]["duration"]) < 3.0  # 2 x 1.5 s minus the crossfade
+
+
+def test_a_clips_demo_mark_sits_below_watchs_top_bar_and_inside_every_phone():
+    x, y = clip_badge_xy()
+    width, height = CLIP_SIZE
+
+    assert y / height >= 0.13  # Watch's filter and buttons cover the video's top ~12 %
+    assert x / width >= 0.09  # a narrow phone cuts up to ~9 % off each side (cover)
+    assert (x, y) == (72, 192)

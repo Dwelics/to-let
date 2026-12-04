@@ -113,7 +113,7 @@ def test_the_tour_follows_the_visitors_own_home(demo_on):
     assert states(asked)[1:3] == [("post", "done"), ("owner", "now")]
     assert to_phone["Location"] == f"/demo/phone/?home={home}"
     assert states(shown)[2:] == [("owner", "done"), ("review", "done"), ("live", "now")]
-    assert "Nothing looked unusual, so it was shown at once" in shown
+    assert "Nothing looked unusual, so it went live at once." in shown
     assert to_home["Location"] == f"/homes/{home}/"
     assert [state for _step, state in states(done)] == ["done"] * 5
     assert "data-tour-done" in done
@@ -147,7 +147,7 @@ def test_the_owner_saying_no_offers_step_two_again(demo_on):
     page = text(on_tour(Client(), post).get("/demo/"))
 
     assert states(page)[1] == ("post", "now")
-    assert "The owner said no, so the home is not shown. Post another one." in page
+    assert "The owner said no, so it is not shown. Post another one." in page
 
 
 def test_start_again_forgets_the_tour(demo_on):

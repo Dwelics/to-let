@@ -7,6 +7,7 @@
 {% block topstart %}{% include "seeker/parts/back.html" with href="/post/" words=back_words %}{% endblock %}
 {% block content %}
   <div class="stepbar" data-steps><div class="bars">{% for i in "1234" %}<span{% if forloop.counter <= steps.n %} class="done"{% endif %}></span>{% endfor %}</div><div class="lbl">{{ steps.words }}</div></div>
+  {% include "seeker/parts/buddy.html" with say=guide %}
   <h1 class="title">{{ title }}</h1>
   <p class="p">{{ lead }}</p>
   {% csrf_token %}
@@ -27,11 +28,10 @@
     <p class="fact status-line" data-status aria-live="polite">{% if has_video %}{{ icons.check_circle }}<span>{{ words.ready }}</span>{% endif %}</p>
     <video class="preview" data-preview playsinline muted hidden></video>
 
-    <ul class="tips">
-      <li class="tips-title">{{ icons.info }}<span>{{ words.tips_title }}</span></li>
-      <li>{{ icons.check }}<span>{{ words.tip1 }}</span></li>
-      <li>{{ icons.check }}<span>{{ words.tip2 }}</span></li>
-      <li>{{ icons.check }}<span>{{ words.tip3 }}</span></li>
+    <ul class="tips" aria-label="{{ words.tips_title }}">
+      <li>{{ icons.swipe_up }}<span>{{ words.tip1 }}</span></li>
+      <li>{{ icons.wb_sunny }}<span>{{ words.tip2 }}</span></li>
+      <li>{{ icons.photo_library }}<span>{{ words.tip3 }}</span></li>
     </ul>
 
     {% if board_needed %}

@@ -33,6 +33,10 @@ __all__ = [
 
 PHOTO_SIZE = (1600, 1200)
 CLIP_SIZE = (720, 1280)
+# Where a clip's DEMO mark sits, as parts of the width and the height (D-67): below Watch's top
+# bar (the filter and the buttons over the video's top ~12 %) and inside the middle part every
+# phone shows (Watch fills the screen, so a narrow phone cuts up to ~9 % off each side).
+CLIP_BADGE_AT = (0.1, 0.15)
 SECONDS_PER_ROOM = 3.2
 CROSSFADE = 0.6
 CLIP_FPS = 25
@@ -142,6 +146,8 @@ def _pan(photo: Path, out: Path, seconds: float, *, toward_right: bool) -> None:
             vf,
             "-c:v",
             "libx264",
+            "-threads",
+            "2",  # small servers (and a full Docker): a few threads, little memory
             "-preset",
             "veryfast",
             "-crf",
@@ -151,6 +157,11 @@ def _pan(photo: Path, out: Path, seconds: float, *, toward_right: bool) -> None:
         check=True,
         timeout=300,
     )
+
+
+def clip_badge_xy(size: tuple[int, int] = CLIP_SIZE) -> tuple[int, int]:
+    """The top-left corner of a clip's DEMO mark, in pixels."""
+    return round(size[0] * CLIP_BADGE_AT[0]), round(size[1] * CLIP_BADGE_AT[1])
 
 
 def _join(parts: list[Path], out: Path, seconds: float, badge: Path) -> None:
@@ -167,8 +178,8 @@ def _join(parts: list[Path], out: Path, seconds: float, badge: Path) -> None:
             f"{last}[{i}:v]xfade=transition=fade:duration={CROSSFADE}:offset={offset:.2f}{label}"
         )
         last = label
-    margin = round(min(CLIP_SIZE) * 0.045)
-    chain.append(f"{last}[{len(parts)}:v]overlay={margin}:{margin * 2}[v]")
+    x, y = clip_badge_xy()
+    chain.append(f"{last}[{len(parts)}:v]overlay={x}:{y}[v]")
     last = "[v]"
     # A fixed program found by shutil.which, no shell; the only outside values are our own
     # temporary files.
@@ -185,6 +196,8 @@ def _join(parts: list[Path], out: Path, seconds: float, badge: Path) -> None:
             last,
             "-c:v",
             "libx264",
+            "-threads",
+            "2",  # small servers (and a full Docker): a few threads, little memory
             "-preset",
             "veryfast",
             "-crf",

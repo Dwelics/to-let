@@ -19,6 +19,7 @@ from django.urls import NoReverseMatch, reverse
 from django.views.decorators.http import require_POST, require_safe
 
 from apps.core import audit
+from apps.core.icons import svg
 from apps.core.words import t
 from apps.demo import tour as tour_state
 from apps.demo.staff import ROLES, demo_staff, screen_of
@@ -38,6 +39,16 @@ def _key_needed(request: HttpRequest) -> bool:
     return bool(settings.DEMO_KEY) and not request.session.get(KEY_SESSION)
 
 
+# Each step's picture (simplicity standard §4): find, the To-Let board, WhatsApp, the check, live.
+STEP_ICONS = {
+    "find": "search",
+    "post": "signpost",
+    "owner": "chat",
+    "review": "fact_check",
+    "live": "visibility",
+}
+
+
 def _steps(tour: tour_state.Tour, lang: str) -> list[dict]:
     """The five steps, each with what it says, where its button goes and how far it is."""
     done, now = tour.done, tour.current
@@ -50,6 +61,7 @@ def _steps(tour: tour_state.Tour, lang: str) -> list[dict]:
             "key": key,
             "title": t(f"demo.tour.{key}.title", lang),
             "body": t(f"demo.tour.{key}.body", lang),
+            "icon": svg(STEP_ICONS[key]),
             "state": "done" if done[key] else ("now" if key == now else "later"),
             "href": f"/demo/tour/{key}/",
             "go": t(f"demo.tour.{key}.go", lang),
@@ -109,6 +121,8 @@ def try_page(request: HttpRequest) -> HttpResponse:
     words.update(
         title=t("demo.title", lang),
         lead=t("demo.tour.lead", lang),
+        # The guide's words: hello, or well done at the end (D-67).
+        hello=t("demo.tour.hello", lang) if now else t("demo.tour.hello_done", lang),
         steps=steps,
         progress={
             "done": sum(1 for s in steps if s["state"] == "done"),

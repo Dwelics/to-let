@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#05070e">
 <meta name="referrer" content="same-origin">
 <title>{{ title }} · To-Let</title>
 <link rel="icon" href="{% static 'team/icon-192.png' %}">
@@ -15,7 +15,6 @@
 <body class="watch{% if demo_mode %} demo{% endif %}" data-screen="W-01">
 {% if demo_mode %}<a class="ribbon" href="/demo/" data-demo-ribbon>{{ demo_ribbon.words }} · <span class="go">{{ demo_ribbon.go }}</span></a>{% endif %}
 <header class="top">
-  <a class="brand" href="/" lang="en"><svg class="mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="8" fill="#0b57d0"/><path d="M16 6.5 5.5 15h3v9.5h5.25V18h4.5v6.5h5.25V15h3z" fill="#fff"/></svg><span>To-Let</span></a>
   <a class="pill" href="{{ pill_href }}">{{ icons.tune }}<span>{{ pill }}</span></a>
   <a class="icon-btn" href="{{ saved_href }}" aria-label="{{ saved_nav }}">{{ icons.saved }}</a>
   <a class="icon-btn" href="{{ list_href }}" aria-label="{{ list_words }}">{{ icons.list }}</a>
@@ -25,7 +24,7 @@
 {% for r in reels %}
   <section class="reel" id="h-{{ r.public_id }}" data-reel aria-label="{{ r.label }}">
     {% if r.video %}
-    <video class="media" data-media src="{{ r.video.src }}" poster="{{ r.video.poster }}" controls muted loop playsinline preload="none" data-mb="{{ r.video.mb }}"></video>
+    <video class="media" data-media src="{{ r.video.src }}" poster="{{ r.video.poster }}" controls controlslist="nodownload noremoteplayback" disableremoteplayback disablepictureinpicture muted loop playsinline preload="none" data-mb="{{ r.video.mb }}"></video>
     {% elif r.slides %}
     <div class="media slides n{{ r.slides|length }}" data-media>{% for src in r.slides %}<img src="{{ src }}" alt=""{% if not forloop.parentloop.first or not forloop.first %} loading="lazy" decoding="async"{% endif %}>{% endfor %}</div>
     {% else %}

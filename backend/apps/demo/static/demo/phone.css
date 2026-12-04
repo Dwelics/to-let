@@ -1,23 +1,26 @@
-/* The owner's phone in demo mode (ADR-0011): a chat app's look, so it reads as the owner's own
-   phone. Not WhatsApp itself: our own page, marked Demo at the top. */
+/* The owner's phone in demo mode (ADR-0011): a chat app's look in night colours (D-67), so it
+   reads as the owner's own phone. Not WhatsApp itself: our own page, marked Demo at the top. */
 :root {
-  --bar: #0b6b5d;
-  --on-bar: #ffffff;
-  --wall: #ece5dd;
-  --ours: #ffffff;
-  --mine: #d7f7c9;
-  --ink: #111b21;
-  --muted: #54656f;
-  --button: #0a7cff;
+  color-scheme: dark;
+  --bar: #1f2c34;
+  --on-bar: #e9edef;
+  --wall: #0b141a;
+  --ours: #1f2c34;
+  --mine: #005c4b;
+  --ink: #e9edef;
+  --muted: #8696a0;
+  --button: #53bdeb;
+  --send: #00a884;
   --demo: #ffd666;
   --on-demo: #3e2e00;
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 body {
-  background: #1b1f24;
+  background: #05070e;
   color: var(--ink);
-  font-family: Roboto, "Noto Sans", "Noto Sans Kannada", "Nirmala UI", system-ui, sans-serif;
+  font-family: Roboto, "Segoe UI Variable Text", "Noto Sans", "Noto Sans Kannada", "Nirmala UI", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
   font-size: 1.0625rem;
   line-height: 1.45;
 }
@@ -25,18 +28,26 @@ body:lang(kn) { line-height: 1.65; }
 svg { width: 1.5rem; height: 1.5rem; fill: currentColor; flex: none; }
 p { margin: 0; }
 a { color: inherit; }
-:focus-visible { outline: 3px solid #0a7cff; outline-offset: 2px; }
+:focus-visible { outline: 3px solid #53bdeb; outline-offset: 2px; }
 
 .ribbon {
   height: 1.5rem; display: block; line-height: 1.5rem; text-align: center; padding: 0 0.5rem;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-decoration: none;
-  background: var(--demo); color: var(--on-demo); font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.04em;
+  background-color: #1b1a22; background-image: linear-gradient(90deg, rgba(255, 200, 87, 0.2), rgba(255, 159, 90, 0.14));
+  color: #ffe2a6; font-size: 0.8125rem; font-weight: 600; letter-spacing: 0.01em;
+  border-bottom: 1px solid rgba(255, 200, 87, 0.22);
 }
-.ribbon .go { text-decoration: underline; text-underline-offset: 0.15em; }
+.ribbon .go { color: #fff; font-weight: 700; }
+.ribbon .go::after { content: " ›"; }
 .phone {
   display: flex; flex-direction: column;
   height: calc(100dvh - 1.5rem); max-width: 28rem; margin: 0 auto;
-  background: var(--wall);
+  background-color: var(--wall);
+  /* A quiet pattern behind the chat, like the app's wallpaper (drawn, no picture to load). */
+  background-image:
+    radial-gradient(circle at 20% 30%, rgba(255, 255, 255, 0.025) 0 2px, transparent 3px),
+    radial-gradient(circle at 70% 60%, rgba(255, 255, 255, 0.025) 0 2px, transparent 3px);
+  background-size: 2.75rem 2.75rem, 3.5rem 3.5rem;
 }
 
 .bar {
@@ -52,7 +63,7 @@ a { color: inherit; }
 .avatar svg { width: 100%; height: 100%; }
 .avatar.small {
   width: 3rem; height: 3rem; border-radius: 50%; align-items: center; justify-content: center;
-  background: #dfe5e7; color: var(--muted);
+  background: #2a3942; color: #aebac1;
 }
 .avatar.small svg { width: 1.625rem; height: 1.625rem; }
 .who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -66,15 +77,18 @@ a { color: inherit; }
 }
 .system {
   align-self: center; display: flex; gap: 0.375rem; align-items: flex-start;
-  max-width: 92%; padding: 0.375rem 0.75rem; border-radius: 0.5rem;
-  background: #fdf4c5; color: #4a3d00; font-size: 0.9375rem;
+  max-width: 92%; padding: 0.375rem 0.75rem; border-radius: 0.625rem;
+  background: #182229; color: #ffd279; font-size: 0.9375rem;
 }
 .system svg { width: 1.125rem; height: 1.125rem; margin-top: 0.125rem; }
-.system.note { background: #e1f3fb; color: #08364a; }
+.system.note { background: #1d2a39; color: #b8dcff; }
 .msg {
   position: relative; max-width: 85%; padding: 0.5rem 0.625rem 1.375rem;
-  border-radius: 0.75rem; box-shadow: 0 1px 1px rgba(0, 0, 0, 0.12);
+  border-radius: 0.75rem; box-shadow: 0 1px 1px rgba(0, 0, 0, 0.3);
+  animation: pop 0.28s cubic-bezier(0.2, 0.8, 0.3, 1.2) both;
 }
+@keyframes pop { from { opacity: 0; transform: translateY(0.5rem) scale(0.98); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .msg { animation: none; } }
 .msg.ours { align-self: flex-start; background: var(--ours); border-top-left-radius: 0.25rem; }
 .msg.mine { align-self: flex-end; background: var(--mine); border-top-right-radius: 0.25rem; }
 .msg .footer { margin-top: 0.375rem; font-size: 0.875rem; color: var(--muted); }
@@ -83,14 +97,14 @@ a { color: inherit; }
   display: inline-flex; align-items: center; gap: 0.125rem; font-size: 0.75rem; color: var(--muted);
 }
 .msg .time svg { width: 1rem; height: 1rem; color: #53bdeb; }
-.buttons { display: flex; flex-direction: column; margin: 0.625rem -0.625rem -1.375rem; border-top: 1px solid #e9edef; }
+.buttons { display: flex; flex-direction: column; margin: 0.625rem -0.625rem -1.375rem; border-top: 1px solid #2a3942; }
 .buttons form { margin: 0; }
 .buttons button {
-  width: 100%; min-height: 3rem; border: 0; border-bottom: 1px solid #e9edef; background: transparent;
+  width: 100%; min-height: 3rem; border: 0; border-bottom: 1px solid #2a3942; background: transparent;
   color: var(--button); font: inherit; font-weight: 600; cursor: pointer;
 }
 .buttons form:last-child button { border-bottom: 0; border-radius: 0 0 0.75rem 0.75rem; }
-.buttons button:active { background: #f0f2f5; }
+.buttons button:active { background: #2a3942; }
 
 .composer {
   flex: none; display: flex; gap: 0.5rem; align-items: center;
@@ -99,24 +113,26 @@ a { color: inherit; }
 }
 .composer input {
   flex: 1; min-width: 0; min-height: 3rem; padding: 0 1rem; border: 0; border-radius: 1.5rem;
-  background: #fff; color: var(--ink); font: inherit;
+  background: #2a3942; color: var(--ink); font: inherit;
 }
+.composer input::placeholder { color: #8696a0; }
 .composer button {
   width: 3rem; height: 3rem; border: 0; border-radius: 50%; flex: none;
   display: inline-flex; align-items: center; justify-content: center;
-  background: var(--bar); color: var(--on-bar); cursor: pointer;
+  background: var(--send); color: #fff; cursor: pointer;
 }
 .to-post {
   flex: none; display: flex; align-items: center; justify-content: center; gap: 0.375rem;
-  min-height: 3rem; background: #fff; color: #0b57d0; font-weight: 600; text-decoration: none;
+  min-height: 3rem; background: #111b21; color: #a99cff; font-weight: 600; text-decoration: none;
+  border-top: 1px solid #2a3942;
 }
 
 /* The owners' phones. */
-.list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; background: #fff; }
+.list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; background: #111b21; }
 .list .system { margin: 0.75rem; }
 .chat-row {
   display: flex; align-items: center; gap: 0.75rem;
-  min-height: 4.5rem; padding: 0.5rem 0.875rem; border-bottom: 1px solid #e9edef; text-decoration: none;
+  min-height: 4.5rem; padding: 0.5rem 0.875rem; border-bottom: 1px solid #222d34; text-decoration: none;
 }
 .row-words { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .row-words .name { font-weight: 600; }

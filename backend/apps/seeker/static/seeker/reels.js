@@ -22,6 +22,7 @@
     const video = videoOf(reel);
     if (!video) continue;
     video.controls = false; // our own controls from here on
+    video.disableRemotePlayback = true; // no "cast" button over the top bar
     const ask = reel.querySelector("[data-play]");
     if (ask) {
       const words = ask.querySelector("[data-pattern]");

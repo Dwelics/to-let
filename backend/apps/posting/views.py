@@ -39,7 +39,7 @@ from apps.listings.models import (
 from apps.media import pipeline
 from apps.media.errors import MediaError
 from apps.media.models import MediaKind, MediaStatus, Room
-from apps.posting import service
+from apps.posting import hints, service
 from apps.posting.models import OwnerAnswer, Post, Relation
 from apps.seeker import contact
 from apps.seeker.phone_views import (
@@ -117,6 +117,18 @@ def _icons() -> dict:
         "error",
         "call",
         "smartphone",
+        "apartment",
+        "stairs",
+        "house",
+        "bed",
+        "weekend",
+        "groups",
+        "calendar_month",
+        "savings",
+        "photo_library",
+        "wb_sunny",
+        "swipe_up",
+        "edit",
     )
     return {name: svg(name) for name in names}
 
@@ -179,6 +191,7 @@ def start(request: HttpRequest) -> HttpResponse:
         chosen,
         title=t("post.start.title", lang),
         lead=t("post.start.lead", lang),
+        guide=t("post.guide.start", lang),
         choices=choices,
         real_title=t("post.start.real_title", lang),
         real_words=[t(f"post.start.real.{n}", lang) for n in (1, 2, 3)],
@@ -330,6 +343,11 @@ def _sample_form() -> QueryDict:
     return form
 
 
+# The basics' screens, in order (new.html's data-slide): where, what, the money, the deposit,
+# who, when.
+SLIDES = ("place", "home", "money", "deposit", "who", "free")
+
+
 def _choices(prefix: str, values, lang: str, chosen) -> list[dict]:
     picked = chosen if isinstance(chosen, (list, tuple, set)) else [chosen]
     return [{"value": v, "words": t(f"{prefix}.{v}", lang), "on": v in picked} for v in values]
@@ -422,6 +440,20 @@ def new(request: HttpRequest) -> HttpResponse:
         },
         next_words=t("post.new.next", lang),
         back_words=t("common.back", lang),
+        # One question a screen (D-67): the guide's words for each, and the amounts to tap.
+        guide={
+            "first": t("post.guide.place", lang),
+            "lines": json.dumps({key: t(f"post.guide.{key}", lang) for key in SLIDES}),
+        },
+        usual_words=t("post.new.usual", lang),
+        hints_json=json.dumps(hints.hints()),
+        money_json=json.dumps(
+            {
+                "money": t("fmt.money", lang),
+                "lakh": t("fmt.lakh", lang),
+                "months": t("fmt.months", lang),
+            }
+        ),
         demo_fill=(
             {"href": f"/post/new/?as={relation}&sample=1", "words": t("post.demo.fill", lang)}
             if settings.DEMO_MODE and not sample and request.method == "GET"
@@ -495,6 +527,7 @@ def video(request: HttpRequest, public_id: str) -> HttpResponse:
         steps={"n": 3, "total": 4, "words": t("common.step", lang, n=3, total=4)},
         title=t("post.video.title", lang),
         lead=t("post.video.lead", lang),
+        guide=t("post.guide.video", lang),
         words=words,
         words_json=json.dumps(words),
         has_video=any(r["kind"] == MediaKind.CLIP for r in rows),
@@ -658,6 +691,7 @@ def finish(request: HttpRequest, public_id: str) -> HttpResponse:
         public_id=public_id,
         steps={"n": 4, "total": 4, "words": t("common.step", lang, n=4, total=4)},
         title=t("post.finish.title.shared" if post.shared else "post.finish.title.owner", lang),
+        guide=t("post.guide.finish.shared" if post.shared else "post.guide.finish.owner", lang),
         error=error,
         missing=[{"words": t(f"post.missing.{m}", lang)} for m in missing],
         fix_href=f"/post/{public_id}/video/",
@@ -720,6 +754,11 @@ def status(request: HttpRequest, public_id: str) -> HttpResponse:
         chosen,
         post=post,
         stage=stage,
+        # The guide cheers once the post is on its way, and the page throws confetti when it
+        # is live (D-67).
+        guide=t("post.guide.shown" if stage == "shown" else "post.guide.sent", lang)
+        if stage in ("owner", "checking", "person", "shown")
+        else "",
         title=t(f"post.stage.{stage}", lang),
         words=t(f"post.status.{stage}", lang, extra=service.REWARD_NUMBERS),
         steps=steps,

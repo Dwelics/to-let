@@ -6,6 +6,8 @@
 {% block screen_id %}P1-05{% endblock %}
 {% block topstart %}{% include "seeker/parts/back.html" with href=mine_href words=mine_words %}{% endblock %}
 {% block content %}
+  {% if stage == "shown" %}<div class="confetti" aria-hidden="true">{% for i in "123456789012345678" %}<i></i>{% endfor %}</div>{% endif %}
+  {% if guide %}{% include "seeker/parts/buddy.html" with say=guide mood="wow" %}{% endif %}
   <section class="status-card stage-{{ stage }}" data-stage="{{ stage }}">
     <p class="status-what">{{ what }} · <span class="money">{{ money }}</span></p>
     <h1 class="title">{{ title }}</h1>

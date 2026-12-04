@@ -11,10 +11,14 @@ from django.test import Client
 from django.utils import timezone
 
 from apps.capture import service as capture_service
+from apps.core.models import AuditLog
 from apps.demo import seed
 from apps.listings.models import Listing, PublicationState, Source
 from apps.media.models import ListingMedia, MediaKind, MediaStatus
-from apps.posting.models import Post
+from apps.outbox import messages
+from apps.posting import service as posting_service
+from apps.posting.models import Post, Relation
+from apps.posting.tests.helpers import basics, person, sent_shared
 from apps.privacy.models import ConsentPurpose, ConsentRecord
 from apps.review import service as review_service
 
@@ -181,3 +185,48 @@ def test_a_shared_homes_walkthrough_waits_for_the_owners_yes(
 
     assert clip is not None
     assert clip.status == MediaStatus.READY
+
+
+def test_redraw_clips_draws_each_demo_video_again_and_goes_on_where_it_stopped(
+    settings, media_bucket, area, monkeypatch
+):
+    settings.DEMO_MODE = True
+    listing = seed.seed(1).made[0]
+    real = seed.make_clip
+    monkeypatch.setattr(seed, "make_clip", lambda paths, out: real(paths[:2], out, seconds=1.0))
+    old = seed.add_clip(listing)
+
+    assert seed.redraw_clips() == 1
+    new = ListingMedia.objects.get(listing=listing, kind=MediaKind.CLIP)
+    assert new.pk != old.pk
+    assert new.status == MediaStatus.READY
+    assert AuditLog.objects.filter(action="media.remove").count() == 1  # audited, as by hand
+    assert seed.redraw_clips(since=new.created_at) == 0  # drawn already: left alone
+    assert ListingMedia.objects.get(listing=listing, kind=MediaKind.CLIP).pk == new.pk
+
+
+def test_visitors_homes_come_down_after_the_tour_and_seeded_homes_stay(
+    settings, media_bucket, area
+):
+    settings.DEMO_MODE = True
+    demo_home = seed.seed(1).made[0]
+    posts = [sent_shared(Relation.NEIGHBOUR) for _ in range(2)]
+    for post in posts:
+        posting_service.answer_from_button(post, messages.SHOW_IT)  # the owner's yes: shown
+    visitor, fresh = (post.listing for post in posts)
+    draft = posting_service.start(person(), basics(Relation.NEIGHBOUR)).listing  # never sent
+    long_ago = timezone.now() - seed.VISITOR_HOMES_STAY - timedelta(minutes=1)
+    Listing.objects.filter(pk__in=[visitor.pk, demo_home.pk, draft.pk]).update(created_at=long_ago)
+
+    assert seed.tidy_visitor_homes() == 1
+    draft.refresh_from_db()
+    assert draft.publication_state == PublicationState.DRAFT  # never shown: left alone
+    visitor.refresh_from_db()
+    fresh.refresh_from_db()
+    demo_home.refresh_from_db()
+    assert visitor.publication_state == PublicationState.REMOVED
+    assert fresh.publication_state != PublicationState.REMOVED  # posted just now: it stays
+    assert demo_home.publication_state != PublicationState.REMOVED  # the demo's own homes stay
+    call_command("seed_demo", "--tidy")  # before a demo: every visitor's home, now
+    fresh.refresh_from_db()
+    assert fresh.publication_state == PublicationState.REMOVED
