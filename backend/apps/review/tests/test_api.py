@@ -192,6 +192,7 @@ class TestQueue:
             "id": first.public_id,
             "bhk": "2bhk",
             "area": "HSR Sector 2",
+            "posted": "",  # our team's home, not one posted on the website (ADR-0011)
             "added_by": "Priya",
             "waiting_minutes": 0,
             "state": "submitted",

@@ -46,6 +46,7 @@ from apps.listings.models import (
     PublicationState,
     StateReason,
 )
+from apps.listings.signals import listing_approved, listing_closed
 from apps.media.completeness import describe as describe_media
 from apps.media.completeness import missing_media_items
 
@@ -88,14 +89,16 @@ OPEN_STATES = frozenset(PublicationState) - frozenset(CLOSED_PUBLICATION_STATES)
 
 # The transition table (docs/lifecycle-v1.md §4): who may act, and from which states.
 RULES: dict[str, Rule] = {
+    # SYSTEM sends, checks and shows a home posted on the website (ADR-0011 D-64): the
+    # automatic checks in apps/posting/checks.py, only when every check passes.
     "submit": Rule(
         frozenset({PublicationState.DRAFT, PublicationState.NEEDS_CORRECTION}),
-        frozenset({STAFF, OWNER}),
+        frozenset({STAFF, OWNER, SYSTEM}),
     ),
-    "start_review": Rule(frozenset({PublicationState.SUBMITTED}), frozenset({STAFF})),
+    "start_review": Rule(frozenset({PublicationState.SUBMITTED}), frozenset({STAFF, SYSTEM})),
     "request_correction": Rule(frozenset({PublicationState.IN_REVIEW}), frozenset({STAFF})),
     "reject": Rule(frozenset({PublicationState.IN_REVIEW}), frozenset({STAFF})),
-    "approve": Rule(frozenset({PublicationState.IN_REVIEW}), frozenset({STAFF})),
+    "approve": Rule(frozenset({PublicationState.IN_REVIEW}), frozenset({STAFF, SYSTEM})),
     "confirm_availability": Rule(OPEN_STATES, frozenset({STAFF, OWNER, SYSTEM})),
     "pause": Rule(frozenset({PublicationState.PUBLISHED}), frozenset({STAFF, OWNER, SYSTEM})),
     "resume": Rule(frozenset({PublicationState.PAUSED}), frozenset({STAFF})),
@@ -104,7 +107,7 @@ RULES: dict[str, Rule] = {
         frozenset({PublicationState.PUBLISHED, PublicationState.PAUSED}), frozenset({SYSTEM})
     ),
     "mark_rented": Rule(OPEN_STATES, frozenset({STAFF, OWNER, SYSTEM})),
-    "remove": Rule(OPEN_STATES, frozenset({STAFF, OWNER})),
+    "remove": Rule(OPEN_STATES, frozenset({STAFF, OWNER, SYSTEM})),
     "record_seeker_outcome": Rule(
         frozenset({PublicationState.PUBLISHED, PublicationState.PAUSED, PublicationState.EXPIRED}),
         frozenset({SYSTEM}),
@@ -155,6 +158,14 @@ PAUSE_REASONS_BY_ACTOR: dict[Actor, frozenset[str]] = {
 }
 REMOVE_REASONS_BY_ACTOR: dict[Actor, frozenset[str]] = {
     OWNER: frozenset({StateReason.OWNER_WITHDREW}),
+    # A shared home the owner turned down on WhatsApp, or never answered for (ADR-0011 D-62).
+    SYSTEM: frozenset(
+        {
+            StateReason.NOT_OWNER_CLAIM,
+            StateReason.NOT_AVAILABLE,
+            StateReason.LISTER_UNREACHABLE,
+        }
+    ),
     STAFF: frozenset(
         {
             StateReason.OWNER_WITHDREW,
@@ -244,6 +255,7 @@ def reject(listing: Listing, *, by: User | None, reason: str, note: str = "") ->
         _require_reason(reason, REJECT_REASONS)
         fields = {"publication_state": PublicationState.REJECTED, "state_reason": reason}
         _apply(listing, "reject", by, fields, reason=reason, note=note)
+        listing_closed.send(sender=Listing, listing=listing, reason=reason, by=by)
     return listing
 
 
@@ -265,6 +277,7 @@ def approve(listing: Listing, *, by: User | None, note: str = "") -> Listing:
         if listing.published_at is None:
             fields["published_at"] = now
         _apply(listing, "approve", by, fields, note=note)
+        listing_approved.send(sender=Listing, listing=listing, by=by)
     return listing
 
 
@@ -474,6 +487,7 @@ def remove(listing: Listing, *, by: User | None, reason: str, note: str = "") ->
         _require_reason(reason, REMOVE_REASONS_BY_ACTOR[actor])
         fields = {"publication_state": PublicationState.REMOVED, "state_reason": reason}
         _apply(listing, "remove", by, fields, reason=reason, note=note)
+        listing_closed.send(sender=Listing, listing=listing, reason=reason, by=by)
     return listing
 
 

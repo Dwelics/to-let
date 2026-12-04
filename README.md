@@ -4,9 +4,10 @@ Rental homes in Bengaluru (pilot: **HSR Layout**), straight from the owner: ever
 confirmed free by its owner in the last 7 days, with the full cost to move in up front, brokers
 always marked with their fee, and the owner's number only after a phone code. Rent and lease (bhogya).
 
-> **Status (Session 024):** the pilot product is built and runs anywhere Docker runs:
-> - for home seekers: Watch (homes as reels), search, a home's page, Save and Share, the phone code → the owner's number, "Tell me when one comes" with WhatsApp alerts, report a problem, "What happened?", the trust pages and "Delete my account";
-> - for owners: "List your home free";
+> **Status (Session 026):** the pilot product is built and runs anywhere Docker runs:
+> - for home seekers: Watch (homes as reels), search, a home's page, Save and Share, the phone code → the owner's number, "Tell me when one comes" with WhatsApp alerts, report a problem, "What happened?", the trust pages and "Delete my account"; a bottom bar on the phone (Watch · Search · + Post · Saved · Me);
+> - **Post a home**: the owner, a tenant who is moving out, or a neighbour who saw a To-Let board posts a home with one video; a shared home waits for the owner's own yes on WhatsApp, and automatic checks show it at once when nothing looks wrong;
+> - for owners: "List your home free" (our team calls them);
 > - for our team: the field team's offline phone app, the review screen, and the back office with its queues and the pilot's numbers;
 > - the owners' weekly "still free?" on WhatsApp;
 > - demo mode with drawn sample homes;
@@ -33,13 +34,15 @@ You need Docker Desktop (running) and Git. Nothing else: no `.env`, no passwords
 ```powershell
 git clone https://github.com/Dwelics/to-let.git
 cd to-let
-docker compose up -d --build --wait     # the first run downloads images and draws 14 demo homes (a few minutes)
+docker compose up -d --build --wait     # the first run downloads images and draws 25 demo homes (a few minutes)
 ```
 
 Then open:
 - http://localhost:8000/ — **Watch**: the homes as reels, swipe up for the next (demo homes are marked DEMO)
 - http://localhost:8000/demo/ — **Try To-Let**: everyone who uses To-Let, with **one-tap sign-in** for the
   field team, the reviewer and the back office
+- http://localhost:8000/post/ — **Post a home**, and http://localhost:8000/demo/phone/ — **the owner's phone**:
+  what To-Let sends an owner on WhatsApp, answered with a tap (demo mode only)
 
 Every setting has a public, dev-only default in `docker-compose.yml` (production and the demo server refuse
 them). Demo mode is on by default on a laptop (`TOLET_DEMO=1`): sample homes, one-tap sign-in, and the phone
@@ -52,7 +55,9 @@ and http://localhost:8000/readyz says the database and the storage are ok.
 | Who | Open | Sign in on a laptop |
 |---|---|---|
 | **Home seeker** | http://localhost:8000/ (Watch), `/find/` (search), `/homes/` (list), `/homes/map/`, `/saved/`, `/me/` | nothing to browse; the phone code only before an owner's number (shown on screen in demo mode) |
-| **Owner** | http://localhost:8000/list-your-home/ | none |
+| **Owner, tenant or neighbour** (posts a home with one video) | http://localhost:8000/post/ | the phone code (shown on screen in demo mode) |
+| **Owner** (our team calls them) | http://localhost:8000/list-your-home/ | none |
+| **The owner's WhatsApp** (demo mode only) | http://localhost:8000/demo/phone/ | none: a demo owner's phone |
 | **Field team** (adds homes from To-Let boards; works offline) | http://localhost:8000/team/ | `/demo/` → "Sign in as the field team" |
 | **Reviewer** (checks each home before seekers see it) | http://localhost:8000/review/ | `/demo/` → "Sign in as the reviewer" |
 | **Back office** (queues: reports, owners to call, homes to confirm; the pilot's numbers) | http://localhost:8000/admin/ | `/demo/` → "Sign in to the back office" |
@@ -126,6 +131,7 @@ PostgreSQL (`docs/adr/0008-background-jobs-outbox.md`):
 | Process media | every minute | clips → 720p, retries, abandoned uploads |
 | Send messages | every minute | the outbox: each message once, never between 9 pm and 8 am |
 | Freshness timers | every hour | 7 days without the owner's answer → "needs a fresh answer"; 21 days → stopped |
+| Posted homes | every minute | posts whose video is ready: photos from the video, the checks, shown or to a person; owners reminded once (2 days); unanswered shared homes closed (7 days) |
 | Clean-ups | 03:15–03:35 nightly | old login records, finished messages (90 days), finished job rows (7 days) |
 
 - Messages go through `apps/outbox` (WhatsApp/SMS later). In dev the console sender writes them to `docker compose logs worker` with the number masked; production refuses it until a real provider is set (`OUTBOX_SENDER_BACKEND`).
@@ -223,6 +229,26 @@ python -m venv .venv-design
 .venv-design\Scripts\python scripts\e2e_review.py
 .venv-design\Scripts\python scripts\e2e_review.py --shots   # + screenshots in docs\screens\p3-i11-review
 ```
+
+## Post a home (ADR-0011)
+
+Anyone signed in with the phone code can post a home from `/post/`: **I own it**, **I live there (moving
+out)** or **I saw a To-Let board**. The basics (place, size, rent or lease), then one video walking through the
+home (photos are cut from it) or 3+ photos, and for a neighbour the board's photo. Then:
+
+- **The owner's own home** goes through the automatic checks at once and is shown when nothing looks wrong.
+- **A shared home** (tenant, neighbour) waits for the owner's own yes: our WhatsApp question with three buttons,
+  or "YES <code>" written from the owner's own number (the code from any other number never counts). One
+  reminder after 2 days; closed after 7 without an answer. On a laptop, answer it on `/demo/phone/`.
+- **The checks** (`backend/apps/posting/checks.py`): a photo already on another home, the owner's number on
+  many homes, an unusual rent, a poster with strikes, the same home already open, a very short video, a blocked
+  number. Any of these sends the home to the reviewer with the reasons; none shows it at once.
+- **Strikes and rewards:** a home closed as fake gives strikes (2 = a person checks every post first, 3 = no
+  more posts); a shared home that goes live gives its poster 3 extra owner numbers. The back office's
+  **Posters** page can unblock a person (with a note, audited).
+
+The timer (`posting.timers`, every minute in the worker) moves sent posts on, reminds owners and closes the
+unanswered ones.
 
 ## The seeker website: search, a home's page, the owner's number (P4-I01, P4-I02, P4-I04, P4-I14)
 

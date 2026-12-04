@@ -67,6 +67,7 @@ INSTALLED_APPS = [
     "apps.seeker",
     "apps.demo",
     "apps.inbox",
+    "apps.posting",
 ]
 
 MIDDLEWARE = [
@@ -262,6 +263,11 @@ WHATSAPP_OTP_LANGUAGES = env_list("WHATSAPP_OTP_LANGUAGES", default=["en"])
 # empty = the webhook's address does not exist.
 WHATSAPP_APP_SECRET = env_str("WHATSAPP_APP_SECRET", "")
 WHATSAPP_VERIFY_TOKEN = env_str("WHATSAPP_VERIFY_TOKEN", "")
+# Our WhatsApp number as people dial it, digits with the country code (e.g. 919876543210).
+# A shared home's owner says yes by writing "YES <code>" to it from their own WhatsApp: free for
+# both sides, and WhatsApp itself proves the number (ADR-0011 D-62). Empty = the poster's
+# message shows only the code (demo mode: the demo phone at /demo/phone/ plays the owner).
+WHATSAPP_PUBLIC_NUMBER = env_str("WHATSAPP_PUBLIC_NUMBER", "")
 
 # --- Phone-OTP login (ADR-0003) -------------------------------------------------------
 # NIST SP 800-63B §3.1.3: codes of 6+ random digits, used once, valid at most 10 minutes;

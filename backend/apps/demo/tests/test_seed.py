@@ -7,12 +7,14 @@ from datetime import timedelta
 import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.test import Client
 from django.utils import timezone
 
 from apps.capture import service as capture_service
 from apps.demo import seed
 from apps.listings.models import Listing, PublicationState, Source
 from apps.media.models import ListingMedia, MediaKind, MediaStatus
+from apps.posting.models import Post
 from apps.privacy.models import ConsentPurpose, ConsentRecord
 from apps.review import service as review_service
 
@@ -133,3 +135,49 @@ def test_demo_homes_never_go_stale_in_a_running_demo(settings, media_bucket, are
     listing.refresh_from_db()
     assert listing.last_confirmed_at > timezone.now() - timedelta(days=2)
     assert seed.keep_fresh() == 0  # fresh enough: nothing to do
+
+
+def test_three_homes_are_posted_on_the_website_through_the_real_steps(settings, media_bucket, area):
+    settings.DEMO_MODE = True
+    queued = []
+
+    owner, tenant, neighbour = seed.seed_posts(defer_clips=queued.append)
+
+    assert queued == [owner.listing_id, tenant.listing_id, neighbour.listing_id]
+    assert [post.relation for post in (owner, tenant, neighbour)] == [
+        "owner",
+        "tenant",
+        "neighbour",
+    ]
+    shown = Listing.objects.for_seekers()
+    assert set(shown.values_list("pk", flat=True)) == {owner.listing_id, tenant.listing_id}
+    assert set(seed.demo_homes().values_list("pk", flat=True)) == set(queued)
+    assert neighbour.waiting_for_owner
+    assert neighbour.code
+    assert tenant.owner_answer == "yes"
+    # The owner's phone: the tenant's owner said yes (and was thanked); the neighbour's waits.
+    chats = Client().get("/demo/phone/").content.decode()
+    assert chats.count('class="chat-row"') == 2
+    chat = Client().get(f"/demo/phone/?home={neighbour.listing.public_id}").content.decode()
+    assert f'value="YES {neighbour.code}"' in chat
+    # A waiting demo post never times out in a running demo.
+    Post.objects.filter(pk=neighbour.pk).update(asked_at=timezone.now() - timedelta(days=6))
+    seed.keep_fresh()
+    assert Post.objects.get(pk=neighbour.pk).asked_at > timezone.now() - timedelta(minutes=1)
+    settings.DEMO_MODE = False
+    assert not Listing.objects.for_seekers().exists()
+
+
+def test_a_shared_homes_walkthrough_waits_for_the_owners_yes(
+    settings, media_bucket, area, monkeypatch
+):
+    settings.DEMO_MODE = True
+    _owner, tenant, neighbour = seed.seed_posts()
+    real = seed.make_clip
+    monkeypatch.setattr(seed, "make_clip", lambda paths, out: real(paths[:2], out, seconds=1.0))
+
+    assert seed.add_clip(neighbour.listing) is None  # no yes yet: no video from us
+    clip = seed.add_clip(tenant.listing)
+
+    assert clip is not None
+    assert clip.status == MediaStatus.READY

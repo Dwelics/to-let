@@ -1,0 +1,51 @@
+{% extends "seeker/base.html" %}
+{% load static %}
+{% block title %}{{ title }} · To-Let{% endblock %}
+{% block head %}<meta name="robots" content="noindex"><link rel="stylesheet" href="{% static 'posting/post.css' %}"><script src="{% static 'posting/post.js' %}" defer></script>{% endblock %}
+{% block screen_class %} post-page{% endblock %}
+{% block screen_id %}P1-03{% endblock %}
+{% block topstart %}{% include "seeker/parts/back.html" with href="/post/" words=back_words %}{% endblock %}
+{% block content %}
+  <div class="stepbar" data-steps><div class="bars">{% for i in "1234" %}<span{% if forloop.counter <= steps.n %} class="done"{% endif %}></span>{% endfor %}</div><div class="lbl">{{ steps.words }}</div></div>
+  <h1 class="title">{{ title }}</h1>
+  <p class="p">{{ lead }}</p>
+  {% csrf_token %}
+  <div class="recorder" data-recorder data-post="{{ public_id }}" data-words="{{ words_json }}" data-board-needed="{% if board_needed %}1{% endif %}">
+    <label class="record-btn{% if has_video %} done{% endif %}" for="video-input" data-record>
+      <span class="record-dot">{{ icons.videocam }}</span>
+      <span class="record-words" data-record-words>{% if has_video %}{{ words.sent }}{% else %}{{ words.record }}{% endif %}</span>
+    </label>
+    <input id="video-input" class="hidden-input" type="file" accept="video/*" capture="environment" data-kind="clip">
+    <div class="progress" data-progress hidden><div class="progress-bar" data-progress-bar></div></div>
+    <p class="fact status-line" data-status aria-live="polite">{% if has_video %}{{ icons.check_circle }}<span>{{ words.ready }}</span>{% endif %}</p>
+    <video class="preview" data-preview playsinline muted hidden></video>
+
+    <ul class="tips">
+      <li class="tips-title">{{ icons.info }}<span>{{ words.tips_title }}</span></li>
+      <li>{{ icons.check }}<span>{{ words.tip1 }}</span></li>
+      <li>{{ icons.check }}<span>{{ words.tip2 }}</span></li>
+      <li>{{ icons.check }}<span>{{ words.tip3 }}</span></li>
+    </ul>
+
+    {% if board_needed %}
+    <section class="block extra-media">
+      <h2 class="block-title">{{ icons.signpost }}<span>{{ words.board_title }}</span></h2>
+      <p class="p">{{ words.board_words }}</p>
+      <label class="btn{% if has_board %} done{% endif %}" for="board-input" data-board-label>{{ icons.photo_camera }}<span>{{ words.board }}</span></label>
+      <input id="board-input" class="hidden-input" type="file" accept="image/*" capture="environment" data-kind="board_photo">
+      <p class="fact" data-board-status aria-live="polite">{% if has_board %}{{ icons.check_circle }}<span>{{ words.sent }}</span>{% endif %}</p>
+    </section>
+    {% endif %}
+
+    <section class="block extra-media">
+      <h2 class="block-title">{{ icons.photo_camera }}<span>{{ words.photos_title }}</span></h2>
+      <p class="p">{{ words.photos_words }}</p>
+      <label class="btn" for="photos-input">{{ icons.add }}<span>{{ words.photos }}</span></label>
+      <input id="photos-input" class="hidden-input" type="file" accept="image/*" multiple data-kind="photo">
+      <p class="fact" data-photos-status aria-live="polite">{% if photo_count %}{{ icons.check_circle }}<span>{{ photo_count }}</span>{% endif %}</p>
+    </section>
+  </div>
+{% endblock %}
+{% block bottom %}
+  <a class="btn btn-primary" href="{{ next_href }}" data-main data-next>{{ icons.arrow_forward }}<span>{{ next_words }}</span></a>
+{% endblock %}

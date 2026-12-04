@@ -602,3 +602,56 @@ a.chip { text-decoration: none; }
 .answers form { margin: 0; display: flex; }
 .answers .btn { flex: 1; }
 .followup { text-decoration: none; margin-bottom: 0.75rem; }
+/* ---- The phone's bottom bar (ADR-0011): Watch · Search · Post · Saved · Me ----
+   On the website's main pages, like a phone app. The + in the middle puts a home on To-Let.
+   A wide screen shows the same ways in its top bar instead, with "Post a home" as a button. */
+.bottom:empty { display: none; }
+.tabs {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: stretch;
+  padding: 0.25rem 0.25rem max(0.25rem, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+}
+.tab {
+  min-height: 3.5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.125rem;
+  border-radius: 0.75rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+}
+.tab span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.tab .ic { width: 1.625rem; height: 1.625rem; }
+.tab[aria-current="page"] { color: var(--primary); font-weight: 700; }
+.tab:focus-visible { outline: 3px solid var(--primary); outline-offset: -3px; }
+.tab.post .plus {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 3.25rem;
+  height: 2.25rem;
+  border-radius: 0.875rem;
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.tab.post .plus .ic { width: 1.75rem; height: 1.75rem; }
+.tab.post[aria-current="page"] .plus { box-shadow: 0 0 0 3px var(--primary-weak); }
+.post-cta { background: var(--primary); color: var(--on-primary) !important; padding: 0 0.875rem; }
+.post-cta .ic { color: var(--on-primary); }
+@media (min-width: 60rem) {
+  .tabs { display: none; }
+}
+@media (hover: hover) {
+  .tab:hover { color: var(--primary); }
+  .topbar .post-cta:hover { background: var(--primary); filter: brightness(1.1); }
+}

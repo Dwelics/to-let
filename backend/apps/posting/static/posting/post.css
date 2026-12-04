@@ -1,0 +1,158 @@
+/* Post a home (ADR-0011): the pages' own parts. Everything else (questions, chips, fields,
+   buttons, boxes, the step bar) comes from team.css and seeker.css, so a posted home's pages
+   look like the rest of the website. No script is needed to read or fill them in. */
+
+/* ---- P1-01: who are you? ---- */
+.post-hero { display: flex; flex-direction: column; gap: 0.375rem; }
+.post-hero-icon {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 3.5rem; height: 3.5rem; border-radius: 1rem;
+  background: var(--primary); color: var(--on-primary);
+}
+.post-hero-icon .ic { width: 2rem; height: 2rem; }
+.post-hero .lead { color: var(--muted); }
+
+.who-cards { display: flex; flex-direction: column; gap: 0.625rem; }
+.who-card {
+  display: flex; align-items: center; gap: 0.875rem;
+  min-height: 5.5rem; padding: 0.875rem 0.875rem 0.875rem 1rem;
+  border: 1px solid var(--line); border-radius: 1rem;
+  background: var(--bg); color: var(--text); text-decoration: none;
+  box-shadow: var(--shadow, none);
+}
+.who-card:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+.who-icon {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 3rem; height: 3rem; border-radius: 0.875rem;
+  background: var(--primary-weak); color: var(--on-primary-weak);
+}
+.who-card[data-as="tenant"] .who-icon { background: var(--success-weak); color: var(--on-success-weak); }
+.who-card[data-as="neighbour"] .who-icon { background: var(--warning-weak); color: var(--on-warning-weak); }
+.who-words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.125rem; }
+.who-title { font-size: 1.1875rem; font-weight: 700; line-height: var(--lh-head); }
+.who-text { font-size: 1rem; color: var(--muted); line-height: var(--lh-body); }
+.who-go { color: var(--primary); display: inline-flex; }
+
+.real-box { padding: 0.875rem 1rem; border-radius: 1rem; background: var(--surface); }
+.real-box .block-title { display: flex; align-items: center; gap: 0.5rem; font-size: 1.1875rem; }
+.ticks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.ticks li { display: flex; gap: 0.5rem; align-items: flex-start; font-size: 1rem; line-height: var(--lh-body); }
+.ticks .ic { color: var(--call); }
+
+.mine-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.mine-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+  min-height: 3.5rem; padding: 0.5rem 0.875rem; border-radius: 0.875rem;
+  background: var(--surface); color: var(--text); text-decoration: none;
+}
+.mine-what { font-weight: 600; }
+
+/* Where a post stands: one coloured word. */
+.stage-chip {
+  flex: none; padding: 0.25rem 0.625rem; border-radius: 1rem;
+  font-size: 0.9375rem; font-weight: 600; line-height: 1.3;
+  background: var(--info-weak); color: var(--on-info-weak);
+}
+.stage-shown { background: var(--success-weak); color: var(--on-success-weak); }
+.stage-owner, .stage-person, .stage-fix, .stage-draft { background: var(--warning-weak); color: var(--on-warning-weak); }
+.stage-closed, .stage-owner_not_free, .stage-owner_not_mine, .stage-owner_no_answer {
+  background: var(--danger-weak); color: var(--on-danger-weak);
+}
+
+/* ---- P1-02: the home's basics ---- */
+.post-form { gap: 1.25rem; }
+.post-form .q.has-error .q-label { color: var(--danger); }
+.place-q { display: flex; flex-direction: column; gap: 0.625rem; }
+.btn-place { justify-content: flex-start; padding: 0 1rem; }
+.btn-place.done { border-color: var(--call); color: var(--call); }
+.place-status { min-height: 1.5rem; }
+.place-status.ok, .place-status .ic { color: var(--call); }
+.q-label.small { font-size: 1rem; font-weight: 600; color: var(--muted); }
+.select-field select {
+  flex: 1; min-width: 0; min-height: 3rem; border: 0; background: transparent;
+  color: var(--text); font: inherit; font-size: 1.125rem;
+}
+.muted.small { font-size: 0.9375rem; display: flex; gap: 0.375rem; align-items: flex-start; }
+.muted.small .ic { width: 1.25rem; height: 1.25rem; }
+.muted.bad { color: var(--danger); display: flex; gap: 0.375rem; align-items: center; }
+
+.segmented { flex-wrap: nowrap; }
+.segmented .chip { flex: 1; justify-content: center; }
+.money-qs { display: flex; flex-direction: column; gap: 1rem; }
+
+/* Rent or lease, now or a date: the right question shows (CSS :has(); older browsers show both). */
+.post-form:has(#lt-lease:checked) .when-rent { display: none; }
+.post-form:has(#lt-rent:checked) .when-lease { display: none; }
+.post-form:not(:has(#free-later:checked)) .when-later { display: none; }
+.when-later { margin-top: 0.5rem; }
+
+/* ---- P1-03: the video ---- */
+.recorder { display: flex; flex-direction: column; gap: 1rem; }
+.record-btn {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.625rem;
+  min-height: 11rem; padding: 1.25rem; border: 2px dashed var(--primary); border-radius: 1.25rem;
+  background: var(--info-weak); color: var(--on-info-weak); cursor: pointer; text-align: center;
+}
+.record-btn:focus-within, .record-btn:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+.record-dot {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 4.5rem; height: 4.5rem; border-radius: 50%;
+  background: var(--danger); color: var(--on-danger);
+  box-shadow: 0 0 0 0.375rem rgba(179, 38, 30, 0.18);
+}
+.record-dot .ic { width: 2.25rem; height: 2.25rem; }
+.record-words { font-size: 1.25rem; font-weight: 700; }
+.record-btn.done { border-style: solid; border-color: var(--call); background: var(--success-weak); color: var(--on-success-weak); }
+.record-btn.done .record-dot { background: var(--call); box-shadow: 0 0 0 0.375rem rgba(20, 108, 46, 0.18); }
+.record-btn.busy { opacity: 0.7; pointer-events: none; }
+.progress { height: 0.5rem; border-radius: 0.25rem; background: var(--surface); overflow: hidden; }
+.progress-bar { height: 100%; width: 0; background: var(--primary); transition: width 0.2s; }
+.status-line.ok, .status-line .ic { color: var(--call); }
+.status-line.bad { color: var(--danger); }
+.preview { width: 100%; max-height: 20rem; border-radius: 1rem; background: #1b1b1f; }
+.tips { list-style: none; margin: 0; padding: 0.75rem 1rem; border-radius: 1rem; background: var(--surface); display: flex; flex-direction: column; gap: 0.375rem; }
+.tips li { display: flex; gap: 0.5rem; align-items: flex-start; font-size: 1rem; line-height: var(--lh-body); }
+.tips .tips-title { font-weight: 700; }
+.tips li:not(.tips-title) .ic { color: var(--call); }
+.extra-media .btn { justify-content: flex-start; padding: 0 1rem; }
+.extra-media .btn.done { border-color: var(--call); color: var(--call); }
+.fact.ok, .fact.ok .ic { color: var(--call); }
+.fact.bad { color: var(--danger); }
+
+/* ---- P1-04: the owner's number / who may call ---- */
+.agree-list { display: flex; flex-direction: column; gap: 0.5rem; }
+.agree-row {
+  display: flex; gap: 0.75rem; align-items: flex-start;
+  padding: 0.75rem 0.875rem; border: 1px solid var(--line); border-radius: 0.875rem;
+  font-size: 1.0625rem; line-height: var(--lh-body); cursor: pointer;
+}
+.agree-row input { width: 1.5rem; height: 1.5rem; margin: 0.125rem 0 0; flex: none; accent-color: var(--primary); }
+.agree-row span { display: flex; flex-direction: column; gap: 0.25rem; }
+.agree-row small { font-size: 0.9375rem; }
+.agree-row:has(input:checked) { border-color: var(--primary); background: var(--info-weak); }
+.promise-box { align-items: flex-start; }
+
+/* ---- P1-05: where it stands ---- */
+.status-card {
+  display: flex; flex-direction: column; gap: 0.625rem;
+  padding: 1rem; border-radius: 1.25rem; background: var(--surface);
+}
+.status-card.stage-shown { background: var(--success-weak); color: var(--on-success-weak); }
+.status-what { margin: 0; font-weight: 600; color: var(--muted); }
+.status-card.stage-shown .status-what { color: inherit; }
+.track { list-style: none; margin: 0.25rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.track li { display: flex; gap: 0.5rem; align-items: center; color: var(--muted); }
+.track li.done { color: var(--call); font-weight: 600; }
+.track li.now { color: var(--text); font-weight: 700; }
+.ask-owner { padding: 0.875rem 1rem; border-radius: 1.25rem; border: 1px solid var(--line); }
+.code-chip {
+  margin: 0; align-self: flex-start; padding: 0.5rem 0.875rem; border-radius: 0.75rem;
+  background: var(--primary-weak); color: var(--on-primary-weak);
+  font-size: 1.25rem; font-weight: 700; letter-spacing: 0.06em;
+}
+
+/* A wide screen: the same column, a little wider, centred like the other forms. */
+@media (min-width: 60rem) {
+  .post-page .content { max-width: 40rem; margin: 0 auto; width: 100%; }
+  .who-card:hover { border-color: var(--primary); }
+}

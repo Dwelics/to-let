@@ -28,7 +28,7 @@ from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.core import audit, storage
-from apps.listings.models import CLOSED_PUBLICATION_STATES, Listing
+from apps.listings.models import CLOSED_PUBLICATION_STATES, Listing, PublicationState, Source
 from apps.media import audio, hashing, images, rules, video
 from apps.media.errors import MediaError, MediaRejectedError
 from apps.media.models import (
@@ -46,7 +46,7 @@ from apps.privacy.models import ConsentPurpose, ConsentRecord
 
 logger = logging.getLogger(__name__)
 
-STAFF, OWNER = "staff", "owner"
+STAFF, OWNER, POSTER = "staff", "owner", "poster"
 # Who may record the reviewer's spoken note (apps/review/api.py REVIEW).
 REVIEW_PERMISSION = "listings.review_listing"
 _EARTH_RADIUS_M = 6_371_008.8
@@ -77,13 +77,20 @@ class _Results:
 
 
 def actor_for(listing: Listing, user: User | None) -> str | None:
-    """'staff', 'owner' (the user linked to the listing's lister), or None."""
+    """'staff', 'owner' (the user linked to the listing's lister), 'poster' (the tenant or
+    neighbour who shared the home, while it is still their draft: ADR-0011), or None."""
     if user is None or not user.is_active:
         return None
     if user.is_staff:
         return STAFF
     if listing.lister_id is not None and listing.lister.user_id == user.pk:
         return OWNER
+    if (
+        listing.source == Source.SHARED
+        and listing.created_by_id == user.pk
+        and listing.publication_state == PublicationState.DRAFT
+    ):
+        return POSTER
     return None
 
 
@@ -99,7 +106,10 @@ def require_manager(listing: Listing, user: User | None) -> str:
 def _require_team_for(kind: str, actor: str, user: User | None) -> None:
     """The board photo and voice notes are our team's alone to add, finish and remove; the
     reviewer's spoken note (P3-I17) only reviewers'."""
-    if kind in TEAM_KINDS and actor != STAFF:
+    # A neighbour who shared a home adds the To-Let board's photo too (ADR-0011): our team's
+    # proof, never shown to seekers.
+    board_by_poster = kind == MediaKind.BOARD_PHOTO and actor == POSTER
+    if kind in TEAM_KINDS and actor != STAFF and not board_by_poster:
         raise MediaError("Only our team can do this.", code="not_allowed", status=403)
     if kind == MediaKind.REVIEW_NOTE and not user.has_perm(REVIEW_PERMISSION):
         raise MediaError("Only a reviewer can do this.", code="not_allowed", status=403)

@@ -9,6 +9,11 @@ show a real one:
 The last two stop at "sent to review", so the demo's reviewer has homes to check (one of them a
 broker's, with the fee the review screen puts first).
 
+Then three homes are posted on the website through the real posting steps (ADR-0011): one by
+its owner, one shared by a tenant whose owner said yes on the demo's owner's phone, and one
+shared by a neighbour that still waits for the owner's yes, so /demo/phone/ has a chat to
+answer from the first minute.
+
 Everything is marked: `source = demo` (shown only in demo mode), owners called "Demo owner N",
 made-up numbers (+91 80000000NN: no Bengaluru subscriber number starts with 0, and the demo
 never calls), drawn pictures with a DEMO badge. The walkthrough clips are drawn by a background
@@ -114,6 +119,24 @@ HOMES = (
              tenants=("bachelor_women", "family"), floor=4, answered_hours=60),
     DemoHome("3bhk", "independent_house", "semi", rent=45000, deposit=250000, floor=0,
              answered_hours=80, car=True, water=("municipal", "borewell")),
+    DemoHome("2bhk", "apartment", "full", rent=34000, deposit=200000, maintenance=3200,
+             tenants=("family",), floor=6, answered_hours=12, car=True, pets=False),
+    DemoHome("1bhk", "independent_house", "semi", rent=18000, deposit=90000,
+             tenants=("bachelor_men", "bachelor_women"), floor=1, answered_hours=36,
+             water=("municipal", "borewell")),
+    DemoHome("4bhk_plus", "villa", "full", rent=85000, deposit=500000, maintenance=6000,
+             floor=0, answered_hours=26, car=True, pets=True),
+    DemoHome("1rk", "apartment", "full", rent=13500, deposit=40000, maintenance=1000,
+             tenants=("bachelor_women",), floor=2, answered_hours=10),
+    DemoHome("2bhk", "house_portion", "semi", lister_role="caretaker", rent=23000,
+             deposit=100000, tenants=("family", "bachelor_women"), floor=2, free_in_days=14,
+             answered_hours=48),
+    DemoHome("3bhk", "independent_house", "semi", rent=48000, deposit=250000, floor=1,
+             answered_hours=56, car=True, water=("municipal", "borewell")),
+    DemoHome("1bhk", "apartment", "unfurnished", lease=650000, floor=1, answered_hours=22,
+             extras={"lease_term_months": 36}),
+    DemoHome("2bhk", "apartment", "semi", lister_role="broker", rent=31000, deposit=180000,
+             maintenance=2600, broker_fee=15500, floor=7, answered_hours=18, car=True),
     # Waiting for the reviewer (keep these last: --count N makes the first N, all shown).
     DemoHome("2bhk", "apartment", "semi", rent=27000, deposit=140000, maintenance=2200,
              tenants=("family", "bachelor_women"), floor=3, answered_hours=4, to_review=True),
@@ -230,7 +253,7 @@ def _make_home(n: int, spec: DemoHome, area: Locality, team: User, reviewer: Use
             tenant_types=list(spec.tenants),
             food_preference="vegetarian_only" if spec.veg_only else "any",
             pets_allowed=spec.pets,
-            max_occupants={"1rk": 2, "1bhk": 3, "2bhk": 4, "3bhk": 6}.get(spec.bhk),
+            max_occupants={"1rk": 2, "1bhk": 3, "2bhk": 4, "3bhk": 6, "4bhk_plus": 8}.get(spec.bhk),
             viewing_keys_with=rng.choice(["owner", "neighbour", "caretaker"]),
             viewing_times=rng.sample(["morning", "evening", "weekends", "call_first"], 2),
             field_note=f"Demo home {n}: drawn, not a real home.",
@@ -293,11 +316,15 @@ def _jpeg(picture) -> bytes:
     return out.getvalue()
 
 
-def _add_pictures(listing: Listing, n: int, spec: DemoHome, team: User) -> None:
-    digits = phone_of(n).removeprefix("+91")
-    board = board_picture(f"{digits[:5]} {digits[5:]}", seed=n)
-    _upload(listing, team, MediaKind.BOARD_PHOTO, _jpeg(board), "image/jpeg")
-    bhk = {"1rk": 1, "1bhk": 1, "2bhk": 2, "3bhk": 3}.get(spec.bhk, 2)
+def _add_pictures(
+    listing: Listing, n: int, spec: DemoHome, by: User, *, board: bool = True
+) -> None:
+    """The To-Let board (with the owner's number on it) and the rooms, uploaded by `by`."""
+    if board:
+        digits = phone_of(n).removeprefix("+91")
+        drawn_board = board_picture(f"{digits[:5]} {digits[5:]}", seed=n)
+        _upload(listing, by, MediaKind.BOARD_PHOTO, _jpeg(drawn_board), "image/jpeg")
+    bhk = {"1rk": 1, "1bhk": 1, "2bhk": 2, "3bhk": 3, "4bhk_plus": 3}.get(spec.bhk, 2)
     with tempfile.TemporaryDirectory() as folder:
         drawn = render_home(
             HomeSpec(seed=n, bhk=bhk, furnishing=spec.furnishing, with_clip=False,
@@ -305,7 +332,7 @@ def _add_pictures(listing: Listing, n: int, spec: DemoHome, team: User) -> None:
             Path(folder),
         )  # fmt: skip
         for path, kind in zip(drawn.photos, drawn.kinds, strict=True):
-            _upload(listing, team, MediaKind.PHOTO, path.read_bytes(), "image/jpeg", ROOMS[kind])
+            _upload(listing, by, MediaKind.PHOTO, path.read_bytes(), "image/jpeg", ROOMS[kind])
 
 
 def add_clip(listing: Listing) -> ListingMedia | None:
@@ -313,6 +340,12 @@ def add_clip(listing: Listing) -> ListingMedia | None:
     if ListingMedia.objects.filter(listing=listing, kind=MediaKind.CLIP).exists():
         return None
     by = listing.created_by
+    if pipeline.actor_for(listing, by) is None:
+        # A home a tenant or neighbour shared (ADR-0011): our team adds its walkthrough, and
+        # only with the owner's yes to photos and videos.
+        if not _media_allowed(listing):
+            return None
+        by = demo_staff("field")
     photos = list(
         ListingMedia.objects.filter(
             listing=listing, kind=MediaKind.PHOTO, status=MediaStatus.READY
@@ -329,6 +362,14 @@ def add_clip(listing: Listing) -> ListingMedia | None:
             return None
         clip = make_clip(paths, Path(folder) / "walkthrough.mp4")
         return _upload(listing, by, MediaKind.CLIP, clip.read_bytes(), "video/mp4", "hall")
+
+
+def _media_allowed(listing: Listing) -> bool:
+    return (
+        ConsentRecord.objects.active()
+        .filter(listing=listing, purpose=ConsentPurpose.MEDIA_CAPTURE)
+        .exists()
+    )
 
 
 def keep_fresh(now=None) -> int:
@@ -354,6 +395,13 @@ def keep_fresh(now=None) -> int:
             note="Demo home: still free",
         )
         done += 1
+    # The demo's shared home that waits for its owner's yes keeps waiting (real ones close
+    # after 7 days without an answer, ADR-0011).
+    from apps.posting.models import Post  # the posting app builds on this one's homes
+
+    Post.objects.filter(listing__source=Source.DEMO, sent_at__isnull=False, owner_answer="").update(
+        asked_at=now
+    )
     return done
 
 
@@ -368,3 +416,106 @@ def remove_all() -> int:
         )
         count += 1
     return count
+
+
+# --- Homes posted on the website (ADR-0011) ------------------------------------------------
+
+
+@dataclass(frozen=True)
+class DemoPost:
+    relation: str  # "owner", "tenant" or "neighbour"
+    home: DemoHome
+    owner_said_yes: bool = True  # False: it waits for the owner's yes on /demo/phone/
+
+
+POSTS = (
+    DemoPost("owner", DemoHome("2bhk", "apartment", "semi", rent=29000, deposit=150000,
+                               maintenance=2500, tenants=("family",), floor=3)),
+    DemoPost("tenant", DemoHome("1bhk", "apartment", "full", rent=20000, deposit=100000,
+                                maintenance=1500, tenants=("bachelor_women", "family"),
+                                floor=2, free_in_days=12)),
+    DemoPost("neighbour", DemoHome("2bhk", "house_portion", "unfurnished", rent=24000,
+                                   deposit=100000, tenants=("family",), floor=1),
+             owner_said_yes=False),
+)  # fmt: skip
+
+
+def poster_phone(n: int) -> str:
+    """The made-up number of the person who shared demo home n (never called, as phone_of)."""
+    return f"+9180000001{n:02d}"
+
+
+def seed_posts(*, with_clips: bool = False, defer_clips=None) -> list:
+    """Post the demo's website homes through the real steps (apps/posting/service.py)."""
+    reviewer = demo_staff("reviewer")
+    areas = _sectors()
+    made = []
+    for i, spec in enumerate(POSTS):
+        n = demo_homes().count() + 1
+        post = _post_home(n, spec, areas[(i * 3 + 1) % len(areas)], reviewer)
+        made.append(post)
+        if with_clips:
+            add_clip(post.listing)
+        elif defer_clips is not None:
+            defer_clips(post.listing_id)
+    return made
+
+
+def _post_home(n: int, spec: DemoPost, area: Locality, reviewer: User):
+    from apps.demo import phone
+    from apps.outbox import messages
+    from apps.outbox.models import OutboxMessage
+    from apps.posting import service
+
+    rng = random.Random(f"demo-post:{n}")  # noqa: S311 - made-up homes, not security
+    home = spec.home
+    owner = spec.relation == "owner"
+    username = f"demo-{'owner' if owner else 'poster'}-{n}"
+    poster = User.objects.filter(username=username).first() or User.objects.create_user(
+        username=username, phone=phone_of(n) if owner else poster_phone(n)
+    )  # no password: they sign in with the phone code, shown on screen in demo mode
+    point = _point_in(area, rng)
+    lease = home.lease is not None
+    post = service.start(
+        poster,
+        service.Basics(
+            relation=spec.relation,
+            home_type=home.home_type,
+            bhk=home.bhk,
+            listing_type="lease" if lease else "rent",
+            amount=home.lease if lease else home.rent,
+            deposit=home.deposit,
+            maintenance=home.maintenance,
+            furnishing=home.furnishing,
+            tenant_types=home.tenants,
+            available_from=(
+                timezone.localdate() + timedelta(days=home.free_in_days)
+                if home.free_in_days
+                else None
+            ),
+            lat=point.y,
+            lng=point.x,
+        ),
+    )
+    listing = post.listing
+    _add_pictures(listing, n, home, poster, board=spec.relation == "neighbour")
+    if owner:
+        Lister.objects.filter(pk=listing.lister_id).update(display_name=f"Demo owner {n}")
+    else:
+        service.set_owner_number(post, phone_of(n), name=f"Demo owner {n}")
+    # From here on it is a demo home: shown only in demo mode (D-57).
+    Listing.objects.filter(pk=listing.pk).update(
+        source=Source.DEMO, field_note=f"Demo home {n}: drawn, not a real home."
+    )
+    service.send(post)
+    if not owner and spec.owner_said_yes:
+        asked = OutboxMessage.objects.get(listing=listing, template=messages.OWNER_SHARED)
+        phone.tap(asked, messages.SHOW_IT)  # the owner's yes, as on /demo/phone/
+    listing.refresh_from_db()
+    if spec.owner_said_yes and listing.publication_state != PublicationState.PUBLISHED:
+        # A check asked for a person (drawn rooms can look alike): the demo's reviewer shows it.
+        if listing.publication_state == PublicationState.SUBMITTED:
+            lifecycle.start_review(listing, by=reviewer)
+        lifecycle.approve(listing, by=reviewer, note="Demo home")
+    post.refresh_from_db()
+    return post

@@ -27,6 +27,7 @@ SOURCE = (
 # Every icon the app draws (one meaning per icon, standard §4). "name.fill" = the filled form.
 ICONS = [
     "account_balance",
+    "add",
     "apartment",
     "arrow_back",
     "arrow_downward",

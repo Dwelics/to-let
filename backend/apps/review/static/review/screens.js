@@ -97,7 +97,9 @@ export function queueScreen(state) {
       thumbIcon("home"),
       `${bhk(home.bhk)} · ${home.area}`,
       "person",
-      t("review.queue.added_by", { staff: home.added_by || "-", when: ago(home.waiting_minutes) }),
+      home.posted
+        ? `${t(`review.posted.${home.posted}`)} · ${ago(home.waiting_minutes)}`
+        : t("review.queue.added_by", { staff: home.added_by || "-", when: ago(home.waiting_minutes) }),
       "muted",
       { action: "open", id: home.id },
     ),
@@ -135,6 +137,8 @@ export function warningText(w) {
     case "pin_outside": return t("review.warn.pin_outside", { area: w.area });
     case "same_number": return w.homes === 1 ? t("review.warn.same_number_one") : t("review.warn.same_number", { n: w.homes });
     case "quality": return t(`quality.${w.flag}`, { room: roomName(w.room) || t("choice.media_kind.photo") });
+    // Why the automatic checks sent a home posted on the website to a person (ADR-0011 D-64).
+    case "posted": return has(`review.problem.${w.problem}`) ? t(`review.problem.${w.problem}`) : "";
     default: return "";
   }
 }
@@ -242,6 +246,7 @@ function facts(home) {
   else if (c.source && has(`trust.${c.source}`)) out.push(fact("call", t(`trust.${c.source}`, { when: daysAgo(c.days) })));
   out.push(fact("calendar_month", availabilityText(home.availability)));
   out.push(fact("signpost", t("review.home.found_on", { source: t(`choice.source.${home.listing.source}`) })));
+  if (home.posted) out.push(fact("smartphone", t(`review.posted.${home.posted}`))); // ADR-0011
   if (home.listing.lister_role !== "broker") out.push(fact("person", whoLists(home.listing))); // a broker's: at the top
   if (home.pin?.inside) out.push(fact("check_circle", t("review.home.pin_ok", { area: home.pin.area }), "ok"));
   return out.join("");

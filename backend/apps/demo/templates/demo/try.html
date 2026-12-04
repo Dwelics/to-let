@@ -31,7 +31,9 @@
     <li class="demo-card">
       <h2 class="demo-card-title">{{ icons.rent }}<span>{{ owner.title }}</span></h2>
       <p class="p">{{ owner.body }}</p>
-      {% if owner.href %}<a class="btn" href="{{ owner.href }}" data-demo="owner">{{ icons.forward }}<span>{{ owner.go }}</span></a>{% endif %}
+      <a class="btn btn-primary" href="/post/" data-demo="post">{{ icons.add }}<span>{{ owner.post }}</span></a>
+      <a class="btn" href="/demo/phone/" data-demo="phone">{{ icons.phone }}<span>{{ owner.phone }}</span></a>
+      {% if owner.href %}<a class="btn-link" href="{{ owner.href }}" data-demo="owner">{{ icons.forward }}<span>{{ owner.go }}</span></a>{% endif %}
     </li>
   </ul>
 

@@ -90,6 +90,9 @@ def try_page(request: HttpRequest) -> HttpResponse:
             "body": t("demo.owner.body", lang),
             "go": t("demo.owner.list", lang) if owner_page else t("demo.owner.go", lang),
             "href": owner_page or (f"/homes/{first.public_id}/" if first else ""),
+            # Post a home, and the owner's phone that answers on WhatsApp (ADR-0011).
+            "post": t("demo.owner.post", lang),
+            "phone": t("demo.owner.phone", lang),
         },
         dev=settings.DEBUG,
         dev_words={

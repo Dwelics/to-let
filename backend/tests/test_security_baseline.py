@@ -63,6 +63,10 @@ DEMO = "demo"
 # Meta's WhatsApp webhook (P4-I06): no session and no CSRF token; every POST must carry Meta's
 # signature (HMAC-SHA256 with the app secret), else 403; with no secret set, 404.
 WEBHOOK = "webhook"
+# Post a home (ADR-0011): only a signed-in person who is not staff (the phone code first); a
+# post's own pages and files only to its poster (anyone else: 404). Forms and the file starts
+# are POSTs with the CSRF token.
+POSTER = "poster"
 
 ROUTES: dict[str, str] = {
     # Watch at "/" (ADR-0010 D-53): only homes seekers may see; its one script is our own file.
@@ -107,6 +111,19 @@ ROUTES: dict[str, str] = {
     "demo-try": DEMO,
     "whatsapp-webhook": WEBHOOK,
     "demo-sign-in": DEMO,
+    # The owner's phone (ADR-0011): our WhatsApp messages to demo owners, answered through the
+    # real webhook code; demo mode only.
+    "demo-phone": DEMO,
+    "demo-phone-answer": DEMO,
+    "post-start": OPEN,  # who are you; a signed-in person also sees their own posts
+    "post-phone": SEEKER_CODE,
+    "post-code": SEEKER_CODE,
+    "post-new": POSTER,
+    "post-video": POSTER,
+    "post-media": POSTER,
+    "post-media-done": POSTER,
+    "post-finish": POSTER,
+    "post-status": POSTER,
     "seeker-contact": SEEKER_CODE,  # F2-06; F2-08 (the number) only to a signed-in seeker
     "seeker-contact-code": SEEKER_CODE,  # F2-07: the code; the only page with a script
     "seeker-tell-me": SEEKER_CODE,  # "Tell me when one comes": the wish
@@ -202,6 +219,14 @@ SEEKER_FORM_METHODS = {
     "seeker-report": ["get", "post"],
     "owner-list": ["get", "post"],
     "demo-sign-in": ["post"],
+    "demo-phone": ["get"],
+    "demo-phone-answer": ["post"],
+    "post-phone": ["get", "post"],
+    "post-code": ["get", "post"],
+    "post-new": ["get", "post"],
+    "post-media": ["post"],
+    "post-media-done": ["post"],
+    "post-finish": ["get", "post"],
 }
 
 
@@ -275,6 +300,33 @@ def test_demo_routes_do_not_exist_while_demo_mode_is_off(name, method, settings)
 
 
 # --- Who may call what ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("name", "method"), calls(POSTER))
+def test_a_post_answers_only_its_poster(name, method):
+    other = User.objects.create_user(username="u-not-the-poster", phone="9811122244")
+    clients = [Client(), signed_in(make_staff(REVIEWER))]
+    if name != "post-new":  # a new post is anyone's own (after the phone code)
+        clients.append(signed_in(other))
+    # No post yet: the phone code first (a staff session is not a poster); a post's own pages
+    # and files: the same 404 for anyone but its poster.
+    expected = 303 if name == "post-new" else 404
+
+    for client in clients:
+        response = getattr(client, method)(url_of(name), {})
+
+        assert response.status_code == expected, (name, method, response.status_code)
+
+
+@pytest.mark.parametrize(("name", "method"), [(n, m) for n, m in calls(POSTER) if m in UNSAFE])
+def test_a_posters_forms_need_the_csrf_token(name, method):
+    poster = User.objects.create_user(username="u-poster-csrf", phone="9811122255")
+    client = Client(enforce_csrf_checks=True)
+    client.force_login(poster)
+
+    response = getattr(client, method)(url_of(name), {})
+
+    assert response.status_code == 403, (name, method, response.status_code)
 
 
 @pytest.mark.parametrize(("name", "method"), calls(ACCOUNT, MEDIA, TEAM, REVIEW))

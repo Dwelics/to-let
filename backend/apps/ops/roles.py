@@ -101,6 +101,11 @@ _OPS_ADMIN = (
         "inbox.change_report",
         # The pilot's numbers (P4-I10).
         "ops.view_pilotnumbers",
+        # Homes posted on the website (ADR-0011): read-only; posters' strikes and standing
+        # (unblock a person who wrote to us, with a note; audited).
+        "posting.view_post",
+        "posting.view_contributor",
+        "posting.change_contributor",
     }
 )
 

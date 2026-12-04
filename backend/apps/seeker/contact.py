@@ -29,6 +29,7 @@ from django.utils import timezone
 from apps.accounts.models import OtpChallenge, User
 from apps.core import audit, crypto
 from apps.listings.models import ListerRole, Listing
+from apps.posting import service as posting
 from apps.privacy.models import ConsentMethod, ConsentPurpose, ConsentRecord
 from apps.seeker.models import ContactChannel, ContactReveal, SavedSearch
 from apps.seeker.page import has_consent
@@ -131,7 +132,8 @@ def reveal(user: User, listing: Listing, channel: str) -> Number:
         seen = ContactReveal.objects.filter(user=user, listing=listing, day=today).exists()
         count = numbers_seen(user, today)
         if not seen:
-            if count >= limit:
+            # Past the daily limit, an owner number earned by sharing a home (ADR-0011 D-66).
+            if count >= limit and not posting.use_extra_number(user):
                 raise DailyLimitError
             ContactReveal.objects.create(
                 user=user, listing=listing, channel=channel, day=today, created_at=now
@@ -148,7 +150,7 @@ def reveal(user: User, listing: Listing, channel: str) -> Number:
         role=listing.lister_role or ListerRole.OWNER,
         call=call,
         whatsapp=whatsapp,
-        left_today=max(limit - count, 0),
+        left_today=max(limit - count, 0) + posting.extra_numbers(user),
     )
 
 

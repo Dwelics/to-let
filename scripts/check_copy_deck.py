@@ -97,7 +97,8 @@ CHOICE_PREFIXES = {
 }
 # Capitals that are everyday words on Indian screens. "MB": how phones count mobile data (a
 # video's size before it plays on mobile data, SC-10).
-ALLOWED_CAPITALS = {"BHK", "RK", "OTP", "SMS", "STOP", "HSR", "OK", "MB"}
+# STOP and YES are words people type to us on WhatsApp (YES <code>: ADR-0011 D-62).
+ALLOWED_CAPITALS = {"BHK", "RK", "OTP", "SMS", "STOP", "YES", "HSR", "OK", "MB"}
 # "OTP" is allowed only in brackets right after the plain words (standard §5.2).
 ALLOWED_FORMS = ("(OTP)",)
 WHATSAPP_BUTTON_MAX, WHATSAPP_FOOTER_MAX, WHATSAPP_BODY_MAX = 25, 60, 1024

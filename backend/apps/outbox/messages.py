@@ -16,6 +16,9 @@ owner_rented       owner   whatsapp.reply.rented    (none)
 owner_call_me      owner   whatsapp.reply.call_me   (none)
 owner_closed       owner   whatsapp.reply.closed    phone
 seeker_alert       seeker  whatsapp.alert.body      search, count, link, stop
+owner_shared       owner   whatsapp.shared.body     bhk, area, code
+owner_shared_again owner   whatsapp.shared2.body    bhk, area, code
+owner_shared_thanks owner  whatsapp.shared.thanks   (none)
 
 - Every message's params also hold `lang`: "en" or "kn", the language of the template to send
   (the owner's or the seeker's own language). It is not a placeholder.
@@ -29,6 +32,11 @@ seeker_alert       seeker  whatsapp.alert.body      search, count, link, stop
       call_me     whatsapp.ping.call_me   "Call me"   (not on owner_expired)
   If a sender sets no payloads, WhatsApp returns the button's words, which the webhook also
   understands (answer_for below).
+- owner_shared, owner_shared_again (ADR-0011 D-62: someone else shared the owner's home):
+      show_it   whatsapp.shared.yes       "Yes, show it"
+      not_free  whatsapp.shared.not_free  "Not free now"
+      not_mine  whatsapp.shared.not_mine  "Not my home"
+  The owner may also write "YES <code>" from their own number (apps/posting/service.py).
 - Footer (owner_check, owner_check_again, owner_expired, seeker_alert): whatsapp.footer
   ("Reply STOP to stop these messages"); the webhook stops them when "STOP" comes back.
 - The sender must return the provider's message id (WhatsApp: messages[0].id, "wamid...."): a
@@ -51,6 +59,9 @@ from apps.core.words import LANGUAGES, t
 # The owner's answers (the buttons' payloads).
 STILL_FREE, RENTED, CALL_ME = "still_free", "rented", "call_me"
 ANSWERS = (STILL_FREE, RENTED, CALL_ME)
+# The owner's answers about a home someone else shared (ADR-0011 D-62).
+SHOW_IT, NOT_FREE, NOT_MINE = "show_it", "not_free", "not_mine"
+SHARED_ANSWERS = (SHOW_IT, NOT_FREE, NOT_MINE)
 
 
 @dataclass(frozen=True)
@@ -82,8 +93,18 @@ OWNER_RENTED = "owner_rented"
 OWNER_CALL_ME = "owner_call_me"
 OWNER_CLOSED = "owner_closed"
 SEEKER_ALERT = "seeker_alert"
+# A tenant or neighbour shared the owner's home (ADR-0011 D-62): is it yours, and free?
+OWNER_SHARED = "owner_shared"
+OWNER_SHARED_AGAIN = "owner_shared_again"
+OWNER_SHARED_THANKS = "owner_shared_thanks"
 # The messages that ask an owner about a home: a button tapped on them is an answer.
 OWNER_ASKS = (OWNER_CHECK, OWNER_CHECK_AGAIN, OWNER_EXPIRED)
+SHARED_ASKS = (OWNER_SHARED, OWNER_SHARED_AGAIN)
+SHOW = Button(SHOW_IT, "whatsapp.shared.yes")
+SAID_NOT_FREE = Button(NOT_FREE, "whatsapp.shared.not_free")
+SAID_NOT_MINE = Button(NOT_MINE, "whatsapp.shared.not_mine")
+SHARED_ASK = ("bhk", "area", "code")  # no name: a stranger gave the number
+STILL_WAITING = "apps.posting.service.still_waiting"
 
 KINDS: dict[str, MessageKind] = {
     OWNER_CHECK: MessageKind(
@@ -107,6 +128,21 @@ KINDS: dict[str, MessageKind] = {
     OWNER_RENTED: MessageKind("whatsapp.reply.rented"),
     OWNER_CALL_ME: MessageKind("whatsapp.reply.call_me"),
     OWNER_CLOSED: MessageKind("whatsapp.reply.closed", ("phone",)),
+    OWNER_SHARED: MessageKind(
+        "whatsapp.shared.body",
+        SHARED_ASK,
+        (SHOW, SAID_NOT_FREE, SAID_NOT_MINE),
+        "whatsapp.footer",
+        STILL_WAITING,
+    ),
+    OWNER_SHARED_AGAIN: MessageKind(
+        "whatsapp.shared2.body",
+        SHARED_ASK,
+        (SHOW, SAID_NOT_FREE, SAID_NOT_MINE),
+        "whatsapp.footer",
+        STILL_WAITING,
+    ),
+    OWNER_SHARED_THANKS: MessageKind("whatsapp.shared.thanks"),
     SEEKER_ALERT: MessageKind(
         "whatsapp.alert.body",
         ("search", "count", "link", "stop"),
@@ -130,6 +166,21 @@ def recheck(message) -> str | None:
 
 def _plain(text: str) -> str:
     return " ".join(str(text or "").split()).casefold()
+
+
+def shared_answer_for(payload: str, text: str = "") -> str | None:
+    """The owner's answer about a shared home, from a tapped button (payload or words)."""
+    code = str(payload or "").split(":", 1)[0].strip()
+    if code in SHARED_ANSWERS:
+        return code
+    for said in (payload, text):
+        plain = _plain(said)
+        if not plain:
+            continue
+        for button in (SHOW, SAID_NOT_FREE, SAID_NOT_MINE):
+            if any(plain == _plain(t(button.words, lang)) for lang in LANGUAGES):
+                return button.payload
+    return None
 
 
 def answer_for(payload: str, text: str = "") -> str | None:

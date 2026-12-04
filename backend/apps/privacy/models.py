@@ -33,6 +33,8 @@ class ConsentMethod(models.TextChoices):
     VERBAL_IN_PERSON = "verbal_in_person", "Verbal, in person (recorded by staff)"
     IN_APP = "in_app", "In the app or website"
     WRITTEN = "written", "Written / signed"
+    # The owner's own yes on WhatsApp, from the owner's own number (ADR-0011 D-62).
+    WHATSAPP = "whatsapp", "On WhatsApp, from the owner's own number"
 
 
 # Purposes that only a lister (owner, broker, caretaker) can give.

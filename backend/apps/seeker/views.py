@@ -144,6 +144,23 @@ def _followup(request: HttpRequest, lang: str) -> str:
     return t("called.nudge", lang) if followup.waiting(seeker) else ""
 
 
+# The phone's bottom bar (ADR-0011): (name, address, icon, words). "post" is the + in the middle.
+TABS = (
+    ("watch", "/", "play_circle", "seeker.nav.watch"),
+    ("search", "/find/", "search", "seeker.nav.search"),
+    ("post", "/post/", "add", "seeker.nav.post"),
+    ("saved", "/saved/", "favorite", "seeker.nav.saved"),
+    ("me", "/me/", "person", "seeker.nav.me"),
+)
+
+
+def tab_items(lang: str) -> list[dict]:
+    return [
+        {"name": name, "href": href, "svg": svg(icon), "words": t(key, lang)}
+        for name, href, icon, key in TABS
+    ]
+
+
 def common_words(request: HttpRequest, lang: str) -> dict:
     other = "kn" if lang == "en" else "en"
     # The switch keeps the search's choices (P4-I02): the same address in the other language.
@@ -175,6 +192,10 @@ def common_words(request: HttpRequest, lang: str) -> dict:
             "help_page": t("foot.help", lang),
             "account": t("nav.account", lang),
             "list_home": t("foot.list_home", lang),
+            # Post a home (ADR-0011): the phone's bottom bar, and a button in the wide top bar.
+            "tabs": t("seeker.nav.tabs", lang),
+            "tab_items": tab_items(lang),
+            "post_wide": t("seeker.nav.post_wide", lang),
         },
         "osm_copyright": OSM_COPYRIGHT,
         # Icons the templates draw by name (the tags and buttons carry their own).
@@ -221,6 +242,7 @@ def common_words(request: HttpRequest, lang: str) -> dict:
             "around": svg("explore"),
             # Watch and the saved homes (ADR-0010 D-53, D-54).
             "saved_nav": svg("favorite"),
+            "add": svg("add"),
         },
     }
 
@@ -487,10 +509,14 @@ def _results_words(s: finder.Search, lang: str, total: int, view: str) -> dict:
     }
 
 
-def _empty(request: HttpRequest, lang: str, chosen: bool, s: finder.Search) -> HttpResponse:
-    """F2-10: why, the nearest searches with counts, and one main action."""
+def _empty(
+    request: HttpRequest, lang: str, chosen: bool, s: finder.Search, *, tab: str = "search"
+) -> HttpResponse:
+    """F2-10: why, the nearest searches with counts, and one main action. `tab`: the bottom
+    bar's tab of the page that found nothing (Watch or Search)."""
     return _search_page(
         request, "seeker/empty.html", lang, chosen,
+        tab=tab,
         summary=s.summary(lang),
         change=t("common.change", lang),
         change_href=f"/find/?{s.query(page=1)}",

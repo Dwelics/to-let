@@ -7,9 +7,11 @@ from django.urls import include, path
 from apps.accounts.staff_signin import AdminSignInForm
 from apps.capture import views as team_views
 from apps.core import views as core_views
+from apps.demo import phone as demo_phone
 from apps.demo import views as demo_views
 from apps.inbox import views as inbox_views
 from apps.outbox import webhook as whatsapp
+from apps.posting import views as post_views
 from apps.review import views as review_views
 from apps.seeker import info_views, phone_views, watch_views
 from apps.seeker import views as seeker_views
@@ -86,9 +88,26 @@ urlpatterns = [
     path("me/called/<slug:public_id>/", info_views.answer_call, name="seeker-answer-call"),
     path("around/", seeker_views.around_area, name="seeker-around"),
     path("around/<slug:area>/", seeker_views.around_area, name="seeker-around-area"),
+    # Post a home: the owner, or a tenant or neighbour who shares it (ADR-0011).
+    path("post/", post_views.start, name="post-start"),
+    path("post/phone/", post_views.phone, name="post-phone"),
+    path("post/code/", post_views.code, name="post-code"),
+    path("post/new/", post_views.new, name="post-new"),
+    path("post/<slug:public_id>/", post_views.status, name="post-status"),
+    path("post/<slug:public_id>/video/", post_views.video, name="post-video"),
+    path("post/<slug:public_id>/media/", post_views.media_start, name="post-media"),
+    path(
+        "post/<slug:public_id>/media/<slug:media_id>/done/",
+        post_views.media_done,
+        name="post-media-done",
+    ),
+    path("post/<slug:public_id>/finish/", post_views.finish, name="post-finish"),
     # Demo mode only (ADR-0010 D-55): everyone on one page, one-tap sign-in (404 otherwise).
     path("demo/", demo_views.try_page, name="demo-try"),
     path("demo/sign-in/<slug:role>/", demo_views.sign_in, name="demo-sign-in"),
+    # The owner's phone: our WhatsApp messages and the owner's answers (ADR-0011).
+    path("demo/phone/", demo_phone.phone, name="demo-phone"),
+    path("demo/phone/answer/", demo_phone.answer, name="demo-phone-answer"),
     # What owners and seekers send us on WhatsApp (P4-I06): signed by Meta, else refused.
     path("hooks/whatsapp/", whatsapp.whatsapp_webhook, name="whatsapp-webhook"),
     path("robots.txt", seeker_views.robots_txt, name="robots-txt"),

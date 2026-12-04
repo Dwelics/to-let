@@ -32,3 +32,4 @@
   {% if more_page_href %}<a class="btn more-homes" href="{{ more_page_href }}">{{ icons.list }}<span>{{ more_words }}</span></a>{% endif %}
 {% endblock %}
 {% block footer %}{% endblock %}
+{% block tabs %}{% include "seeker/parts/tabs.html" with tab="search" %}{% endblock %}

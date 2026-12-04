@@ -1,0 +1,27 @@
+{% extends "seeker/base.html" %}
+{% load static %}
+{% block title %}{{ title }} · To-Let{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% if refresh %}<meta http-equiv="refresh" content="20">{% endif %}<link rel="stylesheet" href="{% static 'posting/post.css' %}">{% endblock %}
+{% block screen_class %} post-page{% endblock %}
+{% block screen_id %}P1-05{% endblock %}
+{% block topstart %}{% include "seeker/parts/back.html" with href=mine_href words=mine_words %}{% endblock %}
+{% block content %}
+  <section class="status-card stage-{{ stage }}" data-stage="{{ stage }}">
+    <p class="status-what">{{ what }} · <span class="money">{{ money }}</span></p>
+    <h1 class="title">{{ title }}</h1>
+    <p class="p">{{ words }}</p>
+    <ol class="track">
+      {% for s in steps %}<li class="{% if s.done %}done{% elif s.now %}now{% endif %}">{% if s.done %}{{ icons.check_circle }}{% elif s.now %}{{ icons.schedule }}{% else %}{{ icons.radio_button_unchecked }}{% endif %}<span>{{ s.words }}</span></li>{% endfor %}
+    </ol>
+  </section>
+  {% if code %}
+  <section class="block ask-owner">
+    <p class="code-chip" lang="en">{{ code_words }}</p>
+    {% if share_href %}<a class="btn btn-call" href="{{ share_href }}" rel="noopener noreferrer" data-share-owner>{{ icons.chat }}<span>{{ share_words }}</span></a>{% endif %}
+    {% if demo_phone %}<a class="btn" href="/demo/phone/?home={{ post.listing.public_id }}" data-demo-phone>{{ icons.smartphone }}<span>{{ demo_phone_words }}</span></a>{% endif %}
+  </section>
+  {% endif %}
+  {% if home_href %}<a class="btn btn-primary" href="{{ home_href }}" data-see-home>{{ icons.visibility }}<span>{{ home_words }}</span></a>{% endif %}
+  {% if refresh %}<p class="muted small">{{ icons.refresh }} {{ refresh_words }}</p>{% endif %}
+{% endblock %}
+{% block footer %}{% endblock %}

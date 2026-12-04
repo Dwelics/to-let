@@ -46,6 +46,10 @@ def delete_account(user: User) -> None:
         from apps.seeker.contact import stop_all_wishes  # the seeker app depends on this one
 
         stop_all_wishes(user)
+        # Posting homes (ADR-0011 D-65): the number's fingerprint stays only if blocked.
+        from apps.posting.service import forget_poster  # the posting app depends on this one
+
+        forget_poster(user)
         # Login history: app sessions, and the login codes sent to this phone.
         AppSession.objects.filter(user=user).delete()
         if phone_hash:

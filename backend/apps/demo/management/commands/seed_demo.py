@@ -1,5 +1,7 @@
 """Make the demo homes (ADR-0010 D-57): python manage.py seed_demo [--if-empty] [--count N]
-[--with-clips] [--remove]. Only in demo mode (TOLET_DEMO=1); never in production.
+[--with-clips] [--remove]. Only in demo mode (TOLET_DEMO=1); never in production. Without
+--count, also the homes posted on the website (ADR-0011): one by its owner, one shared by a
+tenant (the owner said yes), one shared by a neighbour that waits for the owner's yes.
 
 Every start runs `seed_demo --if-empty` in demo mode (backend/docker/start.sh): the first start
 makes the homes, the next ones leave them alone.
@@ -45,7 +47,11 @@ class Command(BaseCommand):
             defer = queue_clip
         result = seed.seed(count, with_clips=options["with_clips"], defer_clips=defer)
         waiting = len(result.clips_waiting)
+        posted = []
+        if count == len(seed.HOMES):  # the whole demo: also the homes posted on the website
+            posted = seed.seed_posts(with_clips=options["with_clips"], defer_clips=defer)
         self.stdout.write(
             f"Made {len(result.made)} demo home(s)"
+            + (f" and {len(posted)} posted on the website" if posted else "")
             + (f"; {waiting} video(s) are being drawn in the background." if waiting else ".")
         )

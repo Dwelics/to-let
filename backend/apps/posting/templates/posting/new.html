@@ -1,0 +1,88 @@
+{% extends "seeker/base.html" %}
+{% load static %}
+{% block title %}{{ title }} · To-Let{% endblock %}
+{% block head %}<meta name="robots" content="noindex"><link rel="stylesheet" href="{% static 'posting/post.css' %}"><script src="{% static 'posting/post.js' %}" defer></script>{% endblock %}
+{% block screen_class %} post-page{% endblock %}
+{% block screen_id %}P1-02{% endblock %}
+{% block topstart %}{% include "seeker/parts/back.html" with href="/post/" words=back_words %}{% endblock %}
+{% block content %}
+  <div class="stepbar" data-steps><div class="bars">{% for i in "1234" %}<span{% if forloop.counter <= steps.n %} class="done"{% endif %}></span>{% endfor %}</div><div class="lbl">{{ steps.words }}</div></div>
+  <h1 class="title">{{ title }}</h1>
+  <p class="p">{{ lead }}</p>
+  {% if errors.form %}<div class="box danger" role="alert">{{ icons.error }}<span>{{ errors.form }}</span></div>{% endif %}
+  <form id="basics" class="find post-form" method="post" action="{{ request.get_full_path }}" novalidate>
+    {% csrf_token %}
+    <input type="hidden" name="as" value="{{ relation }}">
+
+    <fieldset class="q place-q{% if errors.place %} has-error{% endif %}" data-place data-found="{{ place.found }}" data-denied="{{ place.denied }}">
+      <legend class="q-label">{{ place.title }}</legend>
+      <input type="hidden" name="lat" value="{{ place.lat }}" data-lat>
+      <input type="hidden" name="lng" value="{{ place.lng }}" data-lng>
+      <button class="btn btn-place" type="button" data-use-phone hidden>{{ icons.my_location }}<span>{{ place.use_phone }}</span></button>
+      <p class="fact place-status" data-place-status aria-live="polite">{% if place.lat %}{{ icons.check_circle }}<span>{{ place.found }}</span>{% endif %}</p>
+      <label class="q-label small" for="area">{{ place.or_area }}</label>
+      <div class="field select-field">{{ icons.location_on }}<select id="area" name="area" data-area>
+        <option value="">—</option>
+        {% for a in place.areas %}<option value="{{ a.slug }}"{% if a.slug == place.area %} selected{% endif %}>{{ a.name }}</option>{% endfor %}
+      </select></div>
+      <p class="muted small">{{ icons.lock }} {{ place.why }}</p>
+      {% if errors.place %}<p class="muted bad">{{ icons.warning }} {{ errors.place }}</p>{% endif %}
+    </fieldset>
+
+    <fieldset class="q choice{% if errors.home_type %} has-error{% endif %}">
+      <legend class="q-label">{{ home_type_title }}</legend>
+      <div class="chips">{% for c in home_types %}<input class="chip-input" type="radio" id="ht-{{ c.value }}" name="home_type" value="{{ c.value }}"{% if c.on %} checked{% endif %}><label class="chip" for="ht-{{ c.value }}"><span class="tick">{{ icons.check }}</span><span>{{ c.words }}</span></label>{% endfor %}</div>
+      {% if errors.home_type %}<p class="muted bad">{{ icons.warning }} {{ errors.home_type }}</p>{% endif %}
+    </fieldset>
+
+    <fieldset class="q choice{% if errors.bhk %} has-error{% endif %}">
+      <legend class="q-label">{{ bhk_title }}</legend>
+      <div class="chips">{% for c in bhks %}<input class="chip-input" type="radio" id="bhk-{{ c.value }}" name="bhk" value="{{ c.value }}"{% if c.on %} checked{% endif %}><label class="chip" for="bhk-{{ c.value }}"><span class="tick">{{ icons.check }}</span><span>{{ c.words }}</span></label>{% endfor %}</div>
+      {% if errors.bhk %}<p class="muted bad">{{ icons.warning }} {{ errors.bhk }}</p>{% endif %}
+    </fieldset>
+
+    <fieldset class="q choice">
+      <legend class="q-label">{{ type_title }}</legend>
+      <div class="chips segmented">{% for c in types %}<input class="chip-input" type="radio" id="lt-{{ c.value }}" name="listing_type" value="{{ c.value }}"{% if c.on %} checked{% endif %}><label class="chip" for="lt-{{ c.value }}"><span class="tick">{{ icons.check }}</span><span>{{ c.words }}</span></label>{% endfor %}</div>
+    </fieldset>
+
+    <div class="money-qs">
+      <div class="q{% if errors.amount %} has-error{% endif %}">
+        <label class="q-label" for="amount"><span class="when-rent">{{ amount.rent }}</span><span class="when-lease">{{ amount.lease }}</span></label>
+        <div class="field">{{ icons.currency_rupee }}<input id="amount" name="amount" type="text" inputmode="numeric" autocomplete="off" maxlength="11" value="{{ amount.value }}" required></div>
+        {% if errors.amount %}<p class="muted bad">{{ icons.warning }} {{ errors.amount }}</p>{% endif %}
+      </div>
+      <div class="q when-rent">
+        <label class="q-label" for="deposit">{{ deposit.words }}</label>
+        <div class="field">{{ icons.currency_rupee }}<input id="deposit" name="deposit" type="text" inputmode="numeric" autocomplete="off" maxlength="11" value="{{ deposit.value }}"></div>
+      </div>
+      <div class="q">
+        <label class="q-label" for="maintenance">{{ maintenance.words }} <span class="muted">({{ optional }})</span></label>
+        <div class="field">{{ icons.currency_rupee }}<input id="maintenance" name="maintenance" type="text" inputmode="numeric" autocomplete="off" maxlength="9" value="{{ maintenance.value }}"></div>
+      </div>
+    </div>
+
+    <fieldset class="q choice">
+      <legend class="q-label">{{ furnishing_title }}</legend>
+      <div class="chips">{% for c in furnishings %}<input class="chip-input" type="radio" id="fu-{{ c.value }}" name="furnishing" value="{{ c.value }}"{% if c.on %} checked{% endif %}><label class="chip" for="fu-{{ c.value }}"><span class="tick">{{ icons.check }}</span><span>{{ c.words }}</span></label>{% endfor %}</div>
+    </fieldset>
+
+    <fieldset class="q choice">
+      <legend class="q-label">{{ tenants_title }}</legend>
+      <div class="chips">{% for c in tenants %}<input class="chip-input" type="checkbox" id="tt-{{ c.value }}" name="tenant_types" value="{{ c.value }}"{% if c.on %} checked{% endif %}><label class="chip" for="tt-{{ c.value }}"><span class="tick">{{ icons.check }}</span><span>{{ c.words }}</span></label>{% endfor %}</div>
+    </fieldset>
+
+    <fieldset class="q choice">
+      <legend class="q-label">{{ free.title }}</legend>
+      <div class="chips segmented">
+        <input class="chip-input" type="radio" id="free-now" name="free" value="now"{% if free.picked != "later" %} checked{% endif %}><label class="chip" for="free-now"><span class="tick">{{ icons.check }}</span><span>{{ free.now }}</span></label>
+        <input class="chip-input" type="radio" id="free-later" name="free" value="later"{% if free.picked == "later" %} checked{% endif %}><label class="chip" for="free-later"><span class="tick">{{ icons.check }}</span><span>{{ free.later }}</span></label>
+      </div>
+      <div class="field when-later">{{ icons.schedule }}<input name="free_from" type="date" min="{{ free.min }}" value="{{ free.date }}" aria-label="{{ free.later }}"></div>
+      {% if errors.available_from %}<p class="muted bad">{{ icons.warning }} {{ errors.available_from }}</p>{% endif %}
+    </fieldset>
+  </form>
+{% endblock %}
+{% block bottom %}
+  <button class="btn btn-primary" type="submit" form="basics" data-main>{{ icons.arrow_forward }}<span>{{ next_words }}</span></button>
+{% endblock %}

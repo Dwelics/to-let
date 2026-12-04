@@ -17,3 +17,4 @@
   <a class="btn btn-primary" href="{{ alert_href }}" data-main>{{ icons.bell }}<span>{{ alert }}</span></a>
   <p class="muted">{{ alert_note }}</p>
 {% endblock %}
+{% block tabs %}{% include "seeker/parts/tabs.html" with tab=tab %}{% endblock %}

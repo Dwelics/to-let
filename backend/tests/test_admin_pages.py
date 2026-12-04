@@ -13,6 +13,7 @@ from apps.listings.tests.factories import make_lister, make_listing
 from apps.media.tests.factories import make_media
 from apps.ops.models import PilotNumbers, ReviewQueueListing, VerificationRecord
 from apps.outbox.models import OutboxMessage
+from apps.posting.models import Contributor, Post
 from apps.privacy.models import ConsentMethod, ConsentPurpose, ConsentRecord
 from apps.seeker.models import ContactReveal, SavedSearch
 
@@ -56,6 +57,9 @@ def test_list_and_add_pages_open(admin_client, listing, model):
         OwnerLead,
         HomeToConfirm,
         PilotNumbers,
+        # Homes and their posters come only from the website (ADR-0011).
+        Post,
+        Contributor,
     )
     expected = 403 if model in read_only else 200
     assert admin_client.get(admin_url(model, "add")).status_code == expected

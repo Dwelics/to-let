@@ -50,6 +50,7 @@
       {% for line in page.explain %}<p class="p">{{ line }}</p>{% endfor %}
     </details>
     <div class="fact">{{ icons.person }}<span>{{ page.lister }}</span></div>
+    {% if page.posted %}<div class="fact" data-posted>{{ icons.phone }}<span>{{ page.posted }}</span></div>{% endif %}
     {# Save (in this browser, no account) and Share on WhatsApp (ADR-0010 D-54). #}
     <div class="links save-share">
       <form method="post" action="{% url 'seeker-save' home_public_id %}">

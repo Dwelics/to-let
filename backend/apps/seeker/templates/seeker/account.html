@@ -22,3 +22,4 @@
   <a class="btn-link" href="{% url 'seeker-saved' %}">{{ icons.saved_nav }}<span>{{ nav.saved }}</span></a>
   {% endif %}
 {% endblock %}
+{% block tabs %}{% include "seeker/parts/tabs.html" with tab="me" %}{% endblock %}

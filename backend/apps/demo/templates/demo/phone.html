@@ -1,0 +1,77 @@
+{% load static %}<!doctype html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b6b5d">
+<meta name="referrer" content="same-origin">
+<meta name="robots" content="noindex">
+<title>{{ title }} · To-Let</title>
+<link rel="icon" href="{% static 'team/icon-192.png' %}">
+<link rel="stylesheet" href="{% static 'demo/phone.css' %}">
+</head>
+{# The owner's phone in demo mode (ADR-0011): what To-Let sends an owner on WhatsApp, and the owner's answers, without WhatsApp. No script. #}
+<body data-screen="{% if home %}DEMO-03{% else %}DEMO-02{% endif %}">
+<div class="ribbon" role="note">{{ demo_ribbon }}</div>
+<div class="phone">
+  <header class="bar">
+    <a class="icon-btn" href="{% if home %}/demo/phone/{% else %}/demo/{% endif %}" aria-label="{% if home %}{{ back_words }}{% else %}{{ title }}{% endif %}">{{ icons.arrow_back }}</a>
+    {% if home %}
+    <span class="avatar" aria-hidden="true"><svg viewBox="0 0 32 32" focusable="false"><rect width="32" height="32" rx="16" fill="#0b57d0"/><path d="M16 7.5 6.5 15h2.75v8.5h4.75v-6h4v6h4.75V15h2.75z" fill="#fff"/></svg></span>
+    <div class="who"><span class="name" lang="en">{{ to_let }}</span><span class="sub">{{ chat_name }}</span></div>
+    {% else %}
+    <div class="who"><span class="name">{{ chats_words }}</span><span class="sub">{{ title }}</span></div>
+    {% endif %}
+    <a class="icon-btn" href="{{ switch_href }}" hreflang="{% if lang == 'en' %}kn{% else %}en{% endif %}" aria-label="{{ switch_words }}">{{ icons.translate }}</a>
+  </header>
+
+  {% if home %}
+  <main class="chat" aria-label="{{ to_let }}">
+    <p class="system">{{ icons.lock }}<span>{{ note }}</span></p>
+    {% for row in thread %}
+    {% if row.ours %}
+    <div class="msg ours" data-message="{{ row.id }}">
+      <p class="body">{{ row.body|linebreaksbr }}</p>
+      {% if row.footer %}<p class="footer">{{ row.footer }}</p>{% endif %}
+      <span class="time">{{ row.time }}</span>
+      {% if row.buttons %}
+      <div class="buttons">
+        {% for b in row.buttons %}
+        <form method="post" action="/demo/phone/answer/">{% csrf_token %}<input type="hidden" name="home" value="{{ home }}"><input type="hidden" name="message" value="{{ row.id }}"><input type="hidden" name="payload" value="{{ b.payload }}"><button type="submit" data-answer="{{ b.payload }}">{{ b.words }}</button></form>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+    {% else %}
+    <div class="msg mine">
+      <p class="body">{{ row.body }}</p>
+      <span class="time">{{ row.time }} {{ icons.check }}</span>
+    </div>
+    {% if row.note_words %}<p class="system note" data-note>{{ icons.info }}<span>{{ row.note_words }}</span></p>{% endif %}
+    {% endif %}
+    {% endfor %}
+    <div id="end"></div>
+  </main>
+  <form class="composer" method="post" action="/demo/phone/answer/">
+    {% csrf_token %}<input type="hidden" name="home" value="{{ home }}">
+    <input type="text" name="text" value="{{ typed }}" maxlength="200" autocomplete="off" aria-label="{{ type_words }}" placeholder="{{ type_words }}">
+    <button type="submit" aria-label="{{ send_words }}" data-send>{{ icons.send }}</button>
+  </form>
+  {% if post_href %}<a class="to-post" href="{{ post_href }}">{{ icons.arrow_back }}<span>{{ post_words }}</span></a>{% endif %}
+  {% else %}
+  <main class="list" aria-label="{{ chats_words }}">
+    <p class="system">{{ icons.info }}<span>{{ lead }}</span></p>
+    {% for c in chats %}
+    <a class="chat-row" href="{{ c.href }}">
+      <span class="avatar small" aria-hidden="true">{{ icons.smartphone }}</span>
+      <span class="row-words"><span class="name">{{ c.name }}</span><span class="last">{{ c.last }}</span></span>
+      <span class="time">{{ c.time }}</span>
+    </a>
+    {% empty %}
+    <p class="empty">{{ none }}</p>
+    {% endfor %}
+  </main>
+  {% endif %}
+</div>
+</body>
+</html>

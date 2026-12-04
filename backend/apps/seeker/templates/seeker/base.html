@@ -22,6 +22,7 @@
     <nav class="topnav" aria-label="To-Let" data-exempt>
       <a class="tb-btn" href="{% url 'seeker-find' %}">{{ icons.search }}<span>{{ nav.find }}</span></a>
       <a class="tb-btn" href="{% url 'seeker-around' %}">{{ icons.around }}<span>{{ nav.around }}</span></a>
+      <a class="tb-btn post-cta" href="/post/">{{ icons.add }}<span>{{ nav.post_wide }}</span></a>
     </nav>
     <a class="tb-btn" href="{% url 'seeker-saved' %}" data-saved-nav aria-label="{{ nav.saved }}">{{ icons.saved_nav }}<span>{{ nav.saved }}</span></a>
     <a class="tb-btn" href="{{ switch_href }}" hreflang="{% if lang == 'en' %}kn{% else %}en{% endif %}" data-lang-switch>{{ icons.translate }}<span>{{ switch_words }}</span></a>
@@ -29,6 +30,7 @@
   </header>
   <main class="content">{% if followup %}<a class="box info followup" href="{% url 'seeker-called' %}">{{ icons.bell }}<span>{{ followup }}</span></a>{% endif %}{% block content %}{% endblock %}</main>
   {% block footer %}<footer class="bottom">{% block bottom %}{% endblock %}</footer>{% endblock %}
+  {% block tabs %}{% endblock %}
 </div>
 {# The page's foot, on a wide screen only: who we are, the two ways in, and the map data's credit. #}
 <footer class="site-foot" lang="{{ lang }}">
@@ -43,6 +45,7 @@
       <a class="btn-link" href="{% url 'seeker-find' %}">{{ icons.search }}<span>{{ nav.find }}</span></a>
       <a class="btn-link" href="{% url 'seeker-saved' %}">{{ icons.saved_nav }}<span>{{ nav.saved }}</span></a>
       <a class="btn-link" href="{% url 'seeker-around' %}">{{ icons.around }}<span>{{ nav.around }}</span></a>
+      <a class="btn-link" href="/post/">{{ icons.add }}<span>{{ nav.post_wide }}</span></a>
       <a class="btn-link" href="#help">{{ icons.help }}<span>{{ help_words }}</span></a>
       <a class="btn-link" href="{% url 'seeker-privacy' %}">{{ icons.lock }}<span>{{ nav.privacy }}</span></a>
       <a class="btn-link" href="{% url 'seeker-terms' %}">{{ icons.info }}<span>{{ nav.terms }}</span></a>
@@ -62,6 +65,7 @@
     {# The pages trust needs (P4-I12): from every page, on a phone too. #}
     <nav class="help-links" aria-label="{{ help.title }}">
       <a class="btn-link" href="{% url 'seeker-help' %}">{{ icons.help }}<span>{{ nav.help_page }}</span></a>
+      <a class="btn-link" href="/post/">{{ icons.add }}<span>{{ nav.post_wide }}</span></a>
       <a class="btn-link" href="{% url 'owner-list' %}">{{ icons.rent }}<span>{{ nav.list_home }}</span></a>
       <a class="btn-link" href="{% url 'seeker-safety' %}">{{ icons.warn }}<span>{{ nav.safety }}</span></a>
       <a class="btn-link" href="{% url 'seeker-account' %}">{{ icons.person }}<span>{{ nav.account }}</span></a>

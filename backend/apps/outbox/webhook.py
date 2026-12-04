@@ -4,9 +4,11 @@
 - POST: checked by its X-Hub-Signature-256 (HMAC-SHA256 of the raw body with
   WHATSAPP_APP_SECRET, compared in constant time); anything unsigned is refused (403). Each
   message is handled once (InboundMessage keeps its id; Meta may deliver it again). A button
-  tapped on our weekly "still free?" goes to apps/listings/owner_check.answer; "STOP" withdraws
-  the person's yes to these messages. Meta always gets 200 back for a signed request, even when
-  a message can't be used, so it doesn't keep sending it.
+  tapped on our weekly "still free?" goes to apps/listings/owner_check.answer; a button on
+  "someone shared your home", or "YES <code>" written from the owner's own number, goes to
+  apps/posting/service.py (ADR-0011 D-62); "STOP" withdraws the person's yes to these
+  messages. Meta always gets 200 back for a signed request, even when a message can't be
+  used, so it doesn't keep sending it.
 With either setting empty the address doesn't exist (404). No phone number or words are kept.
 """
 
@@ -31,6 +33,8 @@ from apps.listings.models import Lister
 from apps.outbox import messages
 from apps.outbox.models import Channel, InboundMessage, OutboxMessage
 from apps.outbox.service import enqueue
+from apps.posting import service as posting
+from apps.posting.models import Post
 from apps.privacy.models import ConsentPurpose, ConsentRecord
 
 logger = logging.getLogger(__name__)
@@ -125,8 +129,15 @@ def handle(message: dict) -> str:
             else None
         )
         payload, text = _words(message)
+        sender = str(message.get("from", ""))
         if text.strip().upper() == "STOP":
-            outcome = _stop(ours, str(message.get("from", "")))
+            outcome = _stop(ours, sender)
+        elif ours and ours.listing_id and ours.template in messages.SHARED_ASKS:
+            outcome = _shared_answer(ours, payload, text, message_id, _when(message))
+        elif (said := posting.answer_from_whatsapp(sender, text, at=_when(message))) is not None:
+            # "YES <code>" from the owner's own number: a home a tenant or neighbour shared
+            # (ADR-0011 D-62). Only that number counts; anything else is "wrong_number".
+            outcome = said
         else:
             code = messages.answer_for(payload, text)
             if code and ours and ours.listing_id and ours.template in messages.OWNER_ASKS:
@@ -137,6 +148,18 @@ def handle(message: dict) -> str:
         inbound.reply_to = ours
         inbound.outcome = outcome[:30]
         inbound.save(update_fields=["reply_to", "outcome"])
+    return outcome
+
+
+def _shared_answer(ours: OutboxMessage, payload: str, text: str, message_id: str, at) -> str:
+    """A button tapped on "someone shared your home" (ADR-0011 D-62): the owner's answer."""
+    answer = messages.shared_answer_for(payload, text)
+    post = Post.objects.filter(listing_id=ours.listing_id).first()
+    if answer is None or post is None:
+        return "ignored"
+    outcome = posting.answer_from_button(post, answer, at=at)
+    if answer == messages.SHOW_IT and outcome != "already":
+        _reply(ours, messages.OWNER_SHARED_THANKS, message_id)
     return outcome
 
 

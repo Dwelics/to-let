@@ -49,7 +49,7 @@ def watch_page(request: HttpRequest) -> HttpResponse:
     start = (s.page - 1) * watch.PER_PAGE
     page = list(homes[start : start + watch.PER_PAGE + 1])
     if not page and s.page == 1:
-        return _empty(request, lang, chosen, s)
+        return _empty(request, lang, chosen, s, tab="watch")
     more = len(page) > watch.PER_PAGE
     reels = watch.reels(
         page[: watch.PER_PAGE], lang, saved=set(saved.saved_ids(request)), site=_site(request)

@@ -1,0 +1,39 @@
+{% extends "seeker/base.html" %}
+{% load static %}
+{% block title %}{{ title }} · To-Let{% endblock %}
+{% block head %}<meta name="robots" content="noindex"><link rel="stylesheet" href="{% static 'posting/post.css' %}">{% endblock %}
+{% block screen_class %} post-page{% endblock %}
+{% block screen_id %}P1-04{% endblock %}
+{% block topstart %}{% include "seeker/parts/back.html" with href=back_href words=back_words %}{% endblock %}
+{% block content %}
+  <div class="stepbar" data-steps><div class="bars">{% for i in "1234" %}<span class="done"></span>{% endfor %}</div><div class="lbl">{{ steps.words }}</div></div>
+  <h1 class="title">{{ title }}</h1>
+  {% if error %}<div class="box danger" role="alert">{{ icons.error }}<span>{{ error }}</span></div>{% endif %}
+  {% if missing %}
+  <div class="box warn" role="note">{{ icons.warning }}<div class="stack">{% for m in missing %}<span>{{ m.words }}</span>{% endfor %}<a class="btn-link" href="{{ fix_href }}">{{ icons.videocam }}<span>{{ fix_words }}</span></a></div></div>
+  {% endif %}
+  <form id="send" class="find post-form" method="post" action="{{ request.get_full_path }}" novalidate>
+    {% csrf_token %}
+    {% if post.shared %}
+    <div class="q">
+      <label class="q-label" for="owner-phone">{{ owner_phone.label }}</label>
+      <div class="field">{{ icons.call }}<span class="prefix" lang="en">+91</span><input id="owner-phone" name="owner_phone" type="tel" inputmode="tel" autocomplete="off" maxlength="20" value="{{ owner_phone.value }}" required></div>
+      <p class="muted small">{{ icons.lock }} {{ owner_phone.why }}</p>
+    </div>
+    <div class="q">
+      <label class="q-label" for="owner-name">{{ owner_name }} <span class="muted">({{ optional }})</span></label>
+      <div class="field">{{ icons.person }}<input id="owner-name" name="owner_name" type="text" autocomplete="off" maxlength="80"></div>
+    </div>
+    {% else %}
+    <fieldset class="q agree-list">
+      <label class="agree-row"><input type="checkbox" name="show_number" value="yes" checked><span>{{ show_number }}</span></label>
+      <label class="agree-row"><input type="checkbox" name="whatsapp_chat" value="yes"><span>{{ whatsapp_chat }}</span></label>
+      <label class="agree-row"><input type="checkbox" name="weekly" value="yes" checked><span>{{ weekly }}<small class="muted">{{ weekly_why }}</small></span></label>
+    </fieldset>
+    {% endif %}
+  </form>
+  <div class="box info promise-box">{{ icons.fact_check }}<span>{{ promise }}</span></div>
+{% endblock %}
+{% block bottom %}
+  <button class="btn btn-primary" type="submit" form="send" data-main>{{ icons.send }}<span>{{ send_words }}</span></button>
+{% endblock %}

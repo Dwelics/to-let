@@ -74,6 +74,9 @@ class ListerRole(models.TextChoices):
 class Source(models.TextChoices):
     TO_LET_BOARD = "to_let_board", "To-Let board (found by our team)"
     OWNER_SELF = "owner_self", "Owner listed directly"
+    # A tenant moving out or a neighbour shared it; shown only after the owner's own yes
+    # from the owner's own number (ADR-0011 D-61, D-62).
+    SHARED = "shared", "Shared by a tenant or neighbour"
     BROKER = "broker", "Broker"
     REFERRAL = "referral", "Referral"
     OTHER = "other", "Other"

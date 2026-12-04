@@ -34,6 +34,7 @@ from apps.listings.models import (
     ListerRole,
     Listing,
     ListingType,
+    Source,
     VerificationLevel,
 )
 from apps.media import pipeline, rules
@@ -120,6 +121,8 @@ class Page:
     area: AreaMap | None
     actions: list[dict] = field(default_factory=list)
     demo: bool = False  # a sample home (demo mode, ADR-0010 D-55)
+    # Who put the home on To-Let (ADR-0011): its owner, a tenant or a neighbour, or our team.
+    posted: str | None = None
 
 
 def public_link(media: ListingMedia, copy: str) -> str | None:
@@ -321,6 +324,17 @@ def trust_words(listing: Listing, lang: str, now: datetime) -> tuple[str, bool, 
     return sentence, days >= WARN_AFTER_DAYS, explain
 
 
+def posted_by(listing: Listing) -> str:
+    """ "owner", "tenant" or "neighbour" for a home posted on the website (ADR-0011), "team"
+    for one our team found on a To-Let board, else ""."""
+    from apps.posting.models import Post  # posting's service imports this app's contact code
+
+    relation = Post.objects.filter(listing=listing).values_list("relation", flat=True).first()
+    if relation:
+        return relation
+    return "team" if listing.source == Source.TO_LET_BOARD else ""
+
+
 def who_tags(listing: Listing, lang: str) -> list[Tag]:
     tags = [
         Tag(TENANT_ICONS[v], t(f"choice.tenant_type.{v}", lang)) for v in listing.tenant_types or []
@@ -467,6 +481,7 @@ def home_page(listing: Listing, lang: str, now: datetime | None = None) -> Page:
     today = timezone.localdate(now)
     home = listing.home
     photos, video, newest = media_of(listing, lang)
+    posted = posted_by(listing)
     price, price_more = price_lines(listing, lang)
     upfront = listing.upfront_cost()
     trust, trust_warn, explain = trust_words(listing, lang, now)
@@ -515,7 +530,8 @@ def home_page(listing: Listing, lang: str, now: datetime | None = None) -> Page:
                 lang,
                 date=day_month(timezone.localtime(newest).date(), lang),
             )
-            if newest
+            # Only our team's photos say so: a posted home's video is its poster's.
+            if newest and posted in ("team", "")
             else None
         ),
         video=video,
@@ -539,4 +555,5 @@ def home_page(listing: Listing, lang: str, now: datetime | None = None) -> Page:
         locality=locality,
         area=draw(home),
         actions=actions,
+        posted=t(f"seeker.posted.{posted}", lang) if posted else None,
     )
