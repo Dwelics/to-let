@@ -2,7 +2,8 @@
 {% block title %}Pilot numbers · To-Let ops console{% endblock %}
 {% block content %}
 <h1>Pilot numbers</h1>
-<p>Counted from the database just now. Demo homes are never counted. Searches and home views are not counted yet (they need an events table).</p>
+{% if n.demo %}<p class="warning" data-demo-note><strong>Demo mode: the sample homes are counted too.</strong> With demo mode off (always on the real site) they never are.</p>{% endif %}
+<p>Counted from the database just now.{% if not n.demo %} Demo homes are never counted.{% endif %} Searches and home views are not counted yet (they need an events table).</p>
 
 <h2>Homes shown now (VAL)</h2>
 <table><tbody>

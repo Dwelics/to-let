@@ -63,6 +63,25 @@ def test_no_answers_means_no_ghost_rate():
     assert ghost_rate([]) is None
 
 
+def test_demo_homes_count_only_in_demo_mode_and_the_page_says_so(settings):
+    sync_roles()
+    make_listing_in(PublicationState.PUBLISHED)
+    demo_home = make_listing_in(PublicationState.PUBLISHED, source=Source.DEMO)
+    person = User.objects.create_user(username="d1", phone="9876500199")
+    CallOutcome.objects.create(user=person, listing=demo_home, answer="moving_in")
+    ops = Client()
+    ops.force_login(make_staff(OPS_ADMIN))
+
+    real = pilot_numbers()
+    assert (real.shown, real.moves, real.demo) == (1, 0, False)
+    assert "data-demo-note" not in ops.get("/admin/ops/pilotnumbers/").content.decode()
+
+    settings.DEMO_MODE = True
+    demo = pilot_numbers()
+    assert (demo.shown, demo.moves, demo.demo) == (2, 1, True)
+    assert "data-demo-note" in ops.get("/admin/ops/pilotnumbers/").content.decode()
+
+
 def test_only_ops_admins_open_the_numbers_page():
     sync_roles()
     ops = Client()

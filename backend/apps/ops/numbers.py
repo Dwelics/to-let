@@ -1,6 +1,7 @@
 """The pilot's numbers (P4-I10 trimmed, plan M12 and G6), every one counted from the database
 itself, so they always agree with it (apps/ops/tests/test_numbers.py checks them against
-direct counts). No third-party tracker. Demo homes are never counted.
+direct counts). No third-party tracker. Demo homes are counted only while demo mode is on
+(a demo server or a laptop, never production), so a demo's page is not empty; the page says so.
 
 Not counted yet: searches and home views (they need an events table; plan §18.4).
 """
@@ -11,6 +12,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from datetime import timedelta
 
+from django.conf import settings
 from django.db.models import Count
 from django.db.models.functions import TruncWeek
 from django.utils import timezone
@@ -40,6 +42,7 @@ class Numbers:
     reports_open: int = 0
     reports_late: int = 0
     owners_to_call: int = 0
+    demo: bool = False  # demo mode: the sample homes are counted too
 
 
 def ghost_rate(answers) -> float | None:
@@ -51,10 +54,17 @@ def ghost_rate(answers) -> float | None:
     return round((counts[CallAnswer.RENTED] + counts[CallAnswer.NO_ANSWER]) / total, 3)
 
 
+def _counted(queryset, field: str = "source"):
+    """Real homes only, unless demo mode is on (then the sample homes count too)."""
+    if settings.DEMO_MODE:
+        return queryset
+    return queryset.exclude(**{field: Source.DEMO})
+
+
 def pilot_numbers(now=None) -> Numbers:
     now = now or timezone.now()
-    n = Numbers()
-    shown = Listing.objects.for_seekers(now).exclude(source=Source.DEMO)
+    n = Numbers(demo=settings.DEMO_MODE)
+    shown = _counted(Listing.objects.for_seekers(now))
     n.shown = shown.count()
     n.shown_by_role = dict(
         shown.order_by()
@@ -72,7 +82,7 @@ def pilot_numbers(now=None) -> Numbers:
     }
     since = now - timedelta(weeks=WEEKS)
     weekly = (
-        Listing.objects.exclude(source=Source.DEMO)
+        _counted(Listing.objects.all())
         .filter(published_at__gte=since)
         .annotate(week=TruncWeek("published_at"))
         .order_by()
@@ -84,7 +94,7 @@ def pilot_numbers(now=None) -> Numbers:
         by_week.setdefault(week.date().isoformat(), {})[source] = count
     n.supply = sorted(by_week.items(), reverse=True)
     reveals = (
-        ContactReveal.objects.exclude(listing__source=Source.DEMO)
+        _counted(ContactReveal.objects.all(), "listing__source")
         .filter(created_at__gte=since)
         .annotate(week=TruncWeek("created_at"))
         .values("week")
@@ -92,7 +102,7 @@ def pilot_numbers(now=None) -> Numbers:
         .order_by("-week")
     )
     n.numbers_seen = [(r["week"].date().isoformat(), r["seen"], r["people"]) for r in reveals]
-    outcomes = CallOutcome.objects.exclude(listing__source=Source.DEMO)
+    outcomes = _counted(CallOutcome.objects.all(), "listing__source")
     answers = list(outcomes.values_list("answer", flat=True))
     n.answers = dict(Counter(answers))
     n.ghost_rate = ghost_rate(answers)
