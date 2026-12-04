@@ -54,3 +54,32 @@ jobs:
       - name: Service logs (only when a step failed)
         if: failure()
         run: docker compose logs --no-color --tail 100 db storage
+
+  production-image:
+    name: The production image builds and passes the deploy checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Get the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the production image (backend/Dockerfile, target prod)
+        run: docker build --target prod -t tolet-prod:ci backend
+
+      - name: Its web server and static-file packages are there
+        run: docker run --rm --entrypoint python tolet-prod:ci -c "import django, gunicorn, whitenoise"
+
+      - name: A demo server's settings load and pass Django's deploy checks (throw-away values)
+        run: |
+          random() { python3 -c "import secrets; print(secrets.token_urlsafe($1))"; }
+          docker run --rm \
+            -e DJANGO_ENV=demo -e DJANGO_DEBUG=false -e TOLET_DEMO=1 -e DEMO_KEY="$(random 24)" \
+            -e DJANGO_SECRET_KEY="$(random 64)" -e DJANGO_ALLOWED_HOSTS=demo.example.org \
+            -e POSTGRES_DB=tolet -e POSTGRES_USER=tolet -e POSTGRES_PASSWORD="$(random 32)" \
+            -e S3_ACCESS_KEY_ID="$(random 16)" -e S3_SECRET_ACCESS_KEY="$(random 32)" \
+            -e S3_ENDPOINT_URL=http://storage:9000 -e S3_PUBLIC_ENDPOINT_URL=https://demo.example.org \
+            -e S3_CORS_ALLOWED_ORIGINS=https://demo.example.org \
+            -e PII_ENCRYPTION_KEYS="$(random 48)" -e PII_HASH_KEY="$(random 48)" \
+            --entrypoint python tolet-prod:ci manage.py check --deploy --tag security --fail-level ERROR

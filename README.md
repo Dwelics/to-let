@@ -1,9 +1,18 @@
 # To-Let
 
-Rental home discovery for Bengaluru (pilot: **HSR Layout**). Rent and lease (bhogya) listings with
-"last confirmed" freshness, the full move-in cost up front, and owner anti-spam.
+Rental homes in Bengaluru (pilot: **HSR Layout**), straight from the owner: every home shown was
+confirmed free by its owner in the last 7 days, with the full cost to move in up front, brokers
+always marked with their fee, and the owner's number only after a phone code. Rent and lease (bhogya).
 
-> **Status:** the backend foundations (P3) are done; the seeker website (P4) has started: search, a home's page, the phone code → the owner's number, and "Tell me when one comes" are built; the report flow is next. Local development only (₹0 budget, decision D-15). Nothing is deployed.
+> **Status (Session 024):** the pilot product is built and runs anywhere Docker runs:
+> - for home seekers: Watch (homes as reels), search, a home's page, Save and Share, the phone code → the owner's number, "Tell me when one comes" with WhatsApp alerts, report a problem, "What happened?", the trust pages and "Delete my account";
+> - for owners: "List your home free";
+> - for our team: the field team's offline phone app, the review screen, and the back office with its queues and the pilot's numbers;
+> - the owners' weekly "still free?" on WhatsApp;
+> - demo mode with drawn sample homes;
+> - a production image and a deploy kit.
+>
+> What only the owner can do (accounts, keys, a domain, a lawyer's check): `scripts/deploy/README.md`, section 4.
 
 ## Folder layout
 
@@ -17,64 +26,53 @@ Rental home discovery for Bengaluru (pilot: **HSR Layout**). Rent and lease (bho
 | `docker-compose.yml` | Local stack: `web` (Django), `db` (PostgreSQL + PostGIS), `storage` (RustFS, S3-compatible) |
 | `.env.example` | Template for your own `.env` (never commit `.env`) |
 
-## First-time setup (Windows PowerShell; the same commands work in a Mac/Linux terminal)
+## Run it on a laptop (no setup)
 
-You need Docker Desktop (running), Git, and Python 3.12+ (only for the helper script and pre-commit).
-
-```powershell
-cd C:\Tej\to-let
-python scripts/make_env.py                 # creates .env with random dev passwords
-docker compose up -d --build --wait        # first run downloads images (a few minutes)
-```
-
-Check that it works:
-- http://localhost:8000/ shows the start page: a link for each kind of person (next section)
-- http://localhost:8000/healthz shows `{"status": "ok"}` (Django is up)
-- http://localhost:8000/readyz shows `"database": "ok"` and `"storage": "ok"`
-
-## Open every screen on this laptop (who uses what)
-
-Start (Docker Desktop must be running), then open the start page:
+You need Docker Desktop (running) and Git. Nothing else: no `.env`, no passwords.
 
 ```powershell
-cd C:\Tej\to-let
-docker compose up -d --build --wait
-start http://localhost:8000/
+git clone https://github.com/Dwelics/to-let.git
+cd to-let
+docker compose up -d --build --wait     # the first run downloads images and draws 12 demo homes (a few minutes)
 ```
 
-(Mac/Linux: `open http://localhost:8000/` or `xdg-open http://localhost:8000/`.) The start page has one
-link for each kind of person. It shows only on a laptop (DEBUG on); anywhere else that address answers
-"Not Found" until the seeker website's search takes it.
+Then open:
+- http://localhost:8000/ — **Watch**: the homes as reels, swipe up for the next (demo homes are marked DEMO)
+- http://localhost:8000/demo/ — **Try To-Let**: everyone who uses To-Let, with **one-tap sign-in** for the
+  field team, the reviewer and the back office
 
-| Who | Open | Sign in with |
+Every setting has a public, dev-only default in `docker-compose.yml` (production and the demo server refuse
+them). Demo mode is on by default on a laptop (`TOLET_DEMO=1`): sample homes, one-tap sign-in, and the phone
+code shown on the screen instead of an SMS. Your own secrets are optional: `python scripts/make_env.py` writes a
+`.env`, which Compose then uses first. Check that it runs: http://localhost:8000/healthz says `{"status": "ok"}`
+and http://localhost:8000/readyz says the database and the storage are ok.
+
+## Open every screen (who uses what)
+
+| Who | Open | Sign in on a laptop |
 |---|---|---|
-| **Field team** (adds homes from To-Let boards; the phone app works offline) | http://localhost:8000/team/ | a staff account with the **Field team** role |
-| **Reviewer** (checks each home before seekers see it) | http://localhost:8000/review/ | a staff account with the **Reviewer** role (or Ops admin) |
-| **Ops admin** (the back office) | http://localhost:8000/admin/ | a staff account with the **Ops admin** role (or a superuser) |
-| **Seeker** (looking for a home) | search: http://localhost:8000/find/ → the list or the map → a home's page `/homes/<id>/` | nothing: open to everyone, no sign-in |
-| Is it up? | http://localhost:8000/healthz and http://localhost:8000/readyz | none |
-| Stored files (photos, videos) | http://localhost:9001/rustfs/console/ | `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` from your `.env` |
+| **Home seeker** | http://localhost:8000/ (Watch), `/find/` (search), `/homes/` (list), `/homes/map/`, `/saved/`, `/me/` | nothing to browse; the phone code only before an owner's number (shown on screen in demo mode) |
+| **Owner** | http://localhost:8000/list-your-home/ | none |
+| **Field team** (adds homes from To-Let boards; works offline) | http://localhost:8000/team/ | `/demo/` → "Sign in as the field team" |
+| **Reviewer** (checks each home before seekers see it) | http://localhost:8000/review/ | `/demo/` → "Sign in as the reviewer" |
+| **Back office** (queues: reports, owners to call, homes to confirm; the pilot's numbers) | http://localhost:8000/admin/ | `/demo/` → "Sign in to the back office" |
+| Stored photos and videos | http://localhost:9001/rustfs/console/ | the dev-only storage keys in `docker-compose.yml` (or your `.env`'s) |
 
-**Staff accounts** live in your own dev database, so make them once per laptop. Quickest: one
-superuser opens all three staff screens.
+Real staff passwords exist only where demo mode is off (a production server): there `createsuperuser` makes the
+first account, which then adds the others in the back office (Users → Add user, a role group). Ten wrong
+passwords in a row lock a name for an hour on all three staff screens. Stop everything: `docker compose down`
+(keeps your data; add `-v` only to wipe it).
 
-```powershell
-cd C:\Tej\to-let
-docker compose exec web python manage.py createsuperuser
-```
+## Put it on a server
 
-To see exactly what one role sees: sign in to http://localhost:8000/admin/ as that superuser →
-**Users → Add user** → a name and a password → tick **Staff status** and one group (**Field team**,
-**Reviewer** or **Ops admin**) → **Save**. Keep the passwords in `secrets\` (git ignores that folder).
-Change one any time: `docker compose exec web python manage.py changepassword <name>`.
-
-- Ten wrong passwords in a row lock that name for an hour on all three staff pages (it ends by itself).
-- Stop everything: `docker compose down` (keeps your data).
+`scripts/deploy/README.md`: any Linux server with Docker, `python3 scripts/deploy/setup.py` (asks the domain
+and the mode, writes random secrets), then `docker compose -f scripts/deploy/compose.yml up -d --build --wait`.
+Caddy gets the HTTPS certificate by itself; a demo needs only the server's IP (`<ip>.sslip.io`).
 
 ### After pulling new code (every time)
 
 ```powershell
-python scripts/make_env.py --update        # adds any NEW settings to your .env (keeps your values)
+python scripts/make_env.py --update        # only if you keep your own .env: adds NEW settings (keeps your values)
 docker compose up -d --build --wait        # rebuilds and applies new database migrations
 docker compose exec web pytest             # everything should pass
 ```
@@ -185,7 +183,6 @@ Give a teammate a role by ticking the group on their user page. Superusers can d
   - To redraw after a change (one-time venv; uses the Edge you have):
 
 ```powershell
-cd C:\Tej\to-let
 python -m venv .venv-design
 .venv-design\Scripts\python -m pip install playwright==1.64.1 pillow
 .venv-design\Scripts\python scripts\render_designs.py
@@ -208,7 +205,6 @@ python -m venv .venv-design
 - **The browser test** (Edge at phone size, faked location, a fake microphone, map tiles answered inside the browser, offline in the middle; temporary test DB + bucket, never `tolet`):
 
 ```powershell
-cd C:\Tej\to-let
 .venv-design\Scripts\python scripts\e2e_team_app.py
 .venv-design\Scripts\python scripts\e2e_team_app.py --shots   # + screenshots in docs\screens\p3-i10-team-app
 ```
@@ -224,7 +220,6 @@ cd C:\Tej\to-let
 - **The browser test** (Edge at phone size; 6 made-up homes with real photos, a video and a voice note in a temporary test DB + bucket, never `tolet`). Don't run it at the same time as pytest (both use pytest's temporary test database):
 
 ```powershell
-cd C:\Tej\to-let
 .venv-design\Scripts\python scripts\e2e_review.py
 .venv-design\Scripts\python scripts\e2e_review.py --shots   # + screenshots in docs\screens\p3-i11-review
 ```
@@ -242,7 +237,6 @@ cd C:\Tej\to-let
 - **The browser test** (Edge at phone size; 4 made-up homes in a temporary test DB + bucket, never `tolet`; every search screen and a home's page in both languages; then Lighthouse through `npx`, so Node is needed). Don't run it at the same time as pytest:
 
 ```powershell
-cd C:\Tej\to-let
 .venv-design\Scripts\python scripts\e2e_seeker.py
 .venv-design\Scripts\python scripts\e2e_seeker.py --shots   # + screenshots in docs\screens\p4-seeker
 ```
