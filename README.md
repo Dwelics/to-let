@@ -4,16 +4,9 @@ Rental homes in Bengaluru (pilot: **HSR Layout**), straight from the owner: ever
 confirmed free by its owner in the last 7 days, with the full cost to move in up front, brokers
 always marked with their fee, and the owner's number only after a phone code. Rent and lease (bhogya).
 
-> **Status (Session 026):** the pilot product is built and runs anywhere Docker runs:
-> - for home seekers: Watch (homes as reels), search, a home's page, Save and Share, the phone code → the owner's number, "Tell me when one comes" with WhatsApp alerts, report a problem, "What happened?", the trust pages and "Delete my account"; a bottom bar on the phone (Watch · Search · + Post · Saved · Me);
-> - **Post a home**: the owner, a tenant who is moving out, or a neighbour who saw a To-Let board posts a home with one video; a shared home waits for the owner's own yes on WhatsApp, and automatic checks show it at once when nothing looks wrong;
-> - for owners: "List your home free" (our team calls them);
-> - for our team: the field team's offline phone app, the review screen, and the back office with its queues and the pilot's numbers;
-> - the owners' weekly "still free?" on WhatsApp;
-> - demo mode with drawn sample homes;
-> - a production image and a deploy kit.
->
-> What only the owner can do (accounts, keys, a domain, a lawyer's check): `scripts/deploy/README.md`, section 4.
+**Start here:** [Run it on your laptop](#run-it-on-your-laptop-copy-paste-no-passwords) (copy-paste, no
+passwords) · [What is in this version](#what-is-in-this-version-december-2026) · then open
+**http://localhost:8000/demo/** and follow the one blue button.
 
 ## Folder layout
 
@@ -27,35 +20,101 @@ always marked with their fee, and the owner's number only after a phone code. Re
 | `docker-compose.yml` | Local stack: `web` (Django), `db` (PostgreSQL + PostGIS), `storage` (RustFS, S3-compatible) |
 | `.env.example` | Template for your own `.env` (never commit `.env`) |
 
-## Run it on a laptop (no setup)
+## Run it on your laptop (copy-paste, no passwords)
 
-You need Docker Desktop (running) and Git. Nothing else: no `.env`, no passwords.
+**You need two things, nothing else** (no `.env`, no API keys, no passwords for the app):
 
-```powershell
-git clone https://github.com/Dwelics/to-let.git
+1. **Git**: https://git-scm.com/downloads
+2. **Docker Desktop**: https://www.docker.com/products/docker-desktop/ . Open it and wait until it says
+   *Engine running*. Give it at least 4 GB of memory (Settings → Resources) and keep ~10 GB of disk free.
+
+**Then copy-paste these three lines** (the same on Windows PowerShell, Mac and Linux):
+
+```bash
+git clone -b web-look-and-nearby https://github.com/Dwelics/to-let.git
 cd to-let
-docker compose up -d --build --wait     # the first run downloads images and draws 25 demo homes (a few minutes)
+docker compose up -d --build --wait
 ```
 
-Then open **http://localhost:8000/demo/ — Try To-Let**, the best place to start: the whole story in
-**5 steps, about 5 minutes**, one blue button at a time. You find a home and see an owner's number (the
-code shows on screen), post a home you saw (the demo fills in a sample home, a sample video and the board
-photo), say yes as its owner on the demo's owner's phone, check it as our reviewer (one tap, no password),
-and see it on To-Let. The yellow strip at the top of every page leads back to the tour and names the
-next step; "Start again" posts another home. Below the steps: the field team's app and the back office.
+- The repository is private: `git clone` may open GitHub's sign-in in your browser. Use your own GitHub
+  account; the owner must have invited it first. That is the only sign-in. The app itself never asks
+  for a password.
+- The first start downloads and builds everything and draws 25 sample homes: about 5 to 15 minutes.
+  The sample videos keep being drawn in the background for a few more minutes. Next starts take seconds.
+- It worked when the last line ends with every service *Healthy*, and http://localhost:8000/healthz
+  says `{"status": "ok"}`.
 
-Or go straight to:
-- http://localhost:8000/ — **Watch**: the homes as reels, swipe up for the next (demo homes are marked DEMO)
-- http://localhost:8000/demo/ — **Try To-Let**, with **one-tap sign-in** for the field team, the reviewer
-  and the back office
-- http://localhost:8000/post/ — **Post a home**, and http://localhost:8000/demo/phone/ — **the owner's phone**:
-  what To-Let sends an owner on WhatsApp, answered with a tap (demo mode only)
+**Now open http://localhost:8000/demo/ (Try To-Let)** and follow the one blue button: the whole story in
+5 steps, about 5 minutes, with a small house as your guide:
 
-Every setting has a public, dev-only default in `docker-compose.yml` (production and the demo server refuse
-them). Demo mode is on by default on a laptop (`TOLET_DEMO=1`): sample homes, one-tap sign-in, and the phone
-code shown on the screen instead of an SMS. Your own secrets are optional: `python scripts/make_env.py` writes a
-`.env`, which Compose then uses first. Check that it runs: http://localhost:8000/healthz says `{"status": "ok"}`
-and http://localhost:8000/readyz says the database and the storage are ok.
+1. **Find a home**: swipe homes like reels, open one, call its owner. Type any 10-digit mobile number
+   (for example 80000 12345): no SMS is sent, the 6-digit code shows on the screen.
+2. **Post a home you saw**: one question per screen, tap the rent and the deposit, add the sample video
+   and the board photo with one tap each, send.
+3. **Say yes as the owner**: the owner's phone opens on your screen (it looks like WhatsApp). Tap
+   *Yes, show it*.
+4. **Check it as our team**: one tap signs you in as the reviewer, then *Show to seekers*.
+5. **See it on To-Let**: the home is live, and the owner hears it on WhatsApp.
+
+Everything in this demo is a sample: drawn homes, made-up numbers, and nobody ever gets a real SMS or
+WhatsApp message. The yellow strip at the top of every page leads back to the tour.
+
+| To do this | Type this (in the `to-let` folder) |
+|---|---|
+| Stop it (keeps the data) | `docker compose down` |
+| Start it again | `docker compose up -d --wait` |
+| Get the newest version | `git pull` then `docker compose up -d --build --wait` |
+| Start fresh (deletes all local data) | `docker compose down -v` then `docker compose up -d --build --wait` |
+| Use another port when 8000 is taken (PowerShell) | `$env:WEB_HOST_PORT=8080; docker compose up -d --build --wait` → http://localhost:8080/demo/ |
+| Use another port when 8000 is taken (Mac/Linux) | `WEB_HOST_PORT=8080 docker compose up -d --build --wait` → http://localhost:8080/demo/ |
+| See what went wrong | `docker compose ps` and `docker compose logs web --tail 50` |
+
+Ports it uses on your laptop: 8000 (the website), 5432 (the database), 9000 and 9001 (photo and video
+storage). Each can move the same way: `DB_HOST_PORT`, `STORAGE_API_HOST_PORT`, `STORAGE_CONSOLE_HOST_PORT`.
+
+## What is in this version (December 2026)
+
+**The idea in one line:** rental homes in Bengaluru straight from the owner, shown only after the owner
+says yes, asked every week if they are still free, with the full cost to move in up front.
+
+**How a home gets on To-Let:**
+
+```
+A To-Let board on a gate
+  → anyone posts it: the owner, the tenant who is leaving, or a neighbour (one video, a few taps)
+  → To-Let asks the owner on WhatsApp, on the number from the board (only that number can say yes)
+  → 7 automatic checks (copied photos, a broker's number on many homes, a bait rent, a duplicate, ...)
+  → nothing odd: it shows at once · anything odd: a person from our team checks it first
+  → live: people swipe it like a reel and call the owner after a phone code
+  → every week the owner is asked on WhatsApp: still free? (Rented out: it comes down the same day;
+    no answer for 7 days: it hides by itself; a new rent: the owner taps "Call me" and our team changes
+    it, and every change is recorded with who and when)
+```
+
+**What is new in this version:**
+
+- **A calm night look on every screen** people use: night blue, glass cards, round buttons, far fewer
+  words, and the same patterns as the apps everyone already knows (homes as reels like Instagram, the
+  owner's yes like a WhatsApp chat). Violet means go on, green means call or done, warm yellow marks the
+  demo. Every screen still passes the readability checks (text size, tap size, contrast) in English and
+  Kannada.
+- **A small happy house guides you** through Try To-Let and Post a home, with a few words on each step,
+  and cheers when a home goes live.
+- **Post a home is one question per screen**, like a quiz (Back, swipe, and simple choices move on by
+  themselves). The rent: tap one of the usual amounts for that size in that area (from the homes shown
+  now; our estimate until there are enough). The deposit: tap 2, 3, 5, 6 or 10 months, already worked
+  out from the rent. Typing still works for any other amount.
+- **Watch (the reels)**: nothing covers the top buttons any more; the demo videos carry their DEMO mark
+  below them.
+- **The owner's demo phone** looks like WhatsApp in dark mode; the reviewer's screen has the same night
+  look. The field team's app stays light on purpose: they use it on the street, in bright sun.
+- **A tidy demo**: homes posted during the tour come down after 12 hours, so the feed never fills with
+  copies of the sample home.
+
+**Where things are in the code:** the look in `backend/apps/seeker/static/seeker/theme.css`, the guide in
+`backend/apps/seeker/templates/seeker/parts/buddy.html`, the tour in `backend/apps/demo/`, Post a home
+in `backend/apps/posting/` (the amounts to tap: `hints.py`; the slides: `static/posting/post.js`), the
+reels in `backend/apps/seeker/` (`watch.html`, `reels.js`).
 
 ## Open every screen (who uses what)
 
