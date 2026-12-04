@@ -40,6 +40,7 @@ from apps.listings.models import (
     AvailabilityEventKind,
     AvailabilityState,
     ConfirmationSource,
+    ListerRole,
     Listing,
     ListingType,
     PublicationState,
@@ -522,12 +523,14 @@ _FIELD_WORDS = {
     "lister": "lister",
     "rent_amount": "rent amount",
     "lease_amount": "lease amount",
+    "broker_fee": "the broker's fee (0 = no fee)",
     "availability": "availability (ask the owner)",
 }
 
 
 def missing_for_submit(listing: Listing) -> list[dict]:
-    """What `submit` still needs, as item codes (copy deck `missing.*`); empty = ready."""
+    """What `submit` (and `approve`) still needs, as item codes (copy deck `missing.*`); empty
+    = ready."""
     items: list[dict] = []
     if listing.lister_id is None:
         items.append({"code": "lister"})
@@ -535,6 +538,9 @@ def missing_for_submit(listing: Listing) -> list[dict]:
         items.append({"code": "rent_amount"})
     if listing.listing_type == ListingType.LEASE and not listing.lease_amount:
         items.append({"code": "lease_amount"})
+    # D-47 (P4-I13): a broker's home is sent and shown only with its fee known; 0 = no fee.
+    if listing.lister_role == ListerRole.BROKER and listing.brokerage_amount is None:
+        items.append({"code": "broker_fee"})
     if listing.availability_state not in AVAILABLE_STATES:
         items.append({"code": "availability"})
     # Board photo + photos (P3-I05; per-room rules: P2-D06).

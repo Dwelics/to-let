@@ -422,6 +422,8 @@ function blocking(step) {
     return ["available_from", "occupied_until"].includes(choice) && !(a.free?.state === choice && a.free.date);
   }
   if (step === "home") return !a.bhk || !a.home_type;
+  // D-47 (P4-I13): a broker's fee is needed (an amount, or "None") before a broker's home goes.
+  if (step === "costs") return a.role === "broker" && typeof a.broker_fee !== "number";
   if (step === "permissions") return CONTACT_PURPOSES.some((purpose) => consents[purpose] === undefined);
   return false;
 }

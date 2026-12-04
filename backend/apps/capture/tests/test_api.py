@@ -487,6 +487,26 @@ class TestSend:
         assert again.json()["missing"] == []
         assert again.json()["editable"] is False
 
+    def test_a_brokers_home_goes_only_with_its_fee_and_none_is_a_fee(self, api, area):
+        # D-47 (P4-I13): the phone asks the fee as a required question; the server checks too.
+        lister = {"phone": "98765 43210", "role": "broker"}
+        ref = new_draft(api, lister=lister, listing={"rent_amount": 22000})
+        listing = Listing.objects.get(client_ref=ref)
+        post(api, ref, "consents", {"purpose": "media_capture", "granted": True})
+        post(api, ref, "availability", {"state": "available_now", "occurred_at": timezone.now()})
+        make_media(listing, kind=MediaKind.BOARD_PHOTO)
+        for _ in range(3):
+            make_media(listing)
+
+        without = post(api, ref, "submit")
+        put(api, ref, {"listing": {"brokerage_amount": 0}})
+        sent = post(api, ref, "submit")
+
+        assert without.status_code == 409
+        assert without.json()["missing"] == [{"code": "broker_fee"}]
+        assert sent.status_code == 200
+        assert sent.json()["publication_state"] == "submitted"
+
 
 class TestMyHomes:
     def test_the_list_shows_only_my_homes(self, api, area):

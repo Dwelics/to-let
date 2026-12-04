@@ -129,6 +129,7 @@ export function warningText(w) {
     }
     case "same_place": return t("review.warn.same_place", { bhk: bhk(w.bhk) });
     case "pin_outside": return t("review.warn.pin_outside", { area: w.area });
+    case "same_number": return w.homes === 1 ? t("review.warn.same_number_one") : t("review.warn.same_number", { n: w.homes });
     case "quality": return t(`quality.${w.flag}`, { room: roomName(w.room) || t("choice.media_kind.photo") });
     default: return "";
   }
@@ -216,11 +217,18 @@ function tags(home, l) {
   return out.length ? `<div class="tags">${out.join("")}</div>` : "";
 }
 
+/** Who lists an owner's or a caretaker's home (a broker's comes first: brokerFirst). */
 function whoLists(l) {
-  if (l.lister_role === "broker") {
-    return l.brokerage_amount ? t("listing.by_broker", { amount: inr(l.brokerage_amount) }) : t("choice.lister_role.broker");
-  }
   return l.lister_role === "caretaker" ? t("choice.lister_role.caretaker") : t("listing.by_owner");
+}
+
+/** D-47 (P4-I13): for a broker's home, who lists it and the fee come first, as seekers will
+ * see them ("Broker · fee ₹0" when there is none); an unknown fee stops it being shown. */
+function brokerFirst(l) {
+  if (l.lister_role !== "broker") return "";
+  const known = l.brokerage_amount !== null && l.brokerage_amount !== undefined;
+  const words = known ? t("listing.by_broker", { amount: inr(l.brokerage_amount) }) : t("review.home.broker_fee_unknown");
+  return box(known ? "info" : "warn", "handshake", `<span class="strong">${esc(words)}</span>`);
 }
 
 function facts(home) {
@@ -230,7 +238,7 @@ function facts(home) {
   else if (c.source && has(`trust.${c.source}`)) out.push(fact("call", t(`trust.${c.source}`, { when: daysAgo(c.days) })));
   out.push(fact("calendar_month", availabilityText(home.availability)));
   out.push(fact("signpost", t("review.home.found_on", { source: t(`choice.source.${home.listing.source}`) })));
-  out.push(fact("person", whoLists(home.listing)));
+  if (home.listing.lister_role !== "broker") out.push(fact("person", whoLists(home.listing))); // a broker's: at the top
   if (home.pin?.inside) out.push(fact("check_circle", t("review.home.pin_ok", { area: home.pin.area }), "ok"));
   return out.join("");
 }
@@ -273,7 +281,7 @@ export function homeScreen(state) {
     scroll: true,
     top: top(),
     body:
-      pos + title(homeTitle(home)) + messageBox(state) + warnings + gallery(home, state) +
+      pos + title(homeTitle(home)) + brokerFirst(home.listing) + messageBox(state) + warnings + gallery(home, state) +
       `<div class="fact-big">${esc(price(home.listing))}</div>` +
       facts(home) + voiceRows(home, state) + note + costs(home.listing) + tags(home.home, home.listing) +
       `<div class="links-left">${link("more_horiz", t("review.more"), { action: "more" })}</div>`,

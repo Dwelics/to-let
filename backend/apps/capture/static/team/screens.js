@@ -418,18 +418,19 @@ function waterStep(state) {
   };
 }
 
-function costQuestion(state, name, labelKey) {
+/** One cost: type the amount, "None" (0) or "Owner didn't say" (null). `required` (a broker's
+ * fee, D-47): no "didn't say", and Next waits for an answer. */
+function costQuestion(state, name, labelKey, { required = false } = {}) {
   const value = state.draft.a[name];
   const typing = state.amountOpen?.[name] || (typeof value === "number" && value > 0);
   const chosen = typing ? "amount" : value;
   const box_ = typing
     ? `<div class="field"><span class="prefix">₹</span><input type="text" inputmode="numeric" pattern="[0-9,]*" data-field="cost:${name}" data-kind="amount" value="${esc(amountText(value))}" aria-label="${esc(t(labelKey))}"></div>`
     : "";
-  return chips(t(labelKey), `cost:${name}`, [
-    ["amount", "edit", t("capture.costs.type_amount")],
-    [0, null, t("common.none")],
-    ns(),
-  ], chosen, { note: box_ });
+  const options = [["amount", "edit", t("capture.costs.type_amount")], [0, null, t("common.none")]];
+  if (!required) options.push(ns());
+  const unanswered = required && state.showMissing && typeof value !== "number";
+  return chips(t(labelKey), `cost:${name}`, options, chosen, { note: box_, missing: unanswered });
 }
 
 function costsStep(state) {
@@ -441,7 +442,7 @@ function costsStep(state) {
       stageBar("costs") + title(t("capture.costs.title")) +
       costQuestion(state, "maintenance", "capture.costs.maintenance") +
       costQuestion(state, "painting", "capture.costs.painting") +
-      (broker ? costQuestion(state, "broker_fee", "capture.costs.broker_fee") : ""),
+      (broker ? costQuestion(state, "broker_fee", "capture.costs.broker_fee", { required: true }) : ""),
     bottom: next(),
   };
 }

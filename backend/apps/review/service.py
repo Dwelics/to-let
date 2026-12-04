@@ -34,7 +34,7 @@ from apps.listings.models import (
 from apps.media import pipeline
 from apps.media.models import ListingMedia, MediaKind, MediaStatus
 from apps.ops import verification
-from apps.ops.checks import possible_duplicate_homes
+from apps.ops.checks import other_homes_as_owner, possible_duplicate_homes
 from apps.ops.console import open_private_media
 from apps.ops.models import DocumentType, VerificationResult
 from apps.ops.review import allowed_reasons
@@ -208,6 +208,10 @@ def warnings(listing: Listing, shown: list[ListingMedia], board: list[ListingMed
     missing = lifecycle.missing_for_submit(listing)
     if missing:
         found.append({"code": "incomplete", "missing": missing})
+    # The same number is "the owner" of other homes too: maybe a broker posing as an owner.
+    others = other_homes_as_owner(listing)
+    if others:
+        found.append({"code": "same_number", "homes": others})
     pictures = [*shown, *board]
     if any(pipeline.similar_media(item).exists() for item in pictures):
         found.append({"code": "same_photo"})

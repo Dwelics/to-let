@@ -229,6 +229,8 @@ export function missing(draft, files) {
   } else if (!a.rent) {
     items.push({ code: "rent_amount" });
   }
+  // D-47 (P4-I13): a broker's fee must be known before Send: an amount, or 0 = no fee.
+  if (a.role === "broker" && typeof a.broker_fee !== "number") items.push({ code: "broker_fee" });
   if (!a.free) items.push({ code: "availability" });
   if (!files.some((f) => f.kind === "board_photo" && f.state !== "failed")) items.push({ code: "board_photo" });
   const photos = draft.consents[MEDIA_PURPOSE] ? photoCount(files) : 0;
@@ -242,6 +244,7 @@ export function stepFor(code, draft) {
     lister: "call",
     rent_amount: "money",
     lease_amount: "money",
+    broker_fee: "costs",
     availability: "free",
     board_photo: "board",
     pin: "pin",
