@@ -194,6 +194,13 @@ class Pages:
         self.page.set_viewport_size({"width": 360, "height": 720})
         if wide > 320:
             problems.append(f"SC-10: {wide} px wide at a 320 px screen (sideways scrolling)")
+        # On a phone only the column scrolls, never the page: a page taller than the screen
+        # jumps, top bar and all, when a chip's hidden input low on a form takes the focus.
+        tall, screen = self.page.evaluate(
+            "[document.scrollingElement.scrollHeight, document.scrollingElement.clientHeight]"
+        )
+        if tall > screen:
+            problems.append(f"the page itself scrolls: {tall} px at a {screen} px screen")
         body = self.page.content()
         for value in self.private:
             if value and value in body and value not in allowed:
