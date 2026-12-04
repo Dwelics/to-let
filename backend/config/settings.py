@@ -257,6 +257,11 @@ if _template_problems := whatsapp_template_problems(WHATSAPP_TEMPLATES):
 # template's name and its languages, e.g. "en,kn" (Meta's codes; the first is the fallback).
 WHATSAPP_OTP_TEMPLATE = env_str("WHATSAPP_OTP_TEMPLATE", "")
 WHATSAPP_OTP_LANGUAGES = env_list("WHATSAPP_OTP_LANGUAGES", default=["en"])
+# The webhook that gets the owners' answers (apps/outbox/webhook.py, P4-I06): the app's secret
+# checks Meta's signature; the verify token is typed into Meta's webhook settings. Either
+# empty = the webhook's address does not exist.
+WHATSAPP_APP_SECRET = env_str("WHATSAPP_APP_SECRET", "")
+WHATSAPP_VERIFY_TOKEN = env_str("WHATSAPP_VERIFY_TOKEN", "")
 
 # --- Phone-OTP login (ADR-0003) -------------------------------------------------------
 # NIST SP 800-63B §3.1.3: codes of 6+ random digits, used once, valid at most 10 minutes;

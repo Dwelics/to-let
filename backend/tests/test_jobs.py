@@ -25,6 +25,8 @@ SCHEDULE = {
     "outbox.purge_finished": "55 21 * * *",  # 03:25 India
     "builtin:procrastinate.builtin_tasks.remove_old_jobs": "5 22 * * *",  # 03:35 India
     "demo.keep_fresh": "10 2 * * *",  # 07:40 India; demo mode only (ADR-0010 D-57)
+    "listings.owner_checks": "30 3 * * *",  # 09:00 India: the weekly "still free?" (P4-I06)
+    "seeker.alerts": "20 * * * *",  # "Tell me when one comes" (P4-I07)
 }
 
 

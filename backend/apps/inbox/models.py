@@ -22,6 +22,7 @@ from apps.core.ids import new_public_id
 from apps.core.models import PhoneHashMixin
 from apps.core.phone import mask_phone, validate_indian_phone
 from apps.core.pii import INTERNAL, PERSONAL, SENSITIVE, PrivacyClass
+from apps.listings.models import Listing
 
 
 class ReportReason(models.TextChoices):
@@ -164,3 +165,13 @@ class OwnerLead(PhoneHashMixin, models.Model):
 
     def __str__(self) -> str:
         return f"{self.name or 'Owner'} · {mask_phone(self.phone)}"
+
+
+class HomeToConfirm(Listing):
+    """A shown home whose owner hasn't said "still free" for 5 days (P4-I06): the back office's
+    daily list for the teammate who phones the owners until the WhatsApp check runs."""
+
+    class Meta:
+        proxy = True
+        verbose_name = "home to confirm"
+        verbose_name_plural = "homes to confirm"

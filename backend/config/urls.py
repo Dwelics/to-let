@@ -9,6 +9,7 @@ from apps.capture import views as team_views
 from apps.core import views as core_views
 from apps.demo import views as demo_views
 from apps.inbox import views as inbox_views
+from apps.outbox import webhook as whatsapp
 from apps.review import views as review_views
 from apps.seeker import info_views, phone_views, watch_views
 from apps.seeker import views as seeker_views
@@ -85,6 +86,8 @@ urlpatterns = [
     # Demo mode only (ADR-0010 D-55): everyone on one page, one-tap sign-in (404 otherwise).
     path("demo/", demo_views.try_page, name="demo-try"),
     path("demo/sign-in/<slug:role>/", demo_views.sign_in, name="demo-sign-in"),
+    # What owners and seekers send us on WhatsApp (P4-I06): signed by Meta, else refused.
+    path("hooks/whatsapp/", whatsapp.whatsapp_webhook, name="whatsapp-webhook"),
     path("robots.txt", seeker_views.robots_txt, name="robots-txt"),
     path(settings.ADMIN_URL, admin.site.urls),
 ]

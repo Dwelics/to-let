@@ -16,7 +16,7 @@ from django.db.models import Q
 from django.utils import timezone
 from procrastinate.contrib.django import app
 
-from apps.listings import lifecycle
+from apps.listings import lifecycle, owner_check
 from apps.listings.freshness import CONFIRMATION_VALID, EXPIRE_AFTER
 from apps.listings.models import AvailabilityState, Listing, PublicationState
 
@@ -63,4 +63,15 @@ def freshness_timers(timestamp: int) -> dict:
     counts = run_freshness_timers()
     if counts:
         logger.info("freshness: %s", counts)
+    return counts
+
+
+# Every day at 03:30 UTC (09:00 in India): the owners' weekly "still free?" (P4-I06). The outbox
+# sends them; never at night.
+@app.periodic(cron="30 3 * * *", periodic_id="owner-checks")
+@app.task(name="listings.owner_checks", queueing_lock="owner-checks")
+def owner_checks(timestamp: int) -> dict:
+    counts = owner_check.queue_owner_checks()
+    if any(counts.values()):
+        logger.info("owner checks: %s", counts)
     return counts

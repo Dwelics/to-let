@@ -229,3 +229,26 @@ def test_owners_numbers_show_only_to_the_team_that_calls_back():
 
     assert "+919876543210" in page
     assert other.get("/admin/inbox/ownerlead/").status_code == 403
+
+
+# --- Homes to confirm (P4-I06, the phone round) ---------------------------------------------------
+
+
+def test_the_phone_round_lists_old_answers_and_records_still_free():
+    old = make_listing_in(PublicationState.PUBLISHED)
+    Listing.objects.filter(pk=old.pk).update(last_confirmed_at=timezone.now() - timedelta(days=6))
+    fresh = make_listing_in(PublicationState.PUBLISHED)
+    sync_roles()
+    team = Client()
+    team.force_login(make_staff(FIELD_TEAM))
+
+    page = text(team.get("/admin/inbox/hometoconfirm/"))
+    assert old.public_id in page
+    assert fresh.public_id not in page
+    assert 'href="tel:' in page  # the field team may call the owner
+
+    team.post("/admin/inbox/hometoconfirm/", {"action": "still_free", "_selected_action": [old.pk]})
+
+    old.refresh_from_db()
+    assert old.last_confirmed_at > timezone.now() - timedelta(minutes=5)
+    assert old.last_confirmed_source == "owner_call"

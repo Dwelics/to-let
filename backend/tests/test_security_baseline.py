@@ -60,6 +60,9 @@ REVIEW = "review"  # reviewers
 # Demo mode only (ADR-0010 D-55): 404 whenever demo mode is off; its one-tap sign-in is a POST
 # with the CSRF token, to demo accounts that have no password (apps/demo/tests).
 DEMO = "demo"
+# Meta's WhatsApp webhook (P4-I06): no session and no CSRF token; every POST must carry Meta's
+# signature (HMAC-SHA256 with the app secret), else 403; with no secret set, 404.
+WEBHOOK = "webhook"
 
 ROUTES: dict[str, str] = {
     # Watch at "/" (ADR-0010 D-53): only homes seekers may see; its one script is our own file.
@@ -99,6 +102,7 @@ ROUTES: dict[str, str] = {
     "seeker-around-area": OPEN,  # a part of the area; any other address: back to the whole
     "robots-txt": OPEN,  # never names the back office's address
     "demo-try": DEMO,
+    "whatsapp-webhook": WEBHOOK,
     "demo-sign-in": DEMO,
     "seeker-contact": SEEKER_CODE,  # F2-06; F2-08 (the number) only to a signed-in seeker
     "seeker-contact-code": SEEKER_CODE,  # F2-07: the code; the only page with a script
@@ -187,6 +191,7 @@ SEEKER_FORM_METHODS = {
     "seeker-my-searches": ["get"],
     "seeker-stop-search": ["post"],
     "demo-try": ["get"],
+    "whatsapp-webhook": ["get", "post"],
     "seeker-save": ["post"],
     "seeker-sign-out": ["post"],
     "seeker-delete": ["get", "post"],
@@ -239,6 +244,19 @@ def test_every_route_says_who_may_call_it():
 
     assert not unlisted, f"add these routes to ROUTES with who may call them: {unlisted}"
     assert not gone, f"these routes no longer exist: {gone}"
+
+
+@pytest.mark.parametrize(("name", "method"), calls(WEBHOOK))
+def test_the_webhook_needs_metas_signature_and_does_not_exist_unset(name, method, settings):
+    settings.WHATSAPP_APP_SECRET = ""
+    settings.WHATSAPP_VERIFY_TOKEN = ""
+    assert getattr(APIClient(), method)(url_of(name)).status_code == 404
+
+    settings.WHATSAPP_APP_SECRET = "an-app-secret-for-tests"
+    settings.WHATSAPP_VERIFY_TOKEN = "a-verify-token-for-tests"
+    response = getattr(APIClient(), method)(url_of(name), {"hub.mode": "subscribe"})
+
+    assert response.status_code == 403, (name, method, response.status_code)
 
 
 @pytest.mark.parametrize(("name", "method"), calls(DEMO))

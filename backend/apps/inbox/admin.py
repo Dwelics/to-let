@@ -13,9 +13,18 @@ from django.contrib import admin, messages
 from django.utils import timezone
 from django.utils.html import format_html
 
+from apps.core import audit
 from apps.core.phone import mask_phone
 from apps.inbox import service
-from apps.inbox.models import LeadStatus, OwnerLead, Report, ReportOutcome
+from apps.inbox.models import HomeToConfirm, LeadStatus, OwnerLead, Report, ReportOutcome
+from apps.listings import lifecycle
+from apps.listings.models import (
+    AvailabilityState,
+    ConfirmationSource,
+    PublicationState,
+    Source,
+)
+from apps.listings.owner_check import ASK_AFTER
 
 
 class OpenFilter(admin.SimpleListFilter):
@@ -168,3 +177,103 @@ class OwnerLeadAdmin(admin.ModelAdmin):
     @admin.action(description="Not interested now", permissions=["change"])
     def mark_not_now(self, request, queryset) -> None:
         self._mark(request, queryset, LeadStatus.NOT_NOW)
+
+
+@admin.register(HomeToConfirm)
+class HomeToConfirmAdmin(admin.ModelAdmin):
+    """The daily phone round (P4-I06): oldest answer first; one tap records what the owner said,
+    through the lifecycle (the same as the WhatsApp buttons, with "our team called" as source)."""
+
+    list_display_links = None
+    actions = ("still_free", "rented", "no_answer")
+    list_select_related = ("home__locality", "lister")
+
+    def get_queryset(self, request):
+        return (
+            super()
+            .get_queryset(request)
+            .filter(
+                publication_state=PublicationState.PUBLISHED,
+                last_confirmed_at__lt=timezone.now() - ASK_AFTER,
+            )
+            .exclude(source=Source.DEMO)
+            .order_by("last_confirmed_at")
+        )
+
+    def get_list_display(self, request):
+        number = "owner_number" if request.user.has_perm("listings.view_lister_phone") else "masked"
+        return ("home", "area", "lister_role", "last_answer", number)
+
+    def has_add_permission(self, request) -> bool:
+        return False
+
+    def has_delete_permission(self, request, obj=None) -> bool:
+        return False
+
+    def has_change_permission(self, request, obj=None) -> bool:
+        return obj is None and super().has_change_permission(request, obj)
+
+    @admin.display(description="Home")
+    def home(self, obj) -> str:
+        return format_html('<a href="/homes/{0}/">{0}</a>', obj.public_id)
+
+    @admin.display(description="Area")
+    def area(self, obj) -> str:
+        return obj.home.locality.name
+
+    @admin.display(description='Last "still free"')
+    def last_answer(self, obj) -> str:
+        days = (timezone.now() - obj.last_confirmed_at).days
+        return f"{days} days ago"
+
+    @admin.display(description="Owner")
+    def owner_number(self, obj) -> str:
+        phone = obj.lister.phone if obj.lister else ""
+        return format_html('<a href="tel:{0}">{0}</a>', phone) if phone else "-"
+
+    @admin.display(description="Owner")
+    def masked(self, obj) -> str:
+        return mask_phone(obj.lister.phone) if obj.lister else "-"
+
+    def _each(self, request, queryset, record) -> None:
+        done = 0
+        for listing in queryset:
+            try:
+                record(listing)
+                done += 1
+            except Exception as error:
+                self.message_user(request, f"{listing.public_id}: {error}", messages.ERROR)
+        self.message_user(request, f"{done} home(s) updated.")
+
+    @admin.action(description="Owner said: still free", permissions=["change"])
+    def still_free(self, request, queryset) -> None:
+        self._each(
+            request,
+            queryset,
+            lambda listing: lifecycle.confirm_availability(
+                listing,
+                by=request.user,
+                source=ConfirmationSource.OWNER_CALL,
+                state=AvailabilityState.AVAILABLE_NOW,
+            ),
+        )
+
+    @admin.action(description="Owner said: rented", permissions=["change"])
+    def rented(self, request, queryset) -> None:
+        self._each(
+            request,
+            queryset,
+            lambda listing: lifecycle.mark_rented(
+                listing, by=request.user, source=ConfirmationSource.OWNER_CALL
+            ),
+        )
+
+    @admin.action(description="No answer (try again tomorrow)", permissions=["change"])
+    def no_answer(self, request, queryset) -> None:
+        self._each(
+            request,
+            queryset,
+            lambda listing: audit.record(
+                actor=request.user, action="owner.no_answer", target=listing
+            ),
+        )

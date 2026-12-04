@@ -55,6 +55,9 @@ _FIELD_TEAM = _SEE_LISTINGS | {
     "inbox.view_ownerlead",
     "inbox.change_ownerlead",
     "inbox.view_ownerlead_phone",
+    # The daily phone round of homes to confirm (P4-I06).
+    "inbox.view_hometoconfirm",
+    "inbox.change_hometoconfirm",
 }
 _REVIEWER = _SEE_LISTINGS | {
     "listings.review_listing",
@@ -66,6 +69,8 @@ _REVIEWER = _SEE_LISTINGS | {
     "media.view_private_media",
     "ops.add_verificationrecord",
     "ops.view_reviewqueuelisting",
+    "inbox.view_hometoconfirm",
+    "inbox.change_hometoconfirm",
 }
 _OPS_ADMIN = (
     _FIELD_TEAM
