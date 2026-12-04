@@ -8,7 +8,7 @@ Two modes:
 
 | Mode | For | Works at once? |
 |---|---|---|
-| `demo` | Showing To-Let to people: 12 drawn sample homes, one-tap sign-in for the team's screens (with a key), the phone code on screen, no real SMS or WhatsApp | Yes |
+| `demo` | Showing To-Let to people: 14 drawn sample homes (2 waiting for the reviewer), one-tap sign-in for the team's screens (with a key), the phone code on screen, no real SMS or WhatsApp | Yes |
 | `production` | The real pilot: real homes, staff passwords, real SMS codes and WhatsApp messages | After you add the accounts and keys below |
 
 ## 1. A server and a name

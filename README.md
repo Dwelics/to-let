@@ -33,7 +33,7 @@ You need Docker Desktop (running) and Git. Nothing else: no `.env`, no passwords
 ```powershell
 git clone https://github.com/Dwelics/to-let.git
 cd to-let
-docker compose up -d --build --wait     # the first run downloads images and draws 12 demo homes (a few minutes)
+docker compose up -d --build --wait     # the first run downloads images and draws 14 demo homes (a few minutes)
 ```
 
 Then open:

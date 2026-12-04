@@ -13,6 +13,7 @@ from apps.demo import seed
 from apps.listings.models import Listing, PublicationState, Source
 from apps.media.models import ListingMedia, MediaKind, MediaStatus
 from apps.privacy.models import ConsentPurpose, ConsentRecord
+from apps.review import service as review_service
 
 pytestmark = [pytest.mark.django_db, pytest.mark.integration]
 
@@ -49,6 +50,26 @@ def test_seeding_makes_shown_demo_homes_through_the_real_steps(settings, media_b
     assert not Listing.objects.for_seekers().filter(source=Source.DEMO).exists()
     settings.DEMO_MODE = True
     assert Listing.objects.for_seekers().filter(source=Source.DEMO).count() == 2
+
+
+def test_the_last_demo_homes_wait_for_the_reviewer(settings, media_bucket, area, monkeypatch):
+    waiting = [spec for spec in seed.HOMES if spec.to_review]
+    assert len(waiting) == 2
+    assert all(spec.to_review for spec in seed.HOMES[-2:])  # --count N stays all shown
+    assert any(spec.lister_role == "broker" and spec.broker_fee for spec in waiting)
+    monkeypatch.setattr(seed, "HOMES", (waiting[0],))
+    settings.DEMO_MODE = True
+
+    listing = seed.seed(1).made[0]
+
+    assert listing.publication_state == PublicationState.SUBMITTED
+    assert listing.last_confirmed_at is not None
+    assert not Listing.objects.for_seekers().filter(pk=listing.pk).exists()
+    queue = review_service.queue_json()
+    assert [home["id"] for home in queue["homes"]] == [listing.public_id]
+    old = timezone.now() - timedelta(days=6)
+    Listing.objects.filter(pk=listing.pk).update(last_confirmed_at=old)
+    assert seed.keep_fresh() == 1  # kept fresh while it waits
 
 
 def test_the_clip_job_draws_a_walkthrough_from_the_homes_own_pictures(

@@ -6,6 +6,9 @@ show a real one:
   the room photos through the media pipeline) -> the owner's "still free" -> sent to review ->
   the reviewer opens it and shows it to seekers.
 
+The last two stop at "sent to review", so the demo's reviewer has homes to check (one of them a
+broker's, with the fee the review screen puts first).
+
 Everything is marked: `source = demo` (shown only in demo mode), owners called "Demo owner N",
 made-up numbers (+91 80000000NN: no Bengaluru subscriber number starts with 0, and the demo
 never calls), drawn pictures with a DEMO badge. The walkthrough clips are drawn by a background
@@ -79,6 +82,7 @@ class DemoHome:
     veg_only: bool = False
     pets: bool | None = None
     extras: dict = field(default_factory=dict)
+    to_review: bool = False  # sent to the reviewer, not shown yet (the demo's review queue)
 
 
 # Realistic HSR Layout homes (rents and deposits of 2025-26 listings, rounded) [E].
@@ -109,6 +113,11 @@ HOMES = (
              tenants=("bachelor_women", "family"), floor=4, answered_hours=60),
     DemoHome("3bhk", "independent_house", "semi", rent=45000, deposit=250000, floor=0,
              answered_hours=80, car=True, water=("municipal", "borewell")),
+    # Waiting for the reviewer (keep these last: --count N makes the first N, all shown).
+    DemoHome("2bhk", "apartment", "semi", rent=27000, deposit=140000, maintenance=2200,
+             tenants=("family", "bachelor_women"), floor=3, answered_hours=4, to_review=True),
+    DemoHome("1bhk", "house_portion", "unfurnished", lister_role="broker", rent=17500,
+             deposit=90000, broker_fee=17500, floor=1, answered_hours=8, to_review=True),
 )  # fmt: skip
 
 
@@ -254,6 +263,9 @@ def _make_home(n: int, spec: DemoHome, area: Locality, team: User, reviewer: Use
         note="Demo home",
     )
     lifecycle.submit(listing, by=team)
+    if spec.to_review:
+        listing.refresh_from_db()
+        return listing
     lifecycle.start_review(listing, by=reviewer)
     lifecycle.approve(listing, by=reviewer, note="Demo home")
     listing.refresh_from_db()
@@ -322,8 +334,13 @@ def keep_fresh(now=None) -> int:
     now = now or timezone.now()
     team = demo_staff("field")
     done = 0
-    shown = (PublicationState.PUBLISHED, PublicationState.EXPIRED)
-    for listing in demo_homes().filter(publication_state__in=shown):
+    kept = (  # shown, and waiting for the reviewer (so a late approval shows a fresh home)
+        PublicationState.PUBLISHED,
+        PublicationState.EXPIRED,
+        PublicationState.SUBMITTED,
+        PublicationState.IN_REVIEW,
+    )
+    for listing in demo_homes().filter(publication_state__in=kept):
         if listing.last_confirmed_at and listing.last_confirmed_at > now - timedelta(days=2):
             continue
         lifecycle.confirm_availability(
