@@ -3,6 +3,7 @@
 {% block screen_id %}S4-list{% endblock %}
 {% block content %}
   <h1 class="title">{{ title }}</h1>
+  <section class="box info post-yourself" data-post-yourself>{{ icons.add }}<div class="stack"><span class="strong">{{ post.title }}</span><span>{{ post.body }}</span><a class="btn btn-primary" href="{{ post.href }}">{{ icons.add }}<span>{{ post.go }}</span></a></div></section>
   <p class="p">{{ lead }}</p>
   <ol class="info-list">{% for step in steps %}<li>{{ step }}</li>{% endfor %}</ol>
   <form id="call-me" method="post" action="{{ request.path }}" novalidate>

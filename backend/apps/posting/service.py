@@ -54,7 +54,7 @@ from apps.listings.models import (
 )
 from apps.media.models import MediaKind, MediaStatus
 from apps.outbox import messages
-from apps.outbox.models import Channel
+from apps.outbox.models import Channel, OutboxMessage
 from apps.outbox.service import enqueue
 from apps.posting.models import (
     BLOCKED_AT,
@@ -579,6 +579,33 @@ def on_listing_approved(sender, *, listing: Listing, by: User | None, **kwargs) 
     post = Post.objects.filter(listing=listing).first()
     if post is not None:
         reward(post)
+        tell_owner_shown(post)
+
+
+def tell_owner_shown(post: Post) -> bool:
+    """A shared home whose owner heard "we check it first" is shown now: tell the owner. (When
+    it was shown at once, the reply to the yes said so already, and nothing more is sent.)"""
+    listing = post.listing
+    told_checking = OutboxMessage.objects.filter(
+        listing=listing, template=messages.OWNER_SHARED_CHECKING
+    ).exists()
+    if not post.shared or not told_checking or listing.lister_id is None:
+        return False
+    lister = listing.lister
+    lang = (lister.preferred_language if lister else "") or "en"
+    _message, created = enqueue(
+        key=f"{messages.OWNER_SHARED_LIVE}:{post.pk}",
+        channel=Channel.WHATSAPP,
+        template=messages.OWNER_SHARED_LIVE,
+        lister=lister,
+        params={
+            "bhk": t(f"choice.bhk.{listing.home.bhk}", lang),
+            "area": listing.home.locality.name,
+            "lang": lang,
+        },
+        listing=listing,
+    )
+    return created
 
 
 # --- Rewards and strikes (D-65, D-66) --------------------------------------------------------

@@ -4,6 +4,8 @@
   starts at once with the photos and gets the videos a minute later.
 - demo.keep_fresh: every day, the demo homes' owners say "still free" again, so a demo left
   running for weeks still shows its homes (real homes hide after 7 days without an answer).
+- demo.sample: draw Post a home's sample walkthrough once (ADR-0011 §4), queued by seed_demo,
+  so "Demo: use a sample video" rarely waits.
 """
 
 from __future__ import annotations
@@ -13,7 +15,7 @@ import logging
 from django.conf import settings
 from procrastinate.contrib.django import app
 
-from apps.demo import seed
+from apps.demo import samples, seed
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +34,20 @@ def clip(listing_id: int) -> bool:
 
 def queue_clip(listing_id: int) -> None:
     clip.configure(queueing_lock=f"demo-clip-{listing_id}").defer(listing_id=listing_id)
+
+
+# No queueing lock: every demo start may queue it, and it draws only when the video is missing.
+@app.task(name="demo.sample")
+def sample() -> bool:
+    if not settings.DEMO_MODE:
+        return False
+    drawn = samples.ensure_walkthrough()
+    logger.info("demo: the sample walkthrough %s", "drawn" if drawn else "is there already")
+    return drawn
+
+
+def queue_sample() -> None:
+    sample.defer()
 
 
 # Every day at 02:10 UTC (07:40 in India).

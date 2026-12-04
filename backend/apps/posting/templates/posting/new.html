@@ -9,6 +9,8 @@
   <div class="stepbar" data-steps><div class="bars">{% for i in "1234" %}<span{% if forloop.counter <= steps.n %} class="done"{% endif %}></span>{% endfor %}</div><div class="lbl">{{ steps.words }}</div></div>
   <h1 class="title">{{ title }}</h1>
   <p class="p">{{ lead }}</p>
+  {% if demo_fill %}<a class="btn demo-btn" href="{{ demo_fill.href }}" data-demo-fill>{{ icons.task_alt }}<span>{{ demo_fill.words }}</span></a>{% endif %}
+  {% if demo_filled %}<div class="box info" role="status" data-demo-filled>{{ icons.info }}<span>{{ demo_filled }}</span></div>{% endif %}
   {% if errors.form %}<div class="box danger" role="alert">{{ icons.error }}<span>{{ errors.form }}</span></div>{% endif %}
   <form id="basics" class="find post-form" method="post" action="{{ request.get_full_path }}" novalidate>
     {% csrf_token %}

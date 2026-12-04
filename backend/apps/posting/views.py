@@ -19,11 +19,12 @@ from datetime import date
 from urllib.parse import quote
 
 from django.conf import settings
-from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
+from django.http import Http404, HttpRequest, HttpResponse, JsonResponse, QueryDict
 from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
+from apps.core import storage
 from apps.core.icons import svg
 from apps.core.words import day_month, money, t
 from apps.listings.models import (
@@ -306,6 +307,29 @@ def _basics(request: HttpRequest, relation: str) -> service.Basics:
     )
 
 
+# Demo mode (ADR-0011 §4): a sample home, filled in for the visitor on a laptop.
+SAMPLE_AREA = "hsr-layout-sector-6"
+SAMPLE_HOME = {
+    "home_type": "apartment",
+    "bhk": "2bhk",
+    "listing_type": "rent",
+    "amount": "26000",
+    "deposit": "100000",
+    "furnishing": "semi",
+    "free": "now",
+}
+
+
+def _sample_form() -> QueryDict:
+    areas = Locality.objects.filter(is_active=True, boundary__isnull=False)
+    area = areas.filter(slug=SAMPLE_AREA).first() or areas.order_by("name").first()
+    form = QueryDict(mutable=True)
+    for name, value in {**SAMPLE_HOME, "area": area.slug if area else ""}.items():
+        form[name] = value
+    form.setlist("tenant_types", ["family"])
+    return form
+
+
 def _choices(prefix: str, values, lang: str, chosen) -> list[dict]:
     picked = chosen if isinstance(chosen, (list, tuple, set)) else [chosen]
     return [{"value": v, "words": t(f"{prefix}.{v}", lang), "on": v in picked} for v in values]
@@ -323,6 +347,9 @@ def new(request: HttpRequest) -> HttpResponse:
         return _cant(request, lang, chosen, problem)
     errors: dict[str, str] = {}
     form = request.POST if request.method == "POST" else {}
+    sample = settings.DEMO_MODE and request.method == "GET" and request.GET.get("sample") == "1"
+    if sample:
+        form = _sample_form()
     if request.method == "POST":
         basics = _basics(request, relation)
         errors = service.check_basics(basics)
@@ -395,6 +422,12 @@ def new(request: HttpRequest) -> HttpResponse:
         },
         next_words=t("post.new.next", lang),
         back_words=t("common.back", lang),
+        demo_fill=(
+            {"href": f"/post/new/?as={relation}&sample=1", "words": t("post.demo.fill", lang)}
+            if settings.DEMO_MODE and not sample and request.method == "GET"
+            else None
+        ),
+        demo_filled=t("post.demo.filled", lang) if sample else "",
     )
 
 
@@ -468,10 +501,61 @@ def video(request: HttpRequest, public_id: str) -> HttpResponse:
         photo_count=sum(1 for r in rows if r["kind"] == MediaKind.PHOTO),
         has_board=any(r["kind"] == MediaKind.BOARD_PHOTO for r in rows),
         board_needed=post.relation == Relation.NEIGHBOUR,
+        demo=_demo_media(post, rows, lang),
         next_href=f"/post/{public_id}/finish/",
         next_words=t("post.new.next", lang),
         back_words=t("common.back", lang),
     )
+
+
+def _demo_media(post: Post, rows: list[dict], lang: str) -> dict | None:
+    """Demo mode: the buttons that add a sample video and board photo (none to film here)."""
+    if not settings.DEMO_MODE:
+        return None
+    kinds = {r["kind"] for r in rows}
+    return {
+        "video": MediaKind.CLIP not in kinds,
+        "board": post.relation == Relation.NEIGHBOUR and MediaKind.BOARD_PHOTO not in kinds,
+        "video_words": t("post.demo.video", lang),
+        "board_words": t("post.demo.board", lang),
+        "wait_words": t("post.demo.wait", lang),
+    }
+
+
+@require_POST
+def sample(request: HttpRequest, public_id: str) -> HttpResponse:
+    """Demo mode: add the sample walkthrough or the sample To-Let board, through the same
+    pipeline as a filmed one (the poster's own upload). 404 outside demo mode."""
+    if not settings.DEMO_MODE:
+        raise Http404
+    from apps.demo import samples, tour  # the demo app, only in demo mode
+
+    post = _mine(request, public_id)
+    kind = request.POST.get("kind", "")
+    if post.sent_at is not None or kind not in (MediaKind.CLIP, MediaKind.BOARD_PHOTO):
+        raise Http404
+    if kind == MediaKind.BOARD_PHOTO and post.relation != Relation.NEIGHBOUR:
+        raise Http404
+    if post.listing.media.filter(kind=kind).exclude(status=MediaStatus.FAILED).exists():
+        return SeeOther(f"/post/{public_id}/video/")  # one is there already (a double tap)
+    if kind == MediaKind.CLIP:
+        data, content_type, room = samples.walkthrough(), "video/mp4", Room.OTHER
+    else:
+        number = tour.owner_number(post)
+        data, content_type, room = samples.board(number, seed=post.pk), "image/jpeg", ""
+    media, _ticket = pipeline.start_upload(
+        post.listing,
+        by=post.poster,
+        kind=kind,
+        content_type=content_type,
+        size_bytes=len(data),
+        room=room,
+    )
+    storage.upload(media.original_key, data, content_type=content_type)
+    media = pipeline.finish_upload(media, by=post.poster)
+    if media.status == MediaStatus.UPLOADED:
+        pipeline.process(media)  # a video: ready now, so the tour need not wait for the job
+    return SeeOther(f"/post/{public_id}/video/")
 
 
 @require_POST
@@ -536,6 +620,12 @@ def finish(request: HttpRequest, public_id: str) -> HttpResponse:
         return SeeOther(f"/post/{public_id}/")
     error = ""
     value = ""
+    demo_number = ""
+    if settings.DEMO_MODE and post.shared:
+        from apps.demo import tour  # the demo app, only in demo mode
+
+        demo_number = tour.owner_number(post)
+        value = demo_number
     if request.method == "POST":
         value = request.POST.get("owner_phone", "")[:20]
         try:
@@ -550,7 +640,12 @@ def finish(request: HttpRequest, public_id: str) -> HttpResponse:
         except service.PostError as problem:
             error = t(f"post.error.{problem.code}", lang)
         else:
-            return SeeOther(f"/post/{public_id}/")
+            sent = SeeOther(f"/post/{public_id}/")
+            if settings.DEMO_MODE:
+                from apps.demo import tour  # the demo app, only in demo mode
+
+                return tour.note_post(request, sent, public_id)  # the tour's own home
+            return sent
     missing = service.what_is_missing(post)
     missing = [m for m in missing if m != "owner_number"]
     return _page(
@@ -571,6 +666,7 @@ def finish(request: HttpRequest, public_id: str) -> HttpResponse:
             "label": t("post.finish.owner_phone", lang),
             "value": value,
             "why": t("post.finish.owner_phone.why", lang),
+            "demo": t("post.demo.owner", lang) if demo_number and value == demo_number else "",
         },
         owner_name=t("post.finish.owner_name", lang),
         optional=t("post.new.optional", lang),

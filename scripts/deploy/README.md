@@ -70,9 +70,10 @@ REQUIRED ones are there (it says exactly which).
 2. **WhatsApp messages (Meta's Cloud API)** — a Meta Business account, business verification, a
    phone number for WhatsApp, and an approved message template for every key in
    `backend/apps/outbox/messages.py` (the owner's weekly "still free?" and its replies, the
-   seeker's alert, and Post a home's question to the owner, its reminder and the two replies to
-   the owner's yes; their words are in the copy deck §5, §18 and §20). Put `WHATSAPP_PHONE_NUMBER_ID`,
-   `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_APP_SECRET` and `WHATSAPP_TEMPLATES` (JSON, e.g.
+   seeker's alert, and Post a home's question to the owner, its reminder, the two replies to the
+   owner's yes and "your home is on To-Let now"; their words are in the copy deck §5, §18 and §20).
+   Put `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_APP_SECRET` and
+   `WHATSAPP_TEMPLATES` (JSON, e.g.
    `{"owner_check": {"name": "owner_weekly_check", "language": {"en": "en", "kn": "kn"}}}`).
 3. **Email** for staff (password resets): any SMTP service; `DJANGO_EMAIL_HOST`, user, password.
 4. **The privacy notice** — have a lawyer check the text on `/privacy/`, then set

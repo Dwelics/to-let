@@ -96,6 +96,7 @@ urlpatterns = [
     path("post/<slug:public_id>/", post_views.status, name="post-status"),
     path("post/<slug:public_id>/video/", post_views.video, name="post-video"),
     path("post/<slug:public_id>/media/", post_views.media_start, name="post-media"),
+    path("post/<slug:public_id>/sample/", post_views.sample, name="post-sample"),
     path(
         "post/<slug:public_id>/media/<slug:media_id>/done/",
         post_views.media_done,
@@ -105,6 +106,8 @@ urlpatterns = [
     # Demo mode only (ADR-0010 D-55): everyone on one page, one-tap sign-in (404 otherwise).
     path("demo/", demo_views.try_page, name="demo-try"),
     path("demo/sign-in/<slug:role>/", demo_views.sign_in, name="demo-sign-in"),
+    path("demo/tour/reset/", demo_views.tour_reset, name="demo-tour-reset"),
+    path("demo/tour/<slug:step>/", demo_views.tour_go, name="demo-tour"),
     # The owner's phone: our WhatsApp messages and the owner's answers (ADR-0011).
     path("demo/phone/", demo_phone.phone, name="demo-phone"),
     path("demo/phone/answer/", demo_phone.answer, name="demo-phone-answer"),

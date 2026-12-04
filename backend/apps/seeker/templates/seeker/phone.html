@@ -7,6 +7,7 @@
   {% include "seeker/parts/steps.html" %}
   <h1 class="title">{{ title }}</h1>
   <p class="p">{{ why }}</p>
+  {% if demo_hint %}<div class="box info" role="note" data-demo-hint>{{ icons.info }}<span>{{ demo_hint }}</span></div>{% endif %}
   {% if box_error %}<div class="box danger" role="alert">{{ icons.error }}<div class="stack"><span class="strong">{{ box_error }}</span></div></div>{% endif %}
   <form id="phone" class="find" method="post" action="{{ request.get_full_path }}" novalidate>
     {% csrf_token %}

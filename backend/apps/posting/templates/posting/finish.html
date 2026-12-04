@@ -18,6 +18,7 @@
     <div class="q">
       <label class="q-label" for="owner-phone">{{ owner_phone.label }}</label>
       <div class="field">{{ icons.call }}<span class="prefix" lang="en">+91</span><input id="owner-phone" name="owner_phone" type="tel" inputmode="tel" autocomplete="off" maxlength="20" value="{{ owner_phone.value }}" required></div>
+      {% if owner_phone.demo %}<p class="box info small" data-demo-number>{{ icons.info }}<span>{{ owner_phone.demo }}</span></p>{% endif %}
       <p class="muted small">{{ icons.lock }} {{ owner_phone.why }}</p>
     </div>
     <div class="q">

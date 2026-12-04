@@ -37,10 +37,17 @@ cd to-let
 docker compose up -d --build --wait     # the first run downloads images and draws 25 demo homes (a few minutes)
 ```
 
-Then open:
+Then open **http://localhost:8000/demo/ — Try To-Let**, the best place to start: the whole story in
+**5 steps, about 5 minutes**, one blue button at a time. You find a home and see an owner's number (the
+code shows on screen), post a home you saw (the demo fills in a sample home, a sample video and the board
+photo), say yes as its owner on the demo's owner's phone, check it as our reviewer (one tap, no password),
+and see it on To-Let. The yellow strip at the top of every page leads back to the tour and names the
+next step; "Start again" posts another home. Below the steps: the field team's app and the back office.
+
+Or go straight to:
 - http://localhost:8000/ — **Watch**: the homes as reels, swipe up for the next (demo homes are marked DEMO)
-- http://localhost:8000/demo/ — **Try To-Let**: everyone who uses To-Let, with **one-tap sign-in** for the
-  field team, the reviewer and the back office
+- http://localhost:8000/demo/ — **Try To-Let**, with **one-tap sign-in** for the field team, the reviewer
+  and the back office
 - http://localhost:8000/post/ — **Post a home**, and http://localhost:8000/demo/phone/ — **the owner's phone**:
   what To-Let sends an owner on WhatsApp, answered with a tap (demo mode only)
 

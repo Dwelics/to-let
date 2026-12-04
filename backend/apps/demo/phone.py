@@ -232,7 +232,8 @@ def _delivered(message: OutboxMessage) -> None:
     if message.status == MessageStatus.SENT and message.provider_message_id.startswith("demo-"):
         return
     message.status = MessageStatus.SENT
-    message.sent_at = message.sent_at or timezone.now()
+    # Delivered when we queued it: before the owner's answer, as in the chat (never "now").
+    message.sent_at = message.sent_at or message.created_at
     message.provider_message_id = f"demo-{message.pk}"
     message.save(update_fields=["status", "sent_at", "provider_message_id"])
 

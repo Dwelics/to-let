@@ -130,6 +130,13 @@ def list_home(request: HttpRequest) -> HttpResponse:
         request, "inbox/list_home.html", lang, chosen, status=400 if errors else 200,
         title=t("owner.title", lang),
         lead=t("owner.lead", lang),
+        # Quicker for many owners: post it themselves with one video (ADR-0011).
+        post={
+            "title": t("owner.post.title", lang),
+            "body": t("owner.post.body", lang),
+            "go": t("owner.post.go", lang),
+            "href": "/post/phone/?as=owner",
+        },
         steps=[t("owner.step_call", lang), t("owner.step_visit", lang), t("owner.step_week", lang)],
         area_label=t("owner.area", lang),
         areas=_chips("area", [(a.slug, a.name) for a in areas], form.get("area", "")),

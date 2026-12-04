@@ -1,6 +1,7 @@
-"""/demo/, "Try To-Let": everyone who uses To-Let on one page, with one-tap sign-in for the
-team's screens (ADR-0010 D-55). Only while demo mode is on; otherwise these addresses don't
-exist (404). No passwords: the demo's staff accounts have none (apps/demo/staff.py).
+"""/demo/, "Try To-Let": the whole story in five steps, the visitor's own home moving through
+it (ADR-0011 §4, apps/demo/tour.py), then the rest of the team's screens, with one-tap sign-in
+(ADR-0010 D-55). Only while demo mode is on; otherwise these addresses don't exist (404). No
+passwords: the demo's staff accounts have none (apps/demo/staff.py).
 
 On a public demo server (DEMO_KEY set) the one-tap sign-in also needs the demo key once per
 browser: /demo/?key=<key> remembers it in the session.
@@ -19,6 +20,7 @@ from django.views.decorators.http import require_POST, require_safe
 
 from apps.core import audit
 from apps.core.words import t
+from apps.demo import tour as tour_state
 from apps.demo.staff import ROLES, demo_staff, screen_of
 from apps.listings.models import Listing, Source
 from apps.seeker.views import _finish, choose_language, common_words
@@ -34,6 +36,38 @@ def _demo_only() -> None:
 
 def _key_needed(request: HttpRequest) -> bool:
     return bool(settings.DEMO_KEY) and not request.session.get(KEY_SESSION)
+
+
+def _steps(tour: tour_state.Tour, lang: str) -> list[dict]:
+    """The five steps, each with what it says, where its button goes and how far it is."""
+    done, now = tour.done, tour.current
+    post = tour.post
+    home = post.listing.public_id if post else ""
+    steps = []
+    for n, key in enumerate(tour_state.STEPS, start=1):
+        step = {
+            "n": n,
+            "key": key,
+            "title": t(f"demo.tour.{key}.title", lang),
+            "body": t(f"demo.tour.{key}.body", lang),
+            "state": "done" if done[key] else ("now" if key == now else "later"),
+            "href": f"/demo/tour/{key}/",
+            "go": t(f"demo.tour.{key}.go", lang),
+            "note": "",
+            "home": "",
+        }
+        if key == "post" and tour.said_no:
+            step["state"] = "now"
+            step["note"] = t("demo.tour.owner.said_no", lang)
+        if key == "review":
+            step["href"] = ""  # a form: the one-tap sign-in as the reviewer, opening this home
+            step["home"] = home
+            if done["review"] and not tour.shown_by_a_person:
+                step["note"] = t("demo.tour.review.at_once", lang)
+            elif done["owner"] and not done["review"] and post and not post.problems:
+                step["note"] = t("demo.tour.review.waiting", lang)
+        steps.append(step)
+    return steps
 
 
 @require_safe
@@ -69,17 +103,26 @@ def try_page(request: HttpRequest) -> HttpResponse:
     }:
         role = next(r for r, s in ROLES.items() if s.username == request.user.username)
         signed_in_as = t("demo.signed_in", lang, who=t(ROLES[role].words, lang))
+    tour = tour_state.of(request)
+    steps = _steps(tour, lang)
+    now = next((s for s in steps if s["state"] == "now"), None)
     words.update(
         title=t("demo.title", lang),
-        lead=t("demo.lead", lang),
+        lead=t("demo.tour.lead", lang),
+        steps=steps,
+        progress={
+            "done": sum(1 for s in steps if s["state"] == "done"),
+            "total": len(steps),
+            "words": t("common.step", lang, n=now["n"], total=len(steps)) if now else "",
+        },
+        all_done=now is None,
+        all_done_words=t("demo.tour.all_done", lang),
+        done_words=t("demo.tour.done", lang),
+        again_words=t("demo.tour.again", lang),
+        started=tour.started,
+        more_words=t("demo.tour.more", lang),
         homes=t("demo.homes", lang, n=count) if count else t("demo.homes_none", lang),
         how=t("demo.how", lang),
-        seeker={
-            "title": t("demo.seeker.title", lang),
-            "body": t("demo.seeker.body", lang),
-            "go": t("demo.seeker.go", lang),
-            "href": "/",
-        },
         staff=staff,
         key_needed=_key_needed(request),
         key_title=t("demo.key.title", lang),
@@ -118,4 +161,40 @@ def sign_in(request: HttpRequest, role: str) -> HttpResponse:
     if key_ok:
         request.session[KEY_SESSION] = True
     audit.record(actor=user, action="demo.signin", target=user, note=role)
+    home = request.POST.get("home", "")
+    if role == "reviewer" and tour_state.PUBLIC_ID.match(home):
+        # The tour's step 4: the review screen opens the visitor's own home.
+        return redirect(f"{screen_of(role)}#home={home}")
     return redirect(screen_of(role))
+
+
+# --- The tour's buttons (apps/demo/tour.py) ------------------------------------------------------
+
+
+@require_safe
+def tour_go(request: HttpRequest, step: str) -> HttpResponse:
+    """A step's button: remember the steps that are done once opened, then go there."""
+    _demo_only()
+    if step not in tour_state.STEPS or step == "review":
+        raise Http404
+    tour = tour_state.of(request)
+    home = tour.post.listing.public_id if tour.post else ""
+    targets = {
+        "find": "/",
+        "post": "/post/phone/?as=neighbour",
+        "owner": f"/demo/phone/?home={home}" if home else "/demo/phone/",
+        "live": f"/homes/{home}/" if tour.done["review"] else "/",
+    }
+    response = redirect(targets[step])
+    if step in tour_state.SEEN:
+        state = tour_state.read(request)
+        state["seen"] = [*state.get("seen", []), step]
+        tour_state.save(response, state)
+    return response
+
+
+@require_POST
+def tour_reset(request: HttpRequest) -> HttpResponse:
+    """Start the tour again (a new home to post)."""
+    _demo_only()
+    return tour_state.forget(redirect("demo-try"))

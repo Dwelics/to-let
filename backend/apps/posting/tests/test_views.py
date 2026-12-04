@@ -76,6 +76,17 @@ def test_signed_in_the_start_page_goes_straight_to_the_basics_and_lists_my_posts
 # --- The phone code ------------------------------------------------------------------------------
 
 
+def test_in_demo_mode_the_phone_page_says_any_number_works(area, settings):
+    settings.DEMO_MODE = True
+    demo = Client().get("/post/phone/?as=neighbour").content.decode()
+    settings.DEMO_MODE = False
+    real = Client().get("/post/phone/?as=neighbour").content.decode()
+
+    assert "data-demo-hint" in demo
+    assert "No SMS is sent" in demo
+    assert "data-demo-hint" not in real
+
+
 def test_the_phone_code_signs_the_poster_in_then_asks_the_basics():
     client = Client()
     assert client.get("/post/new/?as=tenant")["Location"] == "/post/phone/?as=tenant"

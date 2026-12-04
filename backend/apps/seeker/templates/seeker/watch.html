@@ -13,7 +13,7 @@
 </head>
 {# Watch (ADR-0010 D-53): one home per screen; swipe up for the next. The same choices as the list. #}
 <body class="watch{% if demo_mode %} demo{% endif %}" data-screen="W-01">
-{% if demo_mode %}<div class="ribbon" role="note">{{ demo_ribbon }}</div>{% endif %}
+{% if demo_mode %}<a class="ribbon" href="/demo/" data-demo-ribbon>{{ demo_ribbon.words }} · <span class="go">{{ demo_ribbon.go }}</span></a>{% endif %}
 <header class="top">
   <a class="brand" href="/" lang="en"><svg class="mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="8" fill="#0b57d0"/><path d="M16 6.5 5.5 15h3v9.5h5.25V18h4.5v6.5h5.25V15h3z" fill="#fff"/></svg><span>To-Let</span></a>
   <a class="pill" href="{{ pill_href }}">{{ icons.tune }}<span>{{ pill }}</span></a>

@@ -37,6 +37,7 @@ class Command(BaseCommand):
             self.stdout.write(f"Took {count} demo home(s) down.")
             return
         if options["if_empty"] and seed.demo_homes().exists():
+            self._sample(options)
             self.stdout.write("Demo homes are there already: nothing to do.")
             return
         count = max(0, min(options["count"], len(seed.HOMES)))
@@ -45,6 +46,7 @@ class Command(BaseCommand):
             from apps.demo.tasks import queue_clip  # the jobs app is loaded by now
 
             defer = queue_clip
+        self._sample(options)
         result = seed.seed(count, with_clips=options["with_clips"], defer_clips=defer)
         waiting = len(result.clips_waiting)
         posted = []
@@ -55,3 +57,14 @@ class Command(BaseCommand):
             + (f" and {len(posted)} posted on the website" if posted else "")
             + (f"; {waiting} video(s) are being drawn in the background." if waiting else ".")
         )
+
+    def _sample(self, options) -> None:
+        """Post a home's sample walkthrough (ADR-0011 §4): drawn now, or by a job."""
+        if options["with_clips"]:
+            from apps.demo import samples
+
+            samples.ensure_walkthrough()
+        else:
+            from apps.demo.tasks import queue_sample
+
+            queue_sample()

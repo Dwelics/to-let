@@ -99,7 +99,8 @@ def test_a_tap_on_yes_shows_the_home(demo_on, waiting):
     assert "Yes, show it" in chat
     assert "Demo: the home is on To-Let now." in chat
     assert "Thank you! Your home is on To-Let now." in chat
-    # As on WhatsApp: the owner's answer first, then our reply to it.
+    # As on WhatsApp: our question, the owner's answer, then our reply to it.
+    assert chat.index("Someone shared your To-Let home") < chat.index('class="msg mine"')
     assert chat.index('class="msg mine"') < chat.index("Thank you! Your home is on To-Let now.")
     assert 'name="text" value=""' in chat  # nothing waits for a yes any more
 

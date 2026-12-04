@@ -10,6 +10,13 @@
   <h1 class="title">{{ title }}</h1>
   <p class="p">{{ lead }}</p>
   {% csrf_token %}
+  {% if demo.video or demo.board %}
+  <div class="demo-media" data-demo-media>
+    {% if demo.video %}<form method="post" action="/post/{{ public_id }}/sample/">{% csrf_token %}<input type="hidden" name="kind" value="clip"><button class="btn demo-btn" type="submit" data-demo-video>{{ icons.videocam }}<span>{{ demo.video_words }}</span></button></form>{% endif %}
+    {% if demo.board %}<form method="post" action="/post/{{ public_id }}/sample/">{% csrf_token %}<input type="hidden" name="kind" value="board_photo"><button class="btn demo-btn" type="submit" data-demo-board>{{ icons.photo_camera }}<span>{{ demo.board_words }}</span></button></form>{% endif %}
+    {% if demo.video %}<p class="muted small">{{ icons.info }} {{ demo.wait_words }}</p>{% endif %}
+  </div>
+  {% endif %}
   <div class="recorder" data-recorder data-post="{{ public_id }}" data-words="{{ words_json }}" data-board-needed="{% if board_needed %}1{% endif %}">
     <label class="record-btn{% if has_video %} done{% endif %}" for="video-input" data-record>
       <span class="record-dot">{{ icons.videocam }}</span>

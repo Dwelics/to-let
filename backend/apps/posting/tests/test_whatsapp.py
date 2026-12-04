@@ -6,7 +6,10 @@ from __future__ import annotations
 import pytest
 from django.utils import timezone
 
+from apps.listings import lifecycle
 from apps.listings.models import Listing, PublicationState, StateReason
+from apps.ops.roles import REVIEWER
+from apps.ops.tests.factories import make_staff
 from apps.outbox import messages
 from apps.outbox.models import InboundMessage, MessageStatus, OutboxMessage
 from apps.outbox.senders import MemorySender
@@ -139,6 +142,33 @@ def test_a_home_a_person_checks_first_is_never_called_shown(area, whatsapp, how)
 
     assert state(post) == PublicationState.SUBMITTED
     assert replies() == [messages.OWNER_SHARED_CHECKING]
+
+
+def test_the_owner_hears_when_a_home_checked_first_is_shown(area, whatsapp):
+    post = sent_shared(user=checked_poster())
+    question = our_question(post)
+    post_signed(tapped(question.provider_message_id, messages.SHOW_IT))
+    reviewer = make_staff(REVIEWER)
+    listing = Listing.objects.get(pk=post.listing_id)
+
+    lifecycle.start_review(listing, by=reviewer)
+    lifecycle.approve(listing, by=reviewer, note="Looked at it")
+
+    live = OutboxMessage.objects.get(template=messages.OWNER_SHARED_LIVE)
+    assert live.lister == question.lister
+    assert live.params["bhk"] == "2 BHK"
+    assert live.params["area"] == listing.home.locality.name
+    assert replies() == [messages.OWNER_SHARED_CHECKING]
+
+
+def test_a_home_shown_at_once_gets_no_second_message(area, whatsapp):
+    post = sent_shared()
+    question = our_question(post)
+
+    post_signed(tapped(question.provider_message_id, messages.SHOW_IT))
+
+    assert replies() == [messages.OWNER_SHARED_THANKS]
+    assert not OutboxMessage.objects.filter(template=messages.OWNER_SHARED_LIVE).exists()
 
 
 def test_not_my_home_on_our_question_closes_it_with_a_strike(area, whatsapp):

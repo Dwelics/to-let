@@ -17,12 +17,20 @@ from apps.listings.tests.factories import make_listing_in
 from apps.outbox import messages
 from apps.outbox.models import AlertedHome, InboundMessage, MessageStatus, OutboxMessage
 from apps.outbox.senders import MemorySender
-from apps.outbox.service import send_due
+from apps.outbox.service import INDIA
+from apps.outbox.service import send_due as send_now
 from apps.privacy.models import ConsentMethod, ConsentPurpose, ConsentRecord
 
 pytestmark = pytest.mark.django_db
 
 SECRET, TOKEN = "an-app-secret-for-tests", "a-verify-token-for-tests"
+
+
+def send_due():
+    """The outbox's run at 10 am in India tomorrow: never in the quiet hours (9 pm to 8 am),
+    whatever the clock says when the tests run, and after every message queued here."""
+    daytime = (timezone.now() + timedelta(days=1)).astimezone(INDIA).replace(hour=10, minute=0)
+    return send_now(now=daytime)
 
 
 @pytest.fixture

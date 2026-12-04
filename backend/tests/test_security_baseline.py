@@ -111,6 +111,8 @@ ROUTES: dict[str, str] = {
     "demo-try": DEMO,
     "whatsapp-webhook": WEBHOOK,
     "demo-sign-in": DEMO,
+    "demo-tour": DEMO,
+    "demo-tour-reset": DEMO,
     # The owner's phone (ADR-0011): our WhatsApp messages to demo owners, answered through the
     # real webhook code; demo mode only.
     "demo-phone": DEMO,
@@ -122,6 +124,7 @@ ROUTES: dict[str, str] = {
     "post-video": POSTER,
     "post-media": POSTER,
     "post-media-done": POSTER,
+    "post-sample": POSTER,  # demo mode only, and then the poster's own
     "post-finish": POSTER,
     "post-status": POSTER,
     "seeker-contact": SEEKER_CODE,  # F2-06; F2-08 (the number) only to a signed-in seeker
@@ -177,6 +180,7 @@ SAMPLE_KWARGS = {
     "what": "original",
     "area": "no-such-area",
     "role": "field",
+    "step": "find",
 }
 UNSAFE = ("post", "put", "patch", "delete")
 
@@ -219,6 +223,8 @@ SEEKER_FORM_METHODS = {
     "seeker-report": ["get", "post"],
     "owner-list": ["get", "post"],
     "demo-sign-in": ["post"],
+    "demo-tour": ["get"],
+    "demo-tour-reset": ["post"],
     "demo-phone": ["get"],
     "demo-phone-answer": ["post"],
     "post-phone": ["get", "post"],
@@ -226,6 +232,7 @@ SEEKER_FORM_METHODS = {
     "post-new": ["get", "post"],
     "post-media": ["post"],
     "post-media-done": ["post"],
+    "post-sample": ["post"],
     "post-finish": ["get", "post"],
 }
 

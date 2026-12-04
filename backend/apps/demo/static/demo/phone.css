@@ -28,9 +28,11 @@ a { color: inherit; }
 :focus-visible { outline: 3px solid #0a7cff; outline-offset: 2px; }
 
 .ribbon {
-  height: 1.5rem; display: flex; align-items: center; justify-content: center;
+  height: 1.5rem; display: block; line-height: 1.5rem; text-align: center; padding: 0 0.5rem;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-decoration: none;
   background: var(--demo); color: var(--on-demo); font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.04em;
 }
+.ribbon .go { text-decoration: underline; text-underline-offset: 0.15em; }
 .phone {
   display: flex; flex-direction: column;
   height: calc(100dvh - 1.5rem); max-width: 28rem; margin: 0 auto;

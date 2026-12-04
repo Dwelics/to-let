@@ -161,6 +161,24 @@ def tab_items(lang: str) -> list[dict]:
     ]
 
 
+def _demo_ribbon(request: HttpRequest, lang: str) -> dict:
+    if not settings.DEMO_MODE:
+        return {}
+    from apps.demo import tour  # the demo app builds on this one: only in demo mode
+
+    state = tour.of(request)
+    if not state.started:
+        return {"words": t("seeker.demo.ribbon", lang), "go": t("demo.title", lang)}
+    now = state.current
+    if now is None:
+        return {"words": t("demo.tour.ribbon_done", lang), "go": t("demo.title", lang)}
+    n, total = tour.STEPS.index(now) + 1, len(tour.STEPS)
+    return {
+        "words": t("demo.tour.ribbon", lang, n=n, total=total),
+        "go": t(f"demo.tour.{now}.title", lang),
+    }
+
+
 def common_words(request: HttpRequest, lang: str) -> dict:
     other = "kn" if lang == "en" else "en"
     # The switch keeps the search's choices (P4-I02): the same address in the other language.
@@ -174,8 +192,9 @@ def common_words(request: HttpRequest, lang: str) -> dict:
         "help": help_links(lang),
         # "What happened?" a day after a call (P4-I05): a box on the signed-in seeker's pages.
         "followup": _followup(request, lang),
-        # Demo mode only (the ribbon on every page, ADR-0010 D-55).
-        "demo_ribbon": t("seeker.demo.ribbon", lang),
+        # Demo mode only (the ribbon on every page, ADR-0010 D-55): the way back to Try To-Let,
+        # naming the tour's step (ADR-0011 §4).
+        "demo_ribbon": _demo_ribbon(request, lang),
         # The way around the website: in the top bar on a wide screen, and at a page's foot.
         "nav": {
             "watch": t("seeker.nav.watch", lang),

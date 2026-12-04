@@ -80,9 +80,16 @@ export function helpSheet(helpPhone) {
 
 /* ---- F5-01 Homes to check ----------------------------------------------------------------- */
 
+/** Demo mode only: the way back to Try To-Let's tour (ADR-0011 §4). */
+function demoBack() {
+  return document.body.dataset.demo === "1"
+    ? `<div class="links-left"><a class="btn-link" href="/demo/" data-demo-back>${icon("arrow_back")}<span>${esc(t("demo.back_to_try"))}</span></a></div>`
+    : "";
+}
+
 export function queueScreen(state) {
   const q = state.queue || { count: 0, homes: [] };
-  const signout = `<div class="links">${link("logout", t("capture.signout"), { action: "signout" })}</div>`;
+  const signout = `<div class="links">${link("logout", t("capture.signout"), { action: "signout" })}</div>` + demoBack();
   const problem = state.error ? box("danger", "warning", esc(errorText(state.error.code))) : "";
   if (!q.count) {
     return {
@@ -412,9 +419,10 @@ export function doneScreen(state) {
     id: "F5-06",
     top: top({ back: false, team: true }),
     body: `<div class="center done">${icon(name, `big-icon ${cls}`)}${title(t(key))}${p(left)}</div>`,
-    bottom: d.next
-      ? button("primary", "arrow_forward", t("review.done.next"), { action: "next" })
-      : button("primary", "list", t("review.done.to_list"), { action: "list" }),
+    bottom:
+      (d.next
+        ? button("primary", "arrow_forward", t("review.done.next"), { action: "next" })
+        : button("primary", "list", t("review.done.to_list"), { action: "list" })) + demoBack(),
   };
 }
 

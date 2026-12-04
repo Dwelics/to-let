@@ -31,9 +31,12 @@ p { margin: 0; }
 /* The demo ribbon (demo mode only). */
 .ribbon {
   position: fixed; z-index: 6; top: 0; left: 0; right: 0; height: 1.25rem;
-  display: flex; align-items: center; justify-content: center;
+  display: block; line-height: 1.25rem; text-align: center; padding: 0 0.5rem;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-decoration: none;
   background: var(--demo); color: var(--on-demo); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em;
 }
+
+.ribbon .go { text-decoration: underline; text-underline-offset: 0.15em; }
 
 /* The top bar stays while the homes move under it. */
 .top {

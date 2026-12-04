@@ -165,6 +165,14 @@ def test_the_queue_is_for_ops_admins_and_marks_late_reports():
 # --- List your home free ------------------------------------------------------------------
 
 
+def test_the_owners_page_offers_posting_it_yourself_first():
+    page = text(Client().get("/list-your-home/"))
+
+    assert "data-post-yourself" in page
+    assert 'href="/post/phone/?as=owner"' in page
+    assert page.index("data-post-yourself") < page.index('id="call-me"')
+
+
 def test_an_owner_leaves_a_number_and_says_yes_to_our_call():
     area = make_locality()
 

@@ -12,7 +12,7 @@
 </head>
 {# The owner's phone in demo mode (ADR-0011): what To-Let sends an owner on WhatsApp, and the owner's answers, without WhatsApp. No script. #}
 <body data-screen="{% if home %}DEMO-03{% else %}DEMO-02{% endif %}">
-<div class="ribbon" role="note">{{ demo_ribbon }}</div>
+<a class="ribbon" href="/demo/" data-demo-ribbon>{{ demo_ribbon.words }} · <span class="go">{{ demo_ribbon.go }}</span></a>
 <div class="phone">
   <header class="bar">
     <a class="icon-btn" href="{% if home %}/demo/phone/{% else %}/demo/{% endif %}" aria-label="{% if home %}{{ back_words }}{% else %}{{ title }}{% endif %}">{{ icons.arrow_back }}</a>

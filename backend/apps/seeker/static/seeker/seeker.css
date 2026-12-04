@@ -561,6 +561,56 @@ a.chip { text-decoration: none; }
   body:has(> .demo-ribbon) { display: flex; flex-direction: column; height: 100dvh; }
   body:has(> .demo-ribbon) > .screen { flex: 1 1 auto; min-height: 0; height: auto; width: 100%; }
 }
+/* The ribbon is the way back to Try To-Let from every page (and says the tour's step). */
+a.demo-ribbon { display: block; text-decoration: none; }
+a.demo-ribbon .go { text-decoration: underline; text-underline-offset: 0.15em; }
+/* Demo-only helpers (a sample home, video, board): marked, so nobody takes them for the app's. */
+.demo-btn { border: 2px dashed #b58b00; background: #fff8e1; color: #3e2e00; }
+.demo-media { display: flex; flex-direction: column; gap: 0.5rem; }
+.demo-media form { margin: 0; }
+
+/* Try To-Let's tour (ADR-0011 §4): five numbered steps, the one to do now open. */
+.tour-progress { display: flex; flex-direction: column; gap: 0.375rem; }
+.tour-progress .bars { display: flex; gap: 0.375rem; }
+.tour-progress .bars span { flex: 1; height: 0.4375rem; border-radius: 0.25rem; background: var(--line); }
+.tour-progress .bars span.done { background: var(--primary); }
+.tour-progress .bars span.now { background: var(--primary-weak); box-shadow: inset 0 0 0 2px var(--primary); }
+.tour-progress .lbl { margin: 0; color: var(--muted); font-size: 0.9375rem; }
+.tour { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.75rem; }
+.tour-step {
+  display: flex;
+  gap: 0.875rem;
+  align-items: flex-start;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--bg);
+}
+.tour-step.now { border: 2px solid var(--primary); box-shadow: 0 2px 10px rgba(11, 87, 208, 0.12); }
+.tour-step.later { background: var(--surface); }
+.tour-step.later .tour-title, .tour-step.later .p { color: var(--muted); }
+.tour-n {
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  background: var(--surface);
+  color: var(--muted);
+  border: 1px solid var(--line);
+}
+.tour-step.now .tour-n { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+.tour-step.done .tour-n { background: var(--success-weak); color: var(--on-success-weak); border-color: transparent; }
+.tour-words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.tour-words .p { margin: 0; }
+.tour-words form { margin: 0; }
+.tour-title { font-size: 1.1875rem; font-weight: 700; line-height: var(--lh-head); }
+.tour-tick { color: var(--muted); font-weight: 500; font-size: 1rem; }
+.tour-again { margin: 0; }
+.tour-more { margin-top: 0.75rem; }
 .demo-cards { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.75rem; }
 @media (min-width: 40rem) { .demo-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .demo-card {

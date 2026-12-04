@@ -142,6 +142,7 @@ def _phone_page(
         box_error=box_error,
         private_words=t("login.phone.private", lang),
         send=t("login.phone.send", lang),
+        demo_hint=t("demo.phone_hint", lang) if settings.DEMO_MODE else "",
     )  # fmt: skip
 
 
