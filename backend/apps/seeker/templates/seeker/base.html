@@ -44,6 +44,9 @@
       <a class="btn-link" href="{% url 'seeker-saved' %}">{{ icons.saved_nav }}<span>{{ nav.saved }}</span></a>
       <a class="btn-link" href="{% url 'seeker-around' %}">{{ icons.around }}<span>{{ nav.around }}</span></a>
       <a class="btn-link" href="#help">{{ icons.help }}<span>{{ help_words }}</span></a>
+      <a class="btn-link" href="{% url 'seeker-privacy' %}">{{ icons.lock }}<span>{{ nav.privacy }}</span></a>
+      <a class="btn-link" href="{% url 'seeker-terms' %}">{{ icons.info }}<span>{{ nav.terms }}</span></a>
+      <a class="btn-link" href="{% url 'seeker-grievance' %}">{{ icons.support_agent }}<span>{{ nav.grievance }}</span></a>
     </div>
     <a class="foot-credit" href="{{ osm_copyright }}" rel="noopener noreferrer">{{ nav.credit }}</a>
   </div>
@@ -55,7 +58,16 @@
     <a class="btn btn-call" href="{{ help.tel }}">{{ icons.call }}<span>{{ help.call }}</span></a>
     <a class="btn" href="{{ help.wa }}" rel="noopener noreferrer">{{ icons.chat }}<span>{{ help.whatsapp }}</span></a>
     {% endif %}
-    <p class="p">{{ help.hours }}</p>
+    {% if help.tel %}<p class="p">{{ help.hours }}</p>{% endif %}
+    {# The pages trust needs (P4-I12): from every page, on a phone too. #}
+    <nav class="help-links" aria-label="{{ help.title }}">
+      <a class="btn-link" href="{% url 'seeker-help' %}">{{ icons.help }}<span>{{ nav.help_page }}</span></a>
+      <a class="btn-link" href="{% url 'seeker-safety' %}">{{ icons.warn }}<span>{{ nav.safety }}</span></a>
+      <a class="btn-link" href="{% url 'seeker-account' %}">{{ icons.person }}<span>{{ nav.account }}</span></a>
+      <a class="btn-link" href="{% url 'seeker-privacy' %}">{{ icons.lock }}<span>{{ nav.privacy }}</span></a>
+      <a class="btn-link" href="{% url 'seeker-terms' %}">{{ icons.info }}<span>{{ nav.terms }}</span></a>
+      <a class="btn-link" href="{% url 'seeker-grievance' %}">{{ icons.support_agent }}<span>{{ nav.grievance }}</span></a>
+    </nav>
     {# "#closed" names nothing on the page: the sheet closes and the page stays where it was. #}
     <a class="btn" href="#closed">{{ icons.close }}<span>{{ help.close }}</span></a>
   </div>

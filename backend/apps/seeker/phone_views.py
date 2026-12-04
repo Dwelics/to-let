@@ -236,6 +236,8 @@ def _check_code(request, lang, chosen, flow: Flow, phone: str):
         )  # fmt: skip
     # A new session id and a new CSRF token (no session fixation); a staff session ends here.
     login(request, result.user)
+    # Not the phone code again for every visit: the seeker stays signed in (P4-I12).
+    request.session.set_expiry(settings.SEEKER_SESSION_DAYS * 24 * 3600)
     contact.forget_phone(request)
     return result.user
 

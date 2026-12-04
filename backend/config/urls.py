@@ -9,7 +9,7 @@ from apps.capture import views as team_views
 from apps.core import views as core_views
 from apps.demo import views as demo_views
 from apps.review import views as review_views
-from apps.seeker import phone_views, watch_views
+from apps.seeker import info_views, phone_views, watch_views
 from apps.seeker import views as seeker_views
 
 # The Django admin is the team's ops console (P3-I07, ADR-0006).
@@ -67,6 +67,15 @@ urlpatterns = [
     # Saved homes, kept in the visitor's own browser: no account (ADR-0010 D-54).
     path("saved/", watch_views.saved_list, name="seeker-saved"),
     path("saved/<slug:public_id>/", watch_views.save, name="seeker-save"),
+    # The pages trust needs, and the seeker's own account (P4-I12).
+    path("privacy/", info_views.privacy, name="seeker-privacy"),
+    path("terms/", info_views.terms, name="seeker-terms"),
+    path("safety/", info_views.safety, name="seeker-safety"),
+    path("grievance/", info_views.grievance, name="seeker-grievance"),
+    path("help/", info_views.help_page, name="seeker-help"),
+    path("me/", info_views.account, name="seeker-account"),
+    path("me/sign-out/", info_views.sign_out, name="seeker-sign-out"),
+    path("me/delete/", info_views.delete, name="seeker-delete"),
     path("around/", seeker_views.around_area, name="seeker-around"),
     path("around/<slug:area>/", seeker_views.around_area, name="seeker-around-area"),
     # Demo mode only (ADR-0010 D-55): everyone on one page, one-tap sign-in (404 otherwise).

@@ -331,6 +331,12 @@ TEAM_MAP_TILES = env_str("TEAM_MAP_TILES", "https://tile.openstreetmap.org/{z}/{
 # --- The seeker website (P4, ADR-0009) ---------------------------------------------------
 # A form sent from a page open too long: a friendly "Please try again" (ADR-0010).
 CSRF_FAILURE_VIEW = "apps.seeker.errors.csrf_failure"
+# The complaints officer (IT Rules 2021) on /grievance/ (P4-I12). Empty = "being appointed".
+GRIEVANCE_OFFICER_NAME = env_str("GRIEVANCE_OFFICER_NAME", "")
+GRIEVANCE_OFFICER_EMAIL = env_str("GRIEVANCE_OFFICER_EMAIL", "")
+GRIEVANCE_OFFICER_PHONE = env_str("GRIEVANCE_OFFICER_PHONE", "")
+# A seeker stays signed in this long after the phone code (said in the privacy notice).
+SEEKER_SESSION_DAYS = env_int("SEEKER_SESSION_DAYS", default=90)
 # The number behind "Help" on seekers' pages (call + WhatsApp). Empty = the team app's number;
 # both empty = Help shows only our hours.
 SEEKER_HELP_PHONE = env_str("SEEKER_HELP_PHONE", "") or TEAM_HELP_PHONE

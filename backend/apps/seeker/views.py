@@ -155,6 +155,14 @@ def common_words(request: HttpRequest, lang: str) -> dict:
             "around": t("seeker.nav.around", lang),
             "about": t("seeker.foot.about", lang),
             "credit": t("map.credit", lang),
+            # The pages trust needs (P4-I12), in the Help sheet and the page's foot.
+            "privacy": t("foot.privacy", lang),
+            "terms": t("foot.terms", lang),
+            "safety": t("foot.safety", lang),
+            "grievance": t("foot.grievance", lang),
+            "help_page": t("foot.help", lang),
+            "account": t("nav.account", lang),
+            "list_home": t("foot.list_home", lang),
         },
         "osm_copyright": OSM_COPYRIGHT,
         # Icons the templates draw by name (the tags and buttons carry their own).
@@ -220,6 +228,7 @@ ROBOTS = "\n".join(
         # The demo page (demo mode only, ADR-0010).
         "Disallow: /demo/",
         "Disallow: /saved/",
+        "Disallow: /me/",
         "",
     ]
 )

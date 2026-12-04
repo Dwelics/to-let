@@ -29,8 +29,7 @@
     <button class="btn-link" type="submit">{{ icons.again }}<span>{{ resend }}</span></button>
   </form>
   <div class="links"><a class="btn-link" href="{{ flow.phone_url }}">{{ icons.edit }}<span>{{ change }}</span></a></div>
-  {# TEMPORARY until P4-I12 writes the privacy page: "Read it here" opens Help. #}
-  <a class="btn-link agree" href="#help">{{ agree }}</a>
+  <a class="btn-link agree" href="{% url 'seeker-privacy' %}">{{ agree }}</a>
 {% endblock %}
 {% block bottom %}
   <button class="btn btn-primary" type="submit" form="code" data-main>{{ icons.forward }}<span>{{ go }}</span></button>

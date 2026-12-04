@@ -68,6 +68,17 @@ ROUTES: dict[str, str] = {
     # with the CSRF token.
     "seeker-saved": OPEN,
     "seeker-save": OPEN,
+    # The pages trust needs (P4-I12): words only.
+    "seeker-privacy": OPEN,
+    "seeker-terms": OPEN,
+    "seeker-safety": OPEN,
+    "seeker-grievance": OPEN,
+    "seeker-help": OPEN,
+    # A seeker's own account: only their own masked number; Sign out and Delete are POSTs
+    # with the CSRF token (apps/seeker/tests/test_info.py).
+    "seeker-account": OPEN,
+    "seeker-sign-out": OPEN,
+    "seeker-delete": OPEN,
     "healthz": OPEN,
     "readyz": OPEN,
     "team-app": OPEN,
@@ -173,6 +184,8 @@ SEEKER_FORM_METHODS = {
     "seeker-stop-search": ["post"],
     "demo-try": ["get"],
     "seeker-save": ["post"],
+    "seeker-sign-out": ["post"],
+    "seeker-delete": ["get", "post"],
     "demo-sign-in": ["post"],
 }
 
