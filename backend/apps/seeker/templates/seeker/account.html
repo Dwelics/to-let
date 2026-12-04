@@ -8,6 +8,7 @@
   {% if signed_in %}
   <div class="fact">{{ icons.phone }}<span>{{ signed_in }}</span></div>
   <div class="links">
+    <a class="btn-link" href="{% url 'seeker-called' %}">{{ icons.call }}<span>{{ called }}</span></a>
     <a class="btn-link" href="{% url 'seeker-my-searches' %}">{{ icons.bell }}<span>{{ alerts }}</span></a>
     <a class="btn-link" href="{% url 'seeker-saved' %}">{{ icons.saved_nav }}<span>{{ nav.saved }}</span></a>
   </div>

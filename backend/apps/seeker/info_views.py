@@ -15,12 +15,17 @@ from django.conf import settings
 from django.contrib.auth import logout
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
+from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
 from apps.accounts.deletion import delete_account
 from apps.core.phone import mask_phone
-from apps.core.words import t
+from apps.core.words import ago, t
+from apps.listings.models import Listing
+from apps.seeker import followup
 from apps.seeker.contact import seeker_of
+from apps.seeker.models import CallAnswer
+from apps.seeker.page import price_lines
 from apps.seeker.views import _finish, choose_language, common_words
 
 
@@ -154,6 +159,7 @@ def account(request: HttpRequest) -> HttpResponse:
         signed_in=t("account.signed_in", lang, phone=mask_phone(seeker.phone)) if seeker else "",
         none=t("account.none", lang),
         alerts=t("account.alerts", lang),
+        called=t("called.title", lang),
         sign_out=t("account.sign_out", lang),
         delete=t("account.delete", lang),
         notice=(
@@ -196,3 +202,59 @@ def delete(request: HttpRequest) -> HttpResponse:
     )
     response = render(request, "seeker/delete.html", words)
     return _finish(request, response, lang, chosen, forms=True, private=True)
+
+
+# --- What happened? (P4-I05) ---------------------------------------------------------------------
+
+
+@require_safe
+def called(request: HttpRequest) -> HttpResponse:
+    seeker = seeker_of(request)
+    if seeker is None:
+        return redirect("/me/")
+    lang, chosen = choose_language(request)
+    now = timezone.now()
+    homes = []
+    for reveal, outcome in followup.called_homes(seeker, now):
+        listing = reveal.listing
+        price, _more = price_lines(listing, lang)
+        homes.append(
+            {
+                "public_id": listing.public_id,
+                "title": f"{price} · {t(f'choice.bhk.{listing.home.bhk}', lang)} · "
+                f"{listing.home.locality.name}",
+                "seen": t("called.seen", lang, when=ago(reveal.created_at, lang, now)),
+                "said": (
+                    t("called.said", lang, answer=t(f"called.{outcome.answer}", lang))
+                    if outcome
+                    else ""
+                ),
+            }
+        )
+    words = common_words(request, lang)
+    words.update(
+        title=t("called.title", lang),
+        ask=t("called.ask", lang),
+        answers=[(value, t(f"called.{value}", lang)) for value in CallAnswer.values],
+        homes=homes,
+        none=t("called.none", lang),
+        thanks=t("called.thanks", lang) if "thanks" in request.GET else "",
+    )
+    response = render(request, "seeker/called.html", words)
+    return _finish(request, response, lang, chosen, forms=True, private=True)
+
+
+@require_POST
+def answer_call(request: HttpRequest, public_id: str) -> HttpResponse:
+    seeker = seeker_of(request)
+    if seeker is None:
+        return redirect("/me/")
+    listing = Listing.objects.filter(public_id=public_id).first()
+    answer = request.POST.get("answer", "")
+    if listing is None or answer not in CallAnswer.values:
+        return redirect("/me/called/")
+    try:
+        followup.record_answer(seeker, listing, answer)
+    except PermissionError:
+        return redirect("/me/called/")
+    return redirect(f"/me/called/?thanks=1#h-{public_id}")

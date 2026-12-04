@@ -134,6 +134,16 @@ def _finish(
     return response
 
 
+def _followup(request: HttpRequest, lang: str) -> str:
+    from apps.seeker import followup  # its models import this module's neighbours
+    from apps.seeker.contact import seeker_of
+
+    seeker = seeker_of(request)
+    if seeker is None or request.path.startswith("/me/called/"):
+        return ""
+    return t("called.nudge", lang) if followup.waiting(seeker) else ""
+
+
 def common_words(request: HttpRequest, lang: str) -> dict:
     other = "kn" if lang == "en" else "en"
     # The switch keeps the search's choices (P4-I02): the same address in the other language.
@@ -145,6 +155,8 @@ def common_words(request: HttpRequest, lang: str) -> dict:
         "switch_words": t("common.lang_switch", lang),
         "help_words": t("common.help", lang),
         "help": help_links(lang),
+        # "What happened?" a day after a call (P4-I05): a box on the signed-in seeker's pages.
+        "followup": _followup(request, lang),
         # Demo mode only (the ribbon on every page, ADR-0010 D-55).
         "demo_ribbon": t("seeker.demo.ribbon", lang),
         # The way around the website: in the top bar on a wide screen, and at a page's foot.

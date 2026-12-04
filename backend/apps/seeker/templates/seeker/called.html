@@ -1,0 +1,30 @@
+{% extends "seeker/base.html" %}
+{% block title %}{{ title }} · To-Let{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block screen_id %}F2-called{% endblock %}
+{% block topstart %}{% include "seeker/parts/back.html" with href="/me/" words=nav.account %}{% endblock %}
+{% block content %}
+  <h1 class="title">{{ title }}</h1>
+  {% if thanks %}<div class="box trust" role="status">{{ icons.done }}<span>{{ thanks }}</span></div>{% endif %}
+  {% for h in homes %}
+  <section class="called" id="h-{{ h.public_id }}">
+    <h2 class="sec-title"><a class="card-link" href="/homes/{{ h.public_id }}/">{{ h.title }}</a></h2>
+    <p class="muted">{{ h.seen }}</p>
+    {% if h.said %}
+    <div class="box info">{{ icons.check }}<span>{{ h.said }}</span></div>
+    {% else %}
+    <p class="p strong">{{ ask }}</p>
+    <div class="answers">
+      {% for value, words in answers %}
+      <form method="post" action="{% url 'seeker-answer-call' h.public_id %}">
+        {% csrf_token %}<input type="hidden" name="answer" value="{{ value }}">
+        <button class="btn" type="submit">{{ words }}</button>
+      </form>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </section>
+  {% empty %}
+  <p class="p">{{ none }}</p>
+  {% endfor %}
+{% endblock %}

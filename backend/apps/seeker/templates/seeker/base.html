@@ -27,7 +27,7 @@
     <a class="tb-btn" href="{{ switch_href }}" hreflang="{% if lang == 'en' %}kn{% else %}en{% endif %}" data-lang-switch>{{ icons.translate }}<span>{{ switch_words }}</span></a>
     <a class="tb-btn" href="#help" data-help>{{ icons.help }}<span>{{ help_words }}</span></a>
   </header>
-  <main class="content">{% block content %}{% endblock %}</main>
+  <main class="content">{% if followup %}<a class="box info followup" href="{% url 'seeker-called' %}">{{ icons.bell }}<span>{{ followup }}</span></a>{% endif %}{% block content %}{% endblock %}</main>
   {% block footer %}<footer class="bottom">{% block bottom %}{% endblock %}</footer>{% endblock %}
 </div>
 {# The page's foot, on a wide screen only: who we are, the two ways in, and the map data's credit. #}

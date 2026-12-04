@@ -65,6 +65,44 @@ class ContactReveal(models.Model):
         return f"Number of {self.listing_id} seen on {self.day}"
 
 
+class CallAnswer(models.TextChoices):
+    FREE = "free", "It was free"
+    RENTED = "rented", "Already rented"
+    NO_ANSWER = "no_answer", "The owner didn't answer"
+    MOVING_IN = "moving_in", "Moving in"
+
+
+class CallOutcome(models.Model):
+    """ "What happened?" after a seeker saw a home's number (P4-I05, plan M8): one answer per
+    person and home. "Free" and "rented" are evidence for the home (the lifecycle's seeker
+    outcome; two "rented" pause it); every answer feeds the ghost rate and the moves (G6)."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="call_outcomes"
+    )
+    listing = models.ForeignKey(
+        "listings.Listing", on_delete=models.PROTECT, related_name="call_outcomes"
+    )
+    answer = models.CharField(max_length=10, choices=CallAnswer.choices)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    PRIVACY: ClassVar[dict[str, PrivacyClass]] = {
+        "id": INTERNAL,
+        "user": PERSONAL,
+        "listing": INTERNAL,
+        "answer": PERSONAL,
+        "created_at": PERSONAL,
+    }
+
+    class Meta:
+        constraints = (
+            models.UniqueConstraint(fields=("user", "listing"), name="call_outcome_once"),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.get_answer_display()} · home {self.listing_id}"
+
+
 class SavedSearch(models.Model):
     """ "Tell me when one comes": the search's choices (as /homes/?… has them), the seeker,
     and the permission that lets us send the message."""

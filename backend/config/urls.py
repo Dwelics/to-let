@@ -81,6 +81,9 @@ urlpatterns = [
     path("me/", info_views.account, name="seeker-account"),
     path("me/sign-out/", info_views.sign_out, name="seeker-sign-out"),
     path("me/delete/", info_views.delete, name="seeker-delete"),
+    # What happened after a call (P4-I05).
+    path("me/called/", info_views.called, name="seeker-called"),
+    path("me/called/<slug:public_id>/", info_views.answer_call, name="seeker-answer-call"),
     path("around/", seeker_views.around_area, name="seeker-around"),
     path("around/<slug:area>/", seeker_views.around_area, name="seeker-around-area"),
     # Demo mode only (ADR-0010 D-55): everyone on one page, one-tap sign-in (404 otherwise).

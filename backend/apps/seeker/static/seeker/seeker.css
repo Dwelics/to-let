@@ -595,3 +595,10 @@ a.chip { text-decoration: none; }
 .info-sec { display: flex; flex-direction: column; gap: 0.5rem; }
 .info-list { margin: 0; padding-left: 1.25rem; display: flex; flex-direction: column; gap: 0.5rem; font-size: 1.0625rem; line-height: var(--lh-body); }
 .help-links { display: flex; flex-direction: column; align-items: flex-start; gap: 0.125rem; }
+
+/* What happened? (P4-I05) */
+.called { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.75rem 0; border-bottom: 1px solid var(--line); }
+.answers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+.answers form { margin: 0; display: flex; }
+.answers .btn { flex: 1; }
+.followup { text-decoration: none; margin-bottom: 0.75rem; }
