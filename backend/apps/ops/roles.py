@@ -51,6 +51,10 @@ _FIELD_TEAM = _SEE_LISTINGS | {
     "listings.update_availability",
     "privacy.add_consentrecord",
     "privacy.change_consentrecord",
+    # Owners who asked us to call them (P4-I15): the team calls back and visits.
+    "inbox.view_ownerlead",
+    "inbox.change_ownerlead",
+    "inbox.view_ownerlead_phone",
 }
 _REVIEWER = _SEE_LISTINGS | {
     "listings.review_listing",
@@ -87,6 +91,9 @@ _OPS_ADMIN = (
         # home's number (P4-I04). Read-only; a seeker's phone stays behind the logged "Show".
         "seeker.view_savedsearch",
         "seeker.view_contactreveal",
+        # Reports about homes (P4-I08): the queue, and closing a report.
+        "inbox.view_report",
+        "inbox.change_report",
     }
 )
 

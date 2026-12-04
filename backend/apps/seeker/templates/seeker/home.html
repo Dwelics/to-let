@@ -130,8 +130,7 @@
     {% if not page.area %}<a class="area-credit small-ok" href="{{ osm_copyright }}" rel="noopener noreferrer">{{ words.map_credit }}</a>{% endif %}
   </section>
   {% endif %}
-  {# TEMPORARY until P4-I08 builds the report flow: Help (our number) takes the report. #}
-  <a class="btn-link danger report" href="#help">{{ icons.flag }}<span>{{ words.report }}</span></a>
+  <a class="btn-link danger report" href="{% url 'seeker-report' home_public_id %}">{{ icons.flag }}<span>{{ words.report }}</span></a>
   </div>
 {% endblock %}
 {% block bottom %}

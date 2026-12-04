@@ -1,0 +1,32 @@
+{% extends "seeker/base.html" %}
+{% block title %}{{ title }} · To-Let{% endblock %}
+{% block screen_id %}S4-list{% endblock %}
+{% block content %}
+  <h1 class="title">{{ title }}</h1>
+  <p class="p">{{ lead }}</p>
+  <ol class="info-list">{% for step in steps %}<li>{{ step }}</li>{% endfor %}</ol>
+  <form id="call-me" method="post" action="{{ request.path }}" novalidate>
+    {% csrf_token %}
+    {% if areas %}{% include "seeker/parts/chips.html" with label=area_label chips=areas %}{% endif %}
+    {% include "seeker/parts/chips.html" with label=kind_label chips=kinds %}
+    {% include "seeker/parts/chips.html" with label=size_label chips=sizes %}
+    <div class="q" data-input>
+      <label class="q-label" for="name">{{ name_label }}</label>
+      <div class="field"><input id="name" name="name" type="text" autocomplete="name" maxlength="80" value="{{ name }}"></div>
+    </div>
+    <div class="q" data-input>
+      <label class="q-label" for="phone">{{ phone_label }}</label>
+      <div class="field{% if errors.phone %} error{% endif %}"><span class="prefix" lang="en">+91</span><input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel-national" maxlength="14" value="{{ phone }}"{% if errors.phone %} aria-invalid="true" aria-describedby="phone-error"{% endif %}></div>
+      {% if errors.phone %}<p class="muted error-text" id="phone-error" role="alert">{{ errors.phone }}</p>{% endif %}
+    </div>
+    <div class="q" data-input>
+      <label class="yes-chip"><input type="checkbox" name="yes" value="1"{% if yes %} checked{% endif %}{% if errors.yes %} aria-invalid="true"{% endif %}> <span>{{ yes_words }}</span></label>
+      {% if errors.yes %}<p class="muted error-text" role="alert">{{ errors.yes }}</p>{% endif %}
+    </div>
+  </form>
+  {% if errors.form %}<div class="box danger" role="alert">{{ icons.error }}<span>{{ errors.form }}</span></div>{% endif %}
+  <a class="btn-link" href="{{ share_href }}" rel="noopener noreferrer">{{ icons.chat }}<span>{{ share_words }}</span></a>
+{% endblock %}
+{% block bottom %}
+  <button class="btn btn-primary" type="submit" form="call-me" data-main>{{ icons.call }}<span>{{ send }}</span></button>
+{% endblock %}

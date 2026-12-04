@@ -66,6 +66,7 @@ INSTALLED_APPS = [
     "apps.outbox",
     "apps.seeker",
     "apps.demo",
+    "apps.inbox",
 ]
 
 MIDDLEWARE = [

@@ -6,6 +6,7 @@ from django.urls import reverse
 
 from apps.accounts.models import LoginLock
 from apps.core.models import AuditLog
+from apps.inbox.models import OwnerLead, Report
 from apps.listings import lifecycle
 from apps.listings.models import AvailabilityState, ConfirmationSource, Lister
 from apps.listings.tests.factories import make_lister, make_listing
@@ -50,6 +51,9 @@ def test_list_and_add_pages_open(admin_client, listing, model):
         LoginLock,
         SavedSearch,
         ContactReveal,
+        # Reports and owners' requests come only from the website (P4-I08, P4-I15).
+        Report,
+        OwnerLead,
     )
     expected = 403 if model in read_only else 200
     assert admin_client.get(admin_url(model, "add")).status_code == expected

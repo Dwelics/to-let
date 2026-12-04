@@ -62,6 +62,7 @@
     {# The pages trust needs (P4-I12): from every page, on a phone too. #}
     <nav class="help-links" aria-label="{{ help.title }}">
       <a class="btn-link" href="{% url 'seeker-help' %}">{{ icons.help }}<span>{{ nav.help_page }}</span></a>
+      <a class="btn-link" href="{% url 'owner-list' %}">{{ icons.rent }}<span>{{ nav.list_home }}</span></a>
       <a class="btn-link" href="{% url 'seeker-safety' %}">{{ icons.warn }}<span>{{ nav.safety }}</span></a>
       <a class="btn-link" href="{% url 'seeker-account' %}">{{ icons.person }}<span>{{ nav.account }}</span></a>
       <a class="btn-link" href="{% url 'seeker-privacy' %}">{{ icons.lock }}<span>{{ nav.privacy }}</span></a>

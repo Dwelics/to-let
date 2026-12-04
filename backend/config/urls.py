@@ -8,6 +8,7 @@ from apps.accounts.staff_signin import AdminSignInForm
 from apps.capture import views as team_views
 from apps.core import views as core_views
 from apps.demo import views as demo_views
+from apps.inbox import views as inbox_views
 from apps.review import views as review_views
 from apps.seeker import info_views, phone_views, watch_views
 from apps.seeker import views as seeker_views
@@ -49,6 +50,9 @@ urlpatterns = [
     # The phone code -> the owner's number (P4-I04, F2-06…F2-09) and "Tell me when one comes"
     # (P4-I14): forms to our own address, CSRF-checked; nothing here is cached.
     path("homes/<slug:public_id>/contact/", phone_views.contact_phone, name="seeker-contact"),
+    # Report a problem with a home (P4-I08) and owners asking us to call (P4-I15).
+    path("homes/<slug:public_id>/report/", inbox_views.report, name="seeker-report"),
+    path("list-your-home/", inbox_views.list_home, name="owner-list"),
     path(
         "homes/<slug:public_id>/contact/code/",
         phone_views.contact_code,

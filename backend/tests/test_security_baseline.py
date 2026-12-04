@@ -79,6 +79,10 @@ ROUTES: dict[str, str] = {
     "seeker-account": OPEN,
     "seeker-sign-out": OPEN,
     "seeker-delete": OPEN,
+    # Report a problem (P4-I08) and "call me" (P4-I15): POST forms with the CSRF token,
+    # limited per address; nothing personal comes back (apps/inbox/tests).
+    "seeker-report": OPEN,
+    "owner-list": OPEN,
     "healthz": OPEN,
     "readyz": OPEN,
     "team-app": OPEN,
@@ -186,6 +190,8 @@ SEEKER_FORM_METHODS = {
     "seeker-save": ["post"],
     "seeker-sign-out": ["post"],
     "seeker-delete": ["get", "post"],
+    "seeker-report": ["get", "post"],
+    "owner-list": ["get", "post"],
     "demo-sign-in": ["post"],
 }
 

@@ -1,0 +1,14 @@
+{% extends "seeker/base.html" %}
+{% block title %}{{ title }} · To-Let{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block screen_id %}M9-done{% endblock %}
+{% block content %}
+  <h1 class="title">{{ title }}</h1>
+  <p class="p strong">{{ ref }}</p>
+  {% if money %}<div class="box warn" role="status">{{ icons.warn }}<span>{{ money }}</span></div>{% endif %}
+  {% if lost_money %}<div class="box danger">{{ icons.call }}<span>{{ lost_money }}</span></div>{% endif %}
+  <p class="p">{{ next_words }}</p>
+{% endblock %}
+{% block bottom %}
+  <a class="btn btn-primary" href="/" data-main>{{ icons.play }}<span>{{ back }}</span></a>
+{% endblock %}
