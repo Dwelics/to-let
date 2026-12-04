@@ -7,6 +7,9 @@
   retried with growing waits; after MAX_ATTEMPTS (or a final refusal) the message gives up.
 - Delivery is "at least once": if a worker dies after the provider said yes but before our
   commit, that one message can go again. Providers' delivery webhooks (P4-I06) can confirm.
+- Just before sending, a template's own check (apps/outbox/messages.py) may say the message has
+  no point any more (the owner answered meanwhile, the homes are not shown now): it is
+  cancelled with that reason, never sent.
 """
 
 from __future__ import annotations
@@ -19,7 +22,8 @@ from zoneinfo import ZoneInfo
 from django.db import transaction
 from django.utils import timezone
 
-from apps.outbox.models import Channel, MessageStatus, OutboxMessage
+from apps.outbox import messages
+from apps.outbox.models import AlertedHome, Channel, InboundMessage, MessageStatus, OutboxMessage
 from apps.outbox.senders import SendError, get_sender
 from apps.privacy.models import ConsentPurpose, ConsentRecord
 
@@ -35,6 +39,8 @@ RETRY_WAITS = (  # [E] after the 1st, 2nd, 3rd, 4th refusal
     timedelta(hours=2),
 )
 FINISHED_KEPT = timedelta(days=90)  # [E] until the retention design (P2-D08)
+# Which homes a seeker heard about: long enough that a home is not told twice [E].
+ALERTED_KEPT = timedelta(days=180)
 SEND_PER_RUN = 50
 
 
@@ -48,6 +54,7 @@ def enqueue(
     params: dict | None = None,
     consent_purpose: str = "",
     not_before: datetime | None = None,
+    listing=None,
 ) -> tuple[OutboxMessage, bool]:
     """Queue one message. Returns (message, created); the same key again returns the first."""
     if (lister is None) == (user is None):
@@ -64,6 +71,7 @@ def enqueue(
             "lister": lister,
             "user": user,
             "params": params or {},
+            "listing": listing,
             "consent_purpose": consent_purpose,
             "next_attempt_at": not_before or timezone.now(),
         },
@@ -115,6 +123,9 @@ def _send_one(message: OutboxMessage, sender, now: datetime) -> str:
         return _stop(message, MessageStatus.CANCELLED, "no_recipient")
     if message.consent_purpose and not _consent_active(message):
         return _stop(message, MessageStatus.CANCELLED, "no_consent")
+    reason = messages.recheck(message)
+    if reason:
+        return _stop(message, MessageStatus.CANCELLED, reason)
     message.attempts += 1
     try:
         provider_id = sender.send(
@@ -130,7 +141,14 @@ def _send_one(message: OutboxMessage, sender, now: datetime) -> str:
     message.last_error = ""
     message.provider_message_id = str(provider_id or "")[:100]
     message.save(
-        update_fields=["status", "sent_at", "attempts", "last_error", "provider_message_id"]
+        update_fields=[
+            "status",
+            "sent_at",
+            "attempts",
+            "last_error",
+            "provider_message_id",
+            "params",  # a check may have brought a param up to date
+        ]
     )
     return "sent"
 
@@ -148,7 +166,7 @@ def _refused(message: OutboxMessage, code: str, *, final: bool, now: datetime) -
 
 
 def _stop(message: OutboxMessage, status: str, code: str) -> str:
-    message.status, message.last_error = status, code
+    message.status, message.last_error = status, code[:40]
     message.save(update_fields=["status", "last_error"])
     return code
 
@@ -176,4 +194,19 @@ def purge_finished(now: datetime | None = None) -> int:
         .filter(created_at__lt=now - FINISHED_KEPT)
         .delete()
     )
+    return deleted
+
+
+def purge_inbound(now: datetime | None = None) -> int:
+    """Forget the ids of messages people sent us more than FINISHED_KEPT ago (Meta repeats a
+    delivery for a few days at most)."""
+    now = now or timezone.now()
+    deleted, _ = InboundMessage.objects.filter(received_at__lt=now - FINISHED_KEPT).delete()
+    return deleted
+
+
+def purge_alerted(now: datetime | None = None) -> int:
+    """Forget which homes a seeker heard about after ALERTED_KEPT."""
+    now = now or timezone.now()
+    deleted, _ = AlertedHome.objects.filter(created_at__lt=now - ALERTED_KEPT).delete()
     return deleted
