@@ -11,6 +11,8 @@
 *.jks
 *.keystore
 secrets/
+# A server's backups (scripts/deploy/backup.sh): the database and every photo.
+scripts/deploy/backups/
 
 # ---------------------------------------------------------------------------
 # Local only: never in git (also blocked by the pre-commit hook

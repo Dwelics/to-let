@@ -1,0 +1,18 @@
+# Caddy in front of To-Let (scripts/deploy/compose.yml): automatic HTTPS for one domain
+# (Let's Encrypt; for "localhost" its own local certificate), compression, and two routes.
+{$TOLET_DOMAIN} {
+	encode zstd gzip
+
+	# Photos and videos: straight to the storage, keeping the path and the Host header, so the
+	# signed links (made for https://<domain>/<bucket>/...) verify there (ADR-0004).
+	handle /{$MEDIA_BUCKET}/* {
+		reverse_proxy storage:9000
+	}
+
+	# Everything else: the web app (it sets its own security headers and CSP).
+	handle {
+		reverse_proxy web:8000
+	}
+
+	header -Server
+}

@@ -33,6 +33,8 @@ prepare() {
 case "${1:-web}" in
     web)
         prepare
+        # The static files, compressed for WhiteNoise (the production image serves them itself).
+        python manage.py collectstatic --noinput --verbosity 0
         # gthread workers: WEB_CONCURRENCY processes x WEB_THREADS threads. Only Caddy reaches
         # this port (scripts/deploy/compose.yml), so its X-Forwarded-* headers are trusted.
         exec gunicorn config.wsgi:application \
