@@ -1,0 +1,12 @@
+{% extends "seeker/base.html" %}
+{% load static %}
+{% block title %}{{ title }} · To-Let{% endblock %}
+{% block head %}<meta name="robots" content="noindex"><link rel="stylesheet" href="{% static 'posting/post.css' %}">{% endblock %}
+{% block screen_class %} post-page{% endblock %}
+{% block screen_id %}P1-09{% endblock %}
+{% block topstart %}{% include "seeker/parts/back.html" with href="/post/" words=back_words %}{% endblock %}
+{% block content %}
+  <h1 class="title">{{ title }}</h1>
+  <div class="box danger" role="alert">{{ icons.warning }}<span>{{ words }}</span></div>
+{% endblock %}
+{% block footer %}{% endblock %}

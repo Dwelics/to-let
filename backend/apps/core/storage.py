@@ -172,6 +172,17 @@ def object_size(key: str) -> int | None:
     return response["ContentLength"]
 
 
+def object_modified(key: str):
+    """When the object was last written (an aware datetime), or None if there is no such object."""
+    try:
+        response = s3_client().head_object(Bucket=settings.S3_MEDIA_BUCKET, Key=key)
+    except ClientError as exc:
+        if exc.response.get("Error", {}).get("Code") in _MISSING_OBJECT_CODES:
+            return None
+        raise
+    return response["LastModified"]
+
+
 def download(key: str, destination: BinaryIO, *, max_bytes: int, hasher=None) -> int:
     """Copy an object into `destination` (feeding `hasher` on the way). Raises ObjectTooLargeError
     as soon as more than `max_bytes` arrive. Returns the number of bytes."""

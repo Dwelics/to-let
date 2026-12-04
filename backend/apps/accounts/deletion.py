@@ -42,6 +42,14 @@ def delete_account(user: User) -> None:
 
         # Consent records stay as proof, but they stop being active.
         user.consents.active().update(withdrawn_at=now)
+        # "Tell me when one comes" (P4-I14): every saved search stops, the work place goes.
+        from apps.seeker.contact import stop_all_wishes  # the seeker app depends on this one
+
+        stop_all_wishes(user)
+        # Posting homes (ADR-0011 D-65): the number's fingerprint stays only if blocked.
+        from apps.posting.service import forget_poster  # the posting app depends on this one
+
+        forget_poster(user)
         # Login history: app sessions, and the login codes sent to this phone.
         AppSession.objects.filter(user=user).delete()
         if phone_hash:

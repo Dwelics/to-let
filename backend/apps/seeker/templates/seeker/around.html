@@ -1,0 +1,52 @@
+{% extends "seeker/base.html" %}
+{% block title %}{{ title }} · To-Let{% endblock %}
+{% block head %}<meta name="description" content="{{ intro }}">{% endblock %}
+{% block screen_class %} around-page{% endblock %}
+{% block kind %}list{% endblock %}
+{% block screen_id %}F2-around{% endblock %}
+{% block content %}
+  {# Public places from OpenStreetMap (D-52): facts about the area, not homes on To-Let, and not checked by us. #}
+  <div class="list-head">
+    <div class="list-what">
+      <h1 class="title">{{ title }}</h1>
+      <p class="p">{{ intro }}</p>
+    </div>
+    <a class="btn btn-primary homes-go" href="{{ homes_href }}">{{ icons.search }}<span>{{ homes_words }}</span></a>
+  </div>
+  {% if chips %}
+  <nav class="q" aria-label="{{ pick }}">
+    <span class="q-label">{{ pick }}</span>
+    <div class="chips">{% for chip in chips %}<a class="chip" href="{{ chip.href }}"{% if chip.on %} aria-current="page"{% endif %}>{% if chip.on %}{{ icons.check }}{% endif %}<span>{{ chip.text }}</span></a>{% endfor %}</div>
+  </nav>
+  {% endif %}
+  <div class="split">
+    {% if drawing %}
+    <figure class="overview split-map">
+      {% include "seeker/parts/overview.html" with words=title %}
+      {% if sectors_note %}<figcaption class="muted">{{ sectors_note }}</figcaption>{% endif %}
+      <a class="area-credit small-ok" href="{{ osm_copyright }}" rel="noopener noreferrer">{{ map_credit }}</a>
+    </figure>
+    {% endif %}
+    <div class="split-side">
+      <div class="box info" role="note">{{ icons.info }}<span>{{ not_checked }}</span></div>
+      {% if not groups %}<p class="p">{{ none }}</p>{% endif %}
+      <div class="kinds">
+        {% for group in groups %}
+        <section class="kind" id="kind-{{ group.kind }}">
+          <div class="kind-head">{{ group.svg }}<h2 class="kind-title">{{ group.title }}</h2><span class="kind-count">{{ group.count }}</span></div>
+          <ul class="names">{% for name in group.first %}<li>{{ name }}</li>{% endfor %}</ul>
+          {% if group.rest %}
+          <details class="explain more">
+            <summary>{{ icons.list }}<span>{{ group.more }}</span></summary>
+            <ul class="names">{% for name in group.rest %}<li>{{ name }}</li>{% endfor %}</ul>
+          </details>
+          {% endif %}
+        </section>
+        {% endfor %}
+      </div>
+      {% if not drawing %}<a class="area-credit small-ok" href="{{ osm_copyright }}" rel="noopener noreferrer">{{ map_credit }}</a>{% endif %}
+    </div>
+  </div>
+{% endblock %}
+{% block footer %}{% endblock %}
+{% block tabs %}{% include "seeker/parts/tabs.html" with tab="search" %}{% endblock %}

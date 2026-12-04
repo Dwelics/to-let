@@ -1,20 +1,50 @@
 # To-Let local development stack: the ₹0 profile from docs/adr/0001-stack-and-local-first.md
 #
-#   First time:  python scripts/make_env.py        (creates .env with random dev secrets)
-#   Start:       docker compose up -d --build --wait
-#   Stop:        docker compose down               (add -v ONLY to wipe all local data)
+#   Start:  docker compose up -d --build --wait   (no setup: every value has a dev-only default)
+#   Open:   http://localhost:8000                 (the homes; demo mode adds sample homes)
+#   Stop:   docker compose down                   (add -v ONLY to wipe all local data)
 #
+# Own secrets are optional: python scripts/make_env.py writes a .env with random values, and
+# Compose reads it first, so its values win over the defaults below. The defaults are public,
+# dev-only strings (listed in backend/config/dev_defaults.py): production and the demo server
+# refuse them (backend/config/safety.py). A server uses scripts/deploy/ instead of this file.
 # Every port is bound to 127.0.0.1, so nothing is reachable from other machines.
 name: tolet
+
+# web and worker get the same settings. ${NAME:-default} = the value from .env (or the shell),
+# else the dev-only default.
+x-app-environment: &app-environment
+  DJANGO_ENV: ${DJANGO_ENV:-dev}
+  DJANGO_DEBUG: ${DJANGO_DEBUG:-true}
+  DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-dev-only-django-secret-key-not-a-secret-never-on-a-server}
+  DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1}
+  PII_ENCRYPTION_KEYS: ${PII_ENCRYPTION_KEYS:-dev-only-pii-encryption-key-not-a-secret}
+  PII_HASH_KEY: ${PII_HASH_KEY:-dev-only-pii-hash-key-not-a-secret-00000}
+  POSTGRES_DB: ${POSTGRES_DB:-tolet}
+  POSTGRES_USER: ${POSTGRES_USER:-tolet}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dev-only-db-password-not-a-secret}
+  S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-devonlyaccesskey0000}
+  S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-dev-only-storage-secret-not-a-secret}
+  # Demo mode (ADR-0010 D-55): sample homes, one-tap sign-in on /demo/, the phone code on
+  # screen. TOLET_DEMO=0 turns it off.
+  TOLET_DEMO: ${TOLET_DEMO:-1}
+  # Inside the Docker network the services are reached by name.
+  POSTGRES_HOST: db
+  POSTGRES_PORT: "5432"
+  S3_ENDPOINT_URL: http://storage:9000
+  # Phones/browsers on this laptop reach the storage here; upload and photo links are
+  # signed for this address (ADR-0004). Web pages from these origins may upload directly.
+  S3_PUBLIC_ENDPOINT_URL: http://localhost:${STORAGE_API_HOST_PORT:-9000}
+  S3_CORS_ALLOWED_ORIGINS: http://localhost:${WEB_HOST_PORT:-8000},http://127.0.0.1:${WEB_HOST_PORT:-8000}
 
 services:
   db:
     # PostgreSQL 18.6 + PostGIS 3.6.4 (checked 2026-11-04). amd64-only image.
     image: postgis/postgis:18-3.6
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env - run python scripts/make_env.py}
-      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env - run python scripts/make_env.py}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env - run python scripts/make_env.py}
+      POSTGRES_DB: ${POSTGRES_DB:-tolet}
+      POSTGRES_USER: ${POSTGRES_USER:-tolet}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dev-only-db-password-not-a-secret}
     volumes:
       # PostgreSQL 18 images keep data in /var/lib/postgresql/18/docker, so mount the parent.
       - db-data:/var/lib/postgresql
@@ -33,8 +63,8 @@ services:
     # images stopped in Oct 2025 (ADR-0001 §4.4). Dev only; production uses R2/S3 (D-15).
     image: rustfs/rustfs:1.0.4
     environment:
-      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY_ID:?Set S3_ACCESS_KEY_ID in .env - run python scripts/make_env.py}
-      RUSTFS_SECRET_KEY: ${S3_SECRET_ACCESS_KEY:?Set S3_SECRET_ACCESS_KEY in .env - run python scripts/make_env.py}
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY_ID:-devonlyaccesskey0000}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_ACCESS_KEY:-dev-only-storage-secret-not-a-secret}
       RUSTFS_CONSOLE_ENABLE: "true"
       # The console is only reachable from this laptop; allow only its own address.
       RUSTFS_CONSOLE_CORS_ALLOWED_ORIGINS: "http://localhost:${STORAGE_CONSOLE_HOST_PORT:-9001}"
@@ -55,23 +85,21 @@ services:
     build:
       context: ./backend
       target: dev
-    # Dev only: apply migrations, make sure the media bucket exists, then serve with autoreload.
-    command: >
-      sh -c "python manage.py migrate --noinput
-      && python manage.py init_storage
-      && python manage.py runserver 0.0.0.0:8000"
-    env_file: .env
-    environment:
-      # Inside the Docker network the services are reached by name.
-      POSTGRES_HOST: db
-      POSTGRES_PORT: "5432"
-      S3_ENDPOINT_URL: http://storage:9000
-      # Phones/browsers on this laptop reach the storage here; upload and photo links are
-      # signed for this address (ADR-0004). Web pages from these origins may upload directly.
-      S3_PUBLIC_ENDPOINT_URL: http://localhost:${STORAGE_API_HOST_PORT:-9000}
-      S3_CORS_ALLOWED_ORIGINS: http://localhost:${WEB_HOST_PORT:-8000},http://127.0.0.1:${WEB_HOST_PORT:-8000}
+    # The same start as a server's (backend/docker/start.sh), then runserver with autoreload:
+    # the database migrations, the media bucket, HSR's area shapes the first time and, in demo
+    # mode (TOLET_DEMO=1), the demo homes the first time (`seed_demo --if-empty`). If making
+    # the demo homes fails, the site still starts without them (the error is in this log).
+    command: ["sh", "docker/start.sh", "dev"]
+    # Optional: more settings (see .env.example) come from .env when it exists.
+    env_file:
+      - path: .env
+        required: false
+    environment: *app-environment
     volumes:
       - ./backend:/app
+      # Read by backend/tests/test_dev_defaults.py: the defaults above must match the list
+      # that production refuses (backend/config/dev_defaults.py).
+      - ./docker-compose.yml:/docker-compose.yml:ro
     ports:
       - "127.0.0.1:${WEB_HOST_PORT:-8000}:8000"
     depends_on:
@@ -99,14 +127,11 @@ services:
     build:
       context: ./backend
       target: dev
-    command: python manage.py procrastinate worker
-    env_file: .env
-    environment:
-      POSTGRES_HOST: db
-      POSTGRES_PORT: "5432"
-      S3_ENDPOINT_URL: http://storage:9000
-      S3_PUBLIC_ENDPOINT_URL: http://localhost:${STORAGE_API_HOST_PORT:-9000}
-      S3_CORS_ALLOWED_ORIGINS: http://localhost:${WEB_HOST_PORT:-8000},http://127.0.0.1:${WEB_HOST_PORT:-8000}
+    command: ["sh", "docker/start.sh", "worker"]
+    env_file:
+      - path: .env
+        required: false
+    environment: *app-environment
     volumes:
       - ./backend:/app
     depends_on:

@@ -1,11 +1,16 @@
-  <h1 class="title">{{ title }}</h1>
-  <div class="fact">{{ icons.tune }}<span>{{ summary }}</span></div>
-  <div class="links">
-    <a class="btn-link" href="{{ change_href }}">{{ icons.edit }}<span>{{ change }}</span></a>
-    <a class="btn-link" href="{{ more_href }}">{{ icons.tune }}<span>{{ more_choices }}</span></a>
+  {# What was asked, the ways to change it, and List / Map: stacked on a phone, one bar on a wide screen. #}
+  <div class="list-head">
+    <div class="list-what">
+      <h1 class="title">{{ title }}</h1>
+      <div class="fact">{{ icons.tune }}<span>{{ summary }}</span></div>
+    </div>
+    <div class="links">
+      <a class="btn-link" href="{{ change_href }}">{{ icons.edit }}<span>{{ change }}</span></a>
+      <a class="btn-link" href="{{ more_href }}">{{ icons.tune }}<span>{{ more_choices }}</span></a>
+    </div>
+    <div class="fact muted promise">{{ icons.update }}<span>{{ promise }}</span></div>
+    <nav class="chips" aria-label="{{ list_words }} / {{ map_words }}">
+      <a class="chip" href="{{ list_href }}"{% if view == "list" %} aria-current="page"{% endif %}>{% if view == "list" %}{{ icons.check }}{% else %}{{ icons.list }}{% endif %}<span>{{ list_words }}</span></a>
+      <a class="chip" href="{{ map_href }}"{% if view == "map" %} aria-current="page"{% endif %}>{% if view == "map" %}{{ icons.check }}{% else %}{{ icons.map }}{% endif %}<span>{{ map_words }}</span></a>
+    </nav>
   </div>
-  <div class="fact muted">{{ icons.update }}<span>{{ promise }}</span></div>
-  <nav class="chips" aria-label="{{ list_words }} / {{ map_words }}">
-    <a class="chip" href="{{ list_href }}"{% if view == "list" %} aria-current="page"{% endif %}>{% if view == "list" %}{{ icons.check }}{% else %}{{ icons.list }}{% endif %}<span>{{ list_words }}</span></a>
-    <a class="chip" href="{{ map_href }}"{% if view == "map" %} aria-current="page"{% endif %}>{% if view == "map" %}{{ icons.check }}{% else %}{{ icons.map }}{% endif %}<span>{{ map_words }}</span></a>
-  </nav>

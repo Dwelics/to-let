@@ -41,6 +41,7 @@ from apps.listings.tests.factories import (
 from apps.ops.roles import FIELD_TEAM, REVIEWER
 from apps.ops.tests.factories import make_staff
 from apps.privacy.models import ConsentRecord
+from apps.seeker import phone_views
 
 pytestmark = pytest.mark.django_db
 
@@ -49,13 +50,49 @@ OPEN = "open"  # anyone; no personal data
 SIGN_IN = "sign-in"  # anyone; a staff name + password that starts a session: rate-limited
 CODE_LOGIN = "code-login"  # anyone; a phone code or an app token in the body: rate-limited
 SIGN_OUT = "sign-out"  # anyone; ends the caller's own session
+# Anyone; the website's phone code and what it opens (P4-I04, P4-I14): forms with the CSRF
+# token, the API's per-address limits, the number only to a signed-in seeker, never cached.
+SEEKER_CODE = "seeker-code"
 ACCOUNT = "account"  # any logged-in person (phone login or staff)
 MEDIA = "media"  # logged in; the listing's owner or our team (apps/media/pipeline.py)
 TEAM = "team"  # the field team (staff with the capture permissions)
 REVIEW = "review"  # reviewers
+# Demo mode only (ADR-0010 D-55): 404 whenever demo mode is off; its one-tap sign-in is a POST
+# with the CSRF token, to demo accounts that have no password (apps/demo/tests).
+DEMO = "demo"
+# Meta's WhatsApp webhook (P4-I06): no session and no CSRF token; every POST must carry Meta's
+# signature (HMAC-SHA256 with the app secret), else 403; with no secret set, 404.
+WEBHOOK = "webhook"
+# Post a home (ADR-0011): only a signed-in person who is not staff (the phone code first); a
+# post's own pages and files only to its poster (anyone else: 404). Forms and the file starts
+# are POSTs with the CSRF token.
+POSTER = "poster"
 
 ROUTES: dict[str, str] = {
-    "start": OPEN,  # links only, and only with DEBUG on (404 here: tests run without DEBUG)
+    # Watch at "/" (ADR-0010 D-53): only homes seekers may see; its one script is our own file.
+    "seeker-watch": OPEN,
+    # Saved homes (D-54): public ids in a signed cookie, nothing personal; Save is a POST
+    # with the CSRF token.
+    "seeker-saved": OPEN,
+    "seeker-save": OPEN,
+    # The pages trust needs (P4-I12): words only.
+    "seeker-privacy": OPEN,
+    "seeker-terms": OPEN,
+    "seeker-safety": OPEN,
+    "seeker-grievance": OPEN,
+    "seeker-help": OPEN,
+    # A seeker's own account: only their own masked number; Sign out and Delete are POSTs
+    # with the CSRF token (apps/seeker/tests/test_info.py).
+    "seeker-account": OPEN,
+    "seeker-sign-out": OPEN,
+    "seeker-delete": OPEN,
+    # What happened (P4-I05): the signed-in seeker's own calls only; else back to /me/.
+    "seeker-called": OPEN,
+    "seeker-answer-call": OPEN,
+    # Report a problem (P4-I08) and "call me" (P4-I15): POST forms with the CSRF token,
+    # limited per address; nothing personal comes back (apps/inbox/tests).
+    "seeker-report": OPEN,
+    "owner-list": OPEN,
     "healthz": OPEN,
     "readyz": OPEN,
     "team-app": OPEN,
@@ -67,7 +104,36 @@ ROUTES: dict[str, str] = {
     "seeker-find-more": OPEN,
     "seeker-results": OPEN,  # only homes seekers may see; no personal data
     "seeker-map": OPEN,  # circles at masked points, never a pin
+    # Public places from OpenStreetMap (D-52): a shipped file, no homes, nothing personal.
+    "seeker-around": OPEN,
+    "seeker-around-area": OPEN,  # a part of the area; any other address: back to the whole
     "robots-txt": OPEN,  # never names the back office's address
+    "demo-try": DEMO,
+    "whatsapp-webhook": WEBHOOK,
+    "demo-sign-in": DEMO,
+    "demo-tour": DEMO,
+    "demo-tour-reset": DEMO,
+    # The owner's phone (ADR-0011): our WhatsApp messages to demo owners, answered through the
+    # real webhook code; demo mode only.
+    "demo-phone": DEMO,
+    "demo-phone-answer": DEMO,
+    "post-start": OPEN,  # who are you; a signed-in person also sees their own posts
+    "post-phone": SEEKER_CODE,
+    "post-code": SEEKER_CODE,
+    "post-new": POSTER,
+    "post-video": POSTER,
+    "post-media": POSTER,
+    "post-media-done": POSTER,
+    "post-sample": POSTER,  # demo mode only, and then the poster's own
+    "post-finish": POSTER,
+    "post-status": POSTER,
+    "seeker-contact": SEEKER_CODE,  # F2-06; F2-08 (the number) only to a signed-in seeker
+    "seeker-contact-code": SEEKER_CODE,  # F2-07: the code; the only page with a script
+    "seeker-tell-me": SEEKER_CODE,  # "Tell me when one comes": the wish
+    "seeker-tell-me-phone": SEEKER_CODE,
+    "seeker-tell-me-code": SEEKER_CODE,
+    "seeker-my-searches": SEEKER_CODE,  # the signed-in seeker's own saved searches
+    "seeker-stop-search": SEEKER_CODE,  # POST only: stops one of the caller's own
     "accounts:otp-request": CODE_LOGIN,
     "accounts:otp-verify": CODE_LOGIN,
     "accounts:token-refresh": CODE_LOGIN,
@@ -112,6 +178,9 @@ SAMPLE_KWARGS = {
     "listing_id": "abc123def456",
     "media_id": "abc123def456",
     "what": "original",
+    "area": "no-such-area",
+    "role": "field",
+    "step": "find",
 }
 UNSAFE = ("post", "put", "patch", "delete")
 
@@ -136,8 +205,42 @@ def url_of(name: str) -> str:
     return reverse(name, kwargs=kwargs)
 
 
+# The seeker website's form pages (plain function views) and the methods they answer.
+SEEKER_FORM_METHODS = {
+    "seeker-contact": ["get", "post"],
+    "seeker-contact-code": ["get", "post"],
+    "seeker-tell-me": ["get", "post"],
+    "seeker-tell-me-phone": ["get", "post"],
+    "seeker-tell-me-code": ["get", "post"],
+    "seeker-my-searches": ["get"],
+    "seeker-stop-search": ["post"],
+    "demo-try": ["get"],
+    "whatsapp-webhook": ["get", "post"],
+    "seeker-save": ["post"],
+    "seeker-sign-out": ["post"],
+    "seeker-delete": ["get", "post"],
+    "seeker-answer-call": ["post"],
+    "seeker-report": ["get", "post"],
+    "owner-list": ["get", "post"],
+    "demo-sign-in": ["post"],
+    "demo-tour": ["get"],
+    "demo-tour-reset": ["post"],
+    "demo-phone": ["get"],
+    "demo-phone-answer": ["post"],
+    "post-phone": ["get", "post"],
+    "post-code": ["get", "post"],
+    "post-new": ["get", "post"],
+    "post-media": ["post"],
+    "post-media-done": ["post"],
+    "post-sample": ["post"],
+    "post-finish": ["get", "post"],
+}
+
+
 def methods_of(name: str) -> list[str]:
     """The HTTP methods the route's view answers (DRF views list their handlers)."""
+    if name in SEEKER_FORM_METHODS:
+        return SEEKER_FORM_METHODS[name]
     view = ALL[name].callback
     cls = getattr(view, "cls", None) or getattr(view, "view_class", None)
     if cls is None:  # a plain function view: our pages and the health checks are GET only
@@ -179,7 +282,58 @@ def test_every_route_says_who_may_call_it():
     assert not gone, f"these routes no longer exist: {gone}"
 
 
+@pytest.mark.parametrize(("name", "method"), calls(WEBHOOK))
+def test_the_webhook_needs_metas_signature_and_does_not_exist_unset(name, method, settings):
+    settings.WHATSAPP_APP_SECRET = ""
+    settings.WHATSAPP_VERIFY_TOKEN = ""
+    assert getattr(APIClient(), method)(url_of(name)).status_code == 404
+
+    settings.WHATSAPP_APP_SECRET = "an-app-secret-for-tests"
+    settings.WHATSAPP_VERIFY_TOKEN = "a-verify-token-for-tests"
+    response = getattr(APIClient(), method)(url_of(name), {"hub.mode": "subscribe"})
+
+    assert response.status_code == 403, (name, method, response.status_code)
+
+
+@pytest.mark.parametrize(("name", "method"), calls(DEMO))
+def test_demo_routes_do_not_exist_while_demo_mode_is_off(name, method, settings):
+    settings.DEMO_MODE = False
+    admin = User.objects.create_superuser(username="root-demo", password="x" * 12)
+
+    for client in (APIClient(), signed_in(admin)):
+        response = getattr(client, method)(url_of(name))
+
+        assert response.status_code == 404, (name, method, response.status_code)
+
+
 # --- Who may call what ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("name", "method"), calls(POSTER))
+def test_a_post_answers_only_its_poster(name, method):
+    other = User.objects.create_user(username="u-not-the-poster", phone="9811122244")
+    clients = [Client(), signed_in(make_staff(REVIEWER))]
+    if name != "post-new":  # a new post is anyone's own (after the phone code)
+        clients.append(signed_in(other))
+    # No post yet: the phone code first (a staff session is not a poster); a post's own pages
+    # and files: the same 404 for anyone but its poster.
+    expected = 303 if name == "post-new" else 404
+
+    for client in clients:
+        response = getattr(client, method)(url_of(name), {})
+
+        assert response.status_code == expected, (name, method, response.status_code)
+
+
+@pytest.mark.parametrize(("name", "method"), [(n, m) for n, m in calls(POSTER) if m in UNSAFE])
+def test_a_posters_forms_need_the_csrf_token(name, method):
+    poster = User.objects.create_user(username="u-poster-csrf", phone="9811122255")
+    client = Client(enforce_csrf_checks=True)
+    client.force_login(poster)
+
+    response = getattr(client, method)(url_of(name), {})
+
+    assert response.status_code == 403, (name, method, response.status_code)
 
 
 @pytest.mark.parametrize(("name", "method"), calls(ACCOUNT, MEDIA, TEAM, REVIEW))
@@ -264,6 +418,24 @@ def test_a_signed_in_browser_changes_nothing_without_the_csrf_token(name, method
 
 
 # --- Rate limits ---------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("name", "method"), [(n, m) for n, m in calls(SEEKER_CODE) if m in UNSAFE])
+def test_the_websites_phone_code_forms_need_the_csrf_token(name, method):
+    response = getattr(Client(enforce_csrf_checks=True), method)(url_of(name), {})
+
+    assert response.status_code == 403, (name, method, response.status_code)
+
+
+def test_the_websites_phone_code_pages_share_the_apis_limits():
+    # The same per-address counters as the API's code routes (apps/accounts/throttles.py).
+    assert phone_views.OtpRequestThrottle is views_throttle("accounts:otp-request")
+    assert phone_views.OtpVerifyThrottle is views_throttle("accounts:otp-verify")
+
+
+def views_throttle(name: str):
+    (throttle,) = view_class(name).throttle_classes
+    return throttle
 
 
 def test_the_websites_code_login_needs_the_csrf_token(settings):
@@ -395,7 +567,8 @@ def test_seekers_pages_run_no_script_at_all():
     # Drawn on the server (ADR-0009): stricter than the staff pages, nothing may run.
     listing = make_listing_in(PublicationState.PUBLISHED)
     pages = [url_of(n) for n in ("seeker-home", "seeker-find", "seeker-find-more",
-                                 "seeker-results", "seeker-map")]  # fmt: skip
+                                 "seeker-results", "seeker-map", "seeker-around",
+                                 "seeker-around-area")]  # fmt: skip
     for url in (*pages, reverse("seeker-home", args=[listing.public_id])):
         policy = APIClient().get(url)["Content-Security-Policy"]
         rules = {part.split()[0]: part.split()[1:] for part in policy.split(";") if part.strip()}
@@ -405,6 +578,43 @@ def test_seekers_pages_run_no_script_at_all():
         assert rules["frame-ancestors"] == ["'none'"], url
         assert rules["base-uri"] == ["'none'"], url
         assert "'unsafe-inline'" not in policy, url
+
+
+def test_only_the_code_page_and_watch_run_a_script_and_only_our_own_file():
+    # ADR-0009 §2.10: WebOTP needs a few lines of script; ADR-0010 D-53: Watch plays the home in
+    # view and saves without a reload. Nothing inline, nothing from others, nowhere else.
+    make_listing_in(PublicationState.PUBLISHED)
+    watch = Client().get(url_of("seeker-watch"))
+    rules = {
+        part.split()[0]: part.split()[1:]
+        for part in watch["Content-Security-Policy"].split(";")
+        if part.strip()
+    }
+    assert rules["default-src"] == ["'none'"]
+    assert rules["script-src"] == ["'self'"]
+    assert rules["connect-src"] == ["'self'"]
+    assert "'unsafe-inline'" not in watch["Content-Security-Policy"]
+    for name in routes(SEEKER_CODE):
+        if "post" not in methods_of(name) or "get" not in methods_of(name):
+            continue
+        response = Client().get(url_of(name))
+        if response.status_code in (301, 302, 303):  # a step that needs the one before it
+            continue
+        policy = response["Content-Security-Policy"]
+        rules = {part.split()[0]: part.split()[1:] for part in policy.split(";") if part.strip()}
+        assert rules["default-src"] == ["'none'"], name
+        assert rules.get("script-src", []) in ([], ["'self'"]), name
+        assert "'unsafe-inline'" not in policy, name
+        # A made-up home's address answers the "not shown now" page, which has no form.
+        assert rules["form-action"] in (["'self'"], ["'none'"]), name
+
+
+@pytest.mark.parametrize("name", routes(SEEKER_CODE))
+def test_the_phone_code_pages_are_never_cached(name):
+    response = getattr(Client(), methods_of(name)[0])(url_of(name))
+
+    if response.status_code == 200:
+        assert "no-store" in response["Cache-Control"], name
 
 
 @pytest.mark.parametrize("name", [n for n in ROUTES if url_of(n).startswith("/api/")])
@@ -433,8 +643,8 @@ def test_open_routes_show_no_personal_data():
     private = ["9876501234", "9876505678", "Ramesh Kumar", "Savitha", listing.home.address]
     private = [value for value in private if value]
 
-    for name in routes(OPEN):
-        body = APIClient().get(url_of(name)).content.decode()
+    for name in routes(OPEN, SEEKER_CODE):
+        body = getattr(APIClient(), methods_of(name)[0])(url_of(name)).content.decode()
         for value in private:
             assert value not in body, (name, value)
 

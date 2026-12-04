@@ -1,0 +1,25 @@
+{% extends "seeker/base.html" %}
+{% block title %}{{ title }} · To-Let{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block screen_id %}F2-me{% endblock %}
+{% block content %}
+  <h1 class="title">{{ title }}</h1>
+  {% if notice %}<div class="box trust" role="status">{{ icons.done }}<span>{{ notice }}</span></div>{% endif %}
+  {% if signed_in %}
+  <div class="fact">{{ icons.phone }}<span>{{ signed_in }}</span></div>
+  <div class="links">
+    <a class="btn-link" href="{% url 'seeker-called' %}">{{ icons.call }}<span>{{ called }}</span></a>
+    <a class="btn-link" href="{% url 'seeker-my-searches' %}">{{ icons.bell }}<span>{{ alerts }}</span></a>
+    <a class="btn-link" href="{% url 'seeker-saved' %}">{{ icons.saved_nav }}<span>{{ nav.saved }}</span></a>
+  </div>
+  <form method="post" action="{% url 'seeker-sign-out' %}">
+    {% csrf_token %}
+    <button class="btn" type="submit">{{ icons.forward }}<span>{{ sign_out }}</span></button>
+  </form>
+  <a class="btn-link danger" href="{% url 'seeker-delete' %}">{{ icons.stop }}<span>{{ delete }}</span></a>
+  {% else %}
+  <p class="p">{{ none }}</p>
+  <a class="btn-link" href="{% url 'seeker-saved' %}">{{ icons.saved_nav }}<span>{{ nav.saved }}</span></a>
+  {% endif %}
+{% endblock %}
+{% block tabs %}{% include "seeker/parts/tabs.html" with tab="me" %}{% endblock %}

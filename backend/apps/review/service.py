@@ -34,10 +34,11 @@ from apps.listings.models import (
 from apps.media import pipeline
 from apps.media.models import ListingMedia, MediaKind, MediaStatus
 from apps.ops import verification
-from apps.ops.checks import possible_duplicate_homes
+from apps.ops.checks import other_homes_as_owner, possible_duplicate_homes
 from apps.ops.console import open_private_media
 from apps.ops.models import DocumentType, VerificationResult
 from apps.ops.review import allowed_reasons
+from apps.posting.models import Post
 
 WAITING_STATES = (PublicationState.SUBMITTED, PublicationState.IN_REVIEW)
 # Plan §9.2 step 6: a photo taken more than ~150 m from the pin is worth a look [E].
@@ -140,8 +141,14 @@ def _staff_name(user: User | None) -> str:
     return (user.first_name or user.get_username()) if user else ""
 
 
+def _posted_by(listings: list[Listing]) -> dict[int, str]:
+    """{listing pk: the poster's relation} for homes posted on the website (ADR-0011)."""
+    return dict(Post.objects.filter(listing__in=listings).values_list("listing_id", "relation"))
+
+
 def queue_json() -> dict:
     homes = list(waiting()[:QUEUE_ROWS])
+    posted = _posted_by(homes)
     return {
         "count": waiting().count(),
         "oldest_minutes": _minutes_since(homes[0].sent_at) if homes else None,
@@ -150,7 +157,10 @@ def queue_json() -> dict:
                 "id": listing.public_id,
                 "bhk": listing.home.bhk,
                 "area": listing.home.locality.name,
-                "added_by": _staff_name(listing.created_by),
+                # A home posted on the website: who posted it (the owner, a tenant, a
+                # neighbour), never the poster's account name.
+                "posted": posted.get(listing.pk, ""),
+                "added_by": "" if listing.pk in posted else _staff_name(listing.created_by),
                 "waiting_minutes": _minutes_since(listing.sent_at),
                 "state": listing.publication_state,
             }
@@ -208,6 +218,10 @@ def warnings(listing: Listing, shown: list[ListingMedia], board: list[ListingMed
     missing = lifecycle.missing_for_submit(listing)
     if missing:
         found.append({"code": "incomplete", "missing": missing})
+    # The same number is "the owner" of other homes too: maybe a broker posing as an owner.
+    others = other_homes_as_owner(listing)
+    if others:
+        found.append({"code": "same_number", "homes": others})
     pictures = [*shown, *board]
     if any(pipeline.similar_media(item).exists() for item in pictures):
         found.append({"code": "same_photo"})
@@ -224,6 +238,10 @@ def warnings(listing: Listing, shown: list[ListingMedia], board: list[ListingMed
         if item.kind == MediaKind.PHOTO:
             for flag in item.quality_flags:
                 found.append({"code": "quality", "flag": flag, "room": item.room})
+    # Why the automatic checks sent a posted home to a person (ADR-0011 D-64).
+    post = Post.objects.filter(listing=listing).first()
+    for problem in post.problems if post else []:
+        found.append({"code": "posted", "problem": problem})
     return found
 
 
@@ -289,6 +307,7 @@ def home_json(listing: Listing, user: User) -> dict:
     state = listing.availability_state
     when = listing.available_from if state == AvailabilityState.AVAILABLE_FROM else None
     when = listing.occupied_until if state == AvailabilityState.OCCUPIED_UNTIL else when
+    posted = _posted_by([listing]).get(listing.pk, "")
     return {
         "id": listing.public_id,
         "state": listing.publication_state,
@@ -301,7 +320,8 @@ def home_json(listing: Listing, user: User) -> dict:
             "source": listing.last_confirmed_source,
             "days": _local_days(listing.last_confirmed_at),
         },
-        "added_by": _staff_name(listing.created_by),
+        "posted": posted,
+        "added_by": "" if posted else _staff_name(listing.created_by),
         "pin": pin_check(listing),
         "warnings": warnings(listing, shown, board),
         "photos": [_photo_json(item) for item in shown],

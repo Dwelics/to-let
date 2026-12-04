@@ -32,22 +32,41 @@
     {% if page.video %}<a class="fact video-link" href="#video">{{ icons.play }}<span>{{ page.video.label }}</span></a>{% endif %}
   </section>
 
-  <section class="money">
-    <h1 class="fact-big">{{ page.price }}</h1>
-    {% if page.price_more %}<p class="p">{{ page.price_more }}</p>{% endif %}
-    {% if page.deposit %}<p class="p">{{ page.deposit }}</p>{% endif %}
-    <p class="p strong">{{ page.move_in }}</p>
-    {% if page.move_in_more %}<p class="muted">{{ page.move_in_more }}</p>{% endif %}
-  </section>
+  {# The facts that decide (F2-04): under the photos on a phone; a box that stays in view beside them on a wide screen. #}
+  <div class="summary">
+    <section class="money">
+      <h1 class="fact-big">{{ page.price }}</h1>
+      {% if page.price_more %}<p class="p">{{ page.price_more }}</p>{% endif %}
+      {% if page.deposit %}<p class="p">{{ page.deposit }}</p>{% endif %}
+      <p class="p strong">{{ page.move_in }}</p>
+      {% if page.move_in_more %}<p class="muted">{{ page.move_in_more }}</p>{% endif %}
+    </section>
 
-  <div class="fact">{{ icons.calendar }}<span>{{ page.available }}</span></div>
-  <div class="fact">{{ icons.place }}<span>{{ page.place }}</span></div>
-  <div class="box trust{% if page.trust_warn %} warn{% endif %}">{% if page.trust_warn %}{{ icons.warn }}{% else %}{{ icons.trust }}{% endif %}<span>{{ page.trust }}</span></div>
-  <details class="explain">
-    <summary>{{ icons.info }}<span>{{ words.explain_title }}</span></summary>
-    {% for line in page.explain %}<p class="p">{{ line }}</p>{% endfor %}
-  </details>
-  <div class="fact">{{ icons.person }}<span>{{ page.lister }}</span></div>
+    <div class="fact">{{ icons.calendar }}<span>{{ page.available }}</span></div>
+    <div class="fact">{{ icons.place }}<span>{{ page.place }}</span></div>
+    <div class="box trust{% if page.trust_warn %} warn{% endif %}">{% if page.trust_warn %}{{ icons.warn }}{% else %}{{ icons.trust }}{% endif %}<span>{{ page.trust }}</span></div>
+    <details class="explain">
+      <summary>{{ icons.info }}<span>{{ words.explain_title }}</span></summary>
+      {% for line in page.explain %}<p class="p">{{ line }}</p>{% endfor %}
+    </details>
+    <div class="fact">{{ icons.person }}<span>{{ page.lister }}</span></div>
+    {% if page.posted %}<div class="fact" data-posted>{{ icons.phone }}<span>{{ page.posted }}</span></div>{% endif %}
+    {# Save (in this browser, no account) and Share on WhatsApp (ADR-0010 D-54). #}
+    <div class="links save-share">
+      <form method="post" action="{% url 'seeker-save' home_public_id %}">
+        {% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}">
+        <button class="btn-link" type="submit" aria-pressed="{% if saved %}true{% else %}false{% endif %}">{% if saved %}{{ icons.saved_on }}<span>{{ words.saved }}</span>{% else %}{{ icons.saved_nav }}<span>{{ words.save }}</span>{% endif %}</button>
+      </form>
+      <a class="btn-link" href="{{ share_href }}" rel="noopener noreferrer">{{ icons.share }}<span>{{ words.share }}</span></a>
+    </div>
+    {# A wide screen shows the buttons here, in the box of facts; a phone shows the bar at the bottom. #}
+    <div class="wide-only actions" data-exempt>
+      {% for action in page.actions %}<a class="btn {{ action.style }}" href="{{ action.href }}">{{ action.svg }}<span>{{ action.text }}</span></a>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="details">
   {# The video sits under the money facts (F2-04: price first); the link above jumps here. #}
   {% if page.video %}
   <figure class="video" id="video">
@@ -99,8 +118,21 @@
     </figure>
     {% endif %}
   </section>
-  {# TEMPORARY until P4-I08 builds the report flow: Help (our number) takes the report. #}
-  <a class="btn-link danger report" href="#help">{{ icons.flag }}<span>{{ words.report }}</span></a>
+  {% if near %}
+  {# Public places near the circle's middle (OpenStreetMap, D-52): never measured from the house. #}
+  <section class="sec" id="near">
+    <h2 class="sec-title">{{ words.section_near }}</h2>
+    <div class="near">
+      {% for row in near %}<div class="near-row">{{ row.svg }}<div class="near-what"><span class="near-kind">{{ row.kind }}</span><span class="near-name">{{ row.name }}</span></div><span class="near-far">{{ row.distance }}</span></div>
+      {% endfor %}
+    </div>
+    <p class="muted">{{ words.near_note }} {{ words.not_checked }}</p>
+    {% if area_href %}<a class="btn-link more-area" href="{{ area_href }}">{{ icons.around }}<span>{{ words.more_area }}</span></a>{% endif %}
+    {% if not page.area %}<a class="area-credit small-ok" href="{{ osm_copyright }}" rel="noopener noreferrer">{{ words.map_credit }}</a>{% endif %}
+  </section>
+  {% endif %}
+  <a class="btn-link danger report" href="{% url 'seeker-report' home_public_id %}">{{ icons.flag }}<span>{{ words.report }}</span></a>
+  </div>
 {% endblock %}
 {% block bottom %}
   {% for action in page.actions %}

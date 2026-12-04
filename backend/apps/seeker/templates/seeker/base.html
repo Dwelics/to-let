@@ -3,26 +3,58 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b57d0">
+<meta name="theme-color" content="#0b1020">
 <meta name="referrer" content="same-origin">
 <title>{% block title %}{% endblock %}</title>
-{% block head %}{% endblock %}
 <link rel="icon" href="{% static 'team/icon-192.png' %}">
 <link rel="stylesheet" href="{% static 'team/team.css' %}">
 <link rel="stylesheet" href="{% static 'seeker/seeker.css' %}">
+<link rel="stylesheet" href="{% static 'seeker/theme.css' %}">
+{% block head %}{% endblock %}
 </head>
-{# The seeker website (ADR-0009): drawn on the server, no script. The design checks read .screen and its data-* marks (docs/screens/designs/_src/kit.js). #}
+{# The seeker website (ADR-0009): drawn on the server, no script. The design checks read .screen and its data-* marks (docs/screens/designs/_src/kit.js). One page for every screen (ADR-0009 §2.11): a phone shows .screen as an app screen; from 60rem wide the same parts become a web page (the links in the top bar and the page's foot show only there). #}
 <body>
-<div class="screen{% block screen_class %}{% endblock %}" lang="{{ lang }}" data-kind="{% block kind %}app{% endblock %}" data-scroll="1" data-screen="{% block screen_id %}{% endblock %}">
+{% if demo_mode %}<a class="demo-ribbon" href="/demo/" lang="{{ lang }}" data-demo-ribbon>{{ demo_ribbon.words }} · <span class="go">{{ demo_ribbon.go }}</span></a>{% endif %}
+<div class="screen{% block screen_class %} narrow{% endblock %}" lang="{{ lang }}" data-kind="{% block kind %}app{% endblock %}" data-scroll="1" data-screen="{% block screen_id %}{% endblock %}">
   <header class="topbar">
-    <div class="wordmark" lang="en">To-Let</div>
+    {% block topstart %}<a class="brand" href="/" lang="en"><svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect class="tile" width="32" height="32" rx="8"/><path class="roof" d="M16 6.5 5.5 15h3v9.5h5.25V18h4.5v6.5h5.25V15h3z"/></svg><span class="wordmark">To-Let</span></a>{% endblock %}
     <div class="grow"></div>
+    {# On a wide screen only (hidden on a phone, so not one of its targets). #}
+    <nav class="topnav" aria-label="To-Let" data-exempt>
+      <a class="tb-btn" href="{% url 'seeker-find' %}">{{ icons.search }}<span>{{ nav.find }}</span></a>
+      <a class="tb-btn" href="{% url 'seeker-around' %}">{{ icons.around }}<span>{{ nav.around }}</span></a>
+      <a class="tb-btn post-cta" href="/post/">{{ icons.add }}<span>{{ nav.post_wide }}</span></a>
+    </nav>
+    <a class="tb-btn" href="{% url 'seeker-saved' %}" data-saved-nav aria-label="{{ nav.saved }}">{{ icons.saved_nav }}<span>{{ nav.saved }}</span></a>
     <a class="tb-btn" href="{{ switch_href }}" hreflang="{% if lang == 'en' %}kn{% else %}en{% endif %}" data-lang-switch>{{ icons.translate }}<span>{{ switch_words }}</span></a>
     <a class="tb-btn" href="#help" data-help>{{ icons.help }}<span>{{ help_words }}</span></a>
   </header>
-  <main class="content">{% block content %}{% endblock %}</main>
+  <main class="content">{% if followup %}<a class="box info followup" href="{% url 'seeker-called' %}">{{ icons.bell }}<span>{{ followup }}</span></a>{% endif %}{% block content %}{% endblock %}</main>
   {% block footer %}<footer class="bottom">{% block bottom %}{% endblock %}</footer>{% endblock %}
+  {% block tabs %}{% endblock %}
 </div>
+{# The page's foot, on a wide screen only: who we are, the two ways in, and the map data's credit. #}
+<footer class="site-foot" lang="{{ lang }}">
+  <div class="site-foot-in">
+    <div class="foot-about">
+      <span class="wordmark" lang="en">To-Let</span>
+      <p class="muted">{{ nav.about }}</p>
+    </div>
+    {# Not a second <nav>: the top bar's is the page's one way around (no two landmarks with one name). #}
+    <div class="foot-links">
+      <a class="btn-link" href="/">{{ icons.play }}<span>{{ nav.watch }}</span></a>
+      <a class="btn-link" href="{% url 'seeker-find' %}">{{ icons.search }}<span>{{ nav.find }}</span></a>
+      <a class="btn-link" href="{% url 'seeker-saved' %}">{{ icons.saved_nav }}<span>{{ nav.saved }}</span></a>
+      <a class="btn-link" href="{% url 'seeker-around' %}">{{ icons.around }}<span>{{ nav.around }}</span></a>
+      <a class="btn-link" href="/post/">{{ icons.add }}<span>{{ nav.post_wide }}</span></a>
+      <a class="btn-link" href="#help">{{ icons.help }}<span>{{ help_words }}</span></a>
+      <a class="btn-link" href="{% url 'seeker-privacy' %}">{{ icons.lock }}<span>{{ nav.privacy }}</span></a>
+      <a class="btn-link" href="{% url 'seeker-terms' %}">{{ icons.info }}<span>{{ nav.terms }}</span></a>
+      <a class="btn-link" href="{% url 'seeker-grievance' %}">{{ icons.support_agent }}<span>{{ nav.grievance }}</span></a>
+    </div>
+    <a class="foot-credit" href="{{ osm_copyright }}" rel="noopener noreferrer">{{ nav.credit }}</a>
+  </div>
+</footer>
 <div id="help" class="sheet-back help-sheet" role="dialog" aria-modal="true" aria-labelledby="help-title">
   <div class="sheet" lang="{{ lang }}">
     <h2 id="help-title" class="title">{{ help.title }}</h2>
@@ -30,8 +62,20 @@
     <a class="btn btn-call" href="{{ help.tel }}">{{ icons.call }}<span>{{ help.call }}</span></a>
     <a class="btn" href="{{ help.wa }}" rel="noopener noreferrer">{{ icons.chat }}<span>{{ help.whatsapp }}</span></a>
     {% endif %}
-    <p class="p">{{ help.hours }}</p>
-    <a class="btn" href="#top">{{ icons.close }}<span>{{ help.close }}</span></a>
+    {% if help.tel %}<p class="p">{{ help.hours }}</p>{% endif %}
+    {# The pages trust needs (P4-I12): from every page, on a phone too. #}
+    <nav class="help-links" aria-label="{{ help.title }}">
+      <a class="btn-link" href="{% url 'seeker-help' %}">{{ icons.help }}<span>{{ nav.help_page }}</span></a>
+      <a class="btn-link" href="/post/">{{ icons.add }}<span>{{ nav.post_wide }}</span></a>
+      <a class="btn-link" href="{% url 'owner-list' %}">{{ icons.rent }}<span>{{ nav.list_home }}</span></a>
+      <a class="btn-link" href="{% url 'seeker-safety' %}">{{ icons.warn }}<span>{{ nav.safety }}</span></a>
+      <a class="btn-link" href="{% url 'seeker-account' %}">{{ icons.person }}<span>{{ nav.account }}</span></a>
+      <a class="btn-link" href="{% url 'seeker-privacy' %}">{{ icons.lock }}<span>{{ nav.privacy }}</span></a>
+      <a class="btn-link" href="{% url 'seeker-terms' %}">{{ icons.info }}<span>{{ nav.terms }}</span></a>
+      <a class="btn-link" href="{% url 'seeker-grievance' %}">{{ icons.support_agent }}<span>{{ nav.grievance }}</span></a>
+    </nav>
+    {# "#closed" names nothing on the page: the sheet closes and the page stays where it was. #}
+    <a class="btn" href="#closed">{{ icons.close }}<span>{{ help.close }}</span></a>
   </div>
 </div>
 </body>

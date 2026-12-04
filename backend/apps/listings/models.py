@@ -74,9 +74,14 @@ class ListerRole(models.TextChoices):
 class Source(models.TextChoices):
     TO_LET_BOARD = "to_let_board", "To-Let board (found by our team)"
     OWNER_SELF = "owner_self", "Owner listed directly"
+    # A tenant moving out or a neighbour shared it; shown only after the owner's own yes
+    # from the owner's own number (ADR-0011 D-61, D-62).
+    SHARED = "shared", "Shared by a tenant or neighbour"
     BROKER = "broker", "Broker"
     REFERRAL = "referral", "Referral"
     OTHER = "other", "Other"
+    # Drawn sample homes of demo mode (D-57): shown only while settings.DEMO_MODE is on.
+    DEMO = "demo", "Demo home (sample)"
 
 
 class Furnishing(models.TextChoices):
@@ -456,10 +461,12 @@ class ListingQuerySet(PublicGeoQuerySet):
     def for_seekers(self, now: datetime | None = None) -> ListingQuerySet:
         """What a seeker may open: `confirmed_available()`, minus a broker's home whose fee we
         don't know (D-47: who lists and the fee are on every card and page; 0 = no fee is a
-        known fee). The home's page (P4-I01) and search (P4-I02) both start here."""
-        return self.confirmed_available(now).exclude(
+        known fee), and the drawn demo homes unless demo mode is on (D-57). The home's page
+        (P4-I01) and search (P4-I02) both start here."""
+        shown = self.confirmed_available(now).exclude(
             lister_role=ListerRole.BROKER, brokerage_amount__isnull=True
         )
+        return shown if settings.DEMO_MODE else shown.exclude(source=Source.DEMO)
 
 
 class Listing(TimeStampedModel):

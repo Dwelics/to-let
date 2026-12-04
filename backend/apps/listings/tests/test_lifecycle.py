@@ -156,15 +156,25 @@ class TestWhoMayAct:
 
         assert listing.publication_state == P.SUBMITTED
 
-    @pytest.mark.parametrize("who", ["stranger", "inactive staff", "system"])
+    @pytest.mark.parametrize("who", ["stranger", "inactive staff"])
     def test_others_may_not_submit(self, who, user):
         by = {
             "stranger": user(),
             "inactive staff": user(is_staff=True, is_active=False),
-            "system": None,
         }[who]
 
         refused(lifecycle.submit, make_listing_in(P.DRAFT), by=by, code="not_allowed")
+
+    def test_the_system_sends_shows_and_closes_a_posted_home(self):
+        # ADR-0011 D-62, D-64: a home posted on the website, after the automatic checks.
+        listing = make_listing_in(P.DRAFT)
+
+        lifecycle.submit(listing, by=None)
+        lifecycle.start_review(listing, by=None)
+        lifecycle.approve(listing, by=None)
+
+        assert listing.publication_state == P.PUBLISHED
+        refused(lifecycle.reject, listing, by=None, reason=R.BAIT_OR_FAKE, code="not_allowed")
 
     def test_the_owner_may_not_approve(self, user):
         owner = user()
@@ -225,10 +235,19 @@ class TestWhoMayAct:
         listing = owned_by(make_listing_in(P.PUBLISHED), owner)
 
         refused(lifecycle.remove, listing, by=owner, reason=R.FRAUD, code="bad_reason")
-        refused(lifecycle.remove, listing, by=None, reason=R.FRAUD, code="not_allowed")
+        # The system closes only for the owner's own answer about a shared home (ADR-0011).
+        refused(lifecycle.remove, listing, by=None, reason=R.FRAUD, code="bad_reason")
         lifecycle.remove(listing, by=owner, reason=R.OWNER_WITHDREW)
 
         assert (listing.publication_state, listing.state_reason) == (P.REMOVED, R.OWNER_WITHDREW)
+
+    @pytest.mark.parametrize("reason", [R.NOT_OWNER_CLAIM, R.NOT_AVAILABLE, R.LISTER_UNREACHABLE])
+    def test_the_system_closes_a_shared_home_for_the_owners_answer(self, reason):
+        listing = make_listing_in(P.DRAFT)
+
+        lifecycle.remove(listing, by=None, reason=reason)
+
+        assert (listing.publication_state, listing.state_reason) == (P.REMOVED, reason)
 
     def test_the_owner_may_mark_their_home_rented_in_the_app(self, user):
         owner = user()

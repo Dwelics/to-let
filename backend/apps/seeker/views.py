@@ -20,17 +20,20 @@ from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.http import HttpRequest, HttpResponse
-from django.shortcuts import render
-from django.utils.cache import patch_vary_headers
+from django.shortcuts import redirect, render
+from django.urls import reverse
+from django.utils.cache import add_never_cache_headers, patch_vary_headers
 from django.utils.csp import CSP
 from django.views.decorators.http import require_safe
 
 from apps.core.icons import svg
 from apps.core.words import DEFAULT_LANGUAGE, LANGUAGES, t
-from apps.listings.models import Bhk, Listing, ListingType, TenantType
+from apps.listings.models import Bhk, Listing, ListingType, Locality, TenantType
+from apps.seeker import around
 from apps.seeker import search as finder
 from apps.seeker.area_map import draw_overview
-from apps.seeker.page import home_page
+from apps.seeker.page import home_page, share_href, share_title
+from apps.seeker.saved import saved_ids
 
 LANG_COOKIE = "lang"
 LANG_COOKIE_AGE = 365 * 24 * 3600
@@ -42,13 +45,16 @@ def _origin(url: str) -> str | None:
     return f"{parts.scheme}://{parts.netloc}" if parts.scheme and parts.netloc else None
 
 
-def seeker_csp(forms: bool = False) -> dict[str, list[str]]:
+def seeker_csp(
+    forms: bool = False, script: bool = False, fetch: bool = False
+) -> dict[str, list[str]]:
     """No script, no frame, no fetch: our stylesheets, and pictures and the video from our
     storage (the links point there, ADR-0004). Forms only where a page has one (the search's
-    GET forms, P4-I02), and only to our own address."""
+    GET forms, P4-I02; the phone code, P4-I04), and only to our own address. Script only on the
+    code page, and only our own file (WebOTP, ADR-0009 §2.10)."""
     storage = _origin(settings.S3_PUBLIC_ENDPOINT_URL)
     media = [storage] if storage else []
-    return {
+    policy = {
         "default-src": [CSP.NONE],
         "style-src": [CSP.SELF],
         "img-src": [CSP.SELF, *media],
@@ -57,6 +63,11 @@ def seeker_csp(forms: bool = False) -> dict[str, list[str]]:
         "form-action": [CSP.SELF] if forms else [CSP.NONE],
         "frame-ancestors": [CSP.NONE],
     }
+    if script:
+        policy["script-src"] = [CSP.SELF]
+    if fetch:  # Watch's Save without a reload (ADR-0010 D-54): our own address only
+        policy["connect-src"] = [CSP.SELF]
+    return policy
 
 
 def choose_language(request: HttpRequest) -> tuple[str, bool]:
@@ -90,11 +101,26 @@ def help_links(lang: str) -> dict:
 
 
 def _finish(
-    request: HttpRequest, response: HttpResponse, lang: str, chosen: bool, forms: bool = False
+    request: HttpRequest,
+    response: HttpResponse,
+    lang: str,
+    chosen: bool,
+    forms: bool = False,
+    *,
+    script: bool = False,
+    fetch: bool = False,
+    private: bool = False,
 ) -> HttpResponse:
-    response._csp_config = seeker_csp(forms)  # read by ContentSecurityPolicyMiddleware
-    # Fresh every time: a home leaves the moment its owner's answer is too old or it is rented.
-    response["Cache-Control"] = "no-cache"
+    response._csp_config = seeker_csp(
+        forms, script, fetch
+    )  # read by ContentSecurityPolicyMiddleware
+    if private:
+        # A phone number is on the page (the seeker's own, or the owner's): never kept by the
+        # browser's cache or anything in between (P4-I04).
+        add_never_cache_headers(response)
+    else:
+        # Fresh every time: a home leaves the moment its owner's answer is too old or rented.
+        response["Cache-Control"] = "no-cache"
     patch_vary_headers(response, ("Cookie", "Accept-Language"))
     if chosen:
         response.set_cookie(
@@ -108,6 +134,51 @@ def _finish(
     return response
 
 
+def _followup(request: HttpRequest, lang: str) -> str:
+    from apps.seeker import followup  # its models import this module's neighbours
+    from apps.seeker.contact import seeker_of
+
+    seeker = seeker_of(request)
+    if seeker is None or request.path.startswith("/me/called/"):
+        return ""
+    return t("called.nudge", lang) if followup.waiting(seeker) else ""
+
+
+# The phone's bottom bar (ADR-0011): (name, address, icon, words). "post" is the + in the middle.
+TABS = (
+    ("watch", "/", "play_circle", "seeker.nav.watch"),
+    ("search", "/find/", "search", "seeker.nav.search"),
+    ("post", "/post/", "add", "seeker.nav.post"),
+    ("saved", "/saved/", "favorite", "seeker.nav.saved"),
+    ("me", "/me/", "person", "seeker.nav.me"),
+)
+
+
+def tab_items(lang: str) -> list[dict]:
+    return [
+        {"name": name, "href": href, "svg": svg(icon), "words": t(key, lang)}
+        for name, href, icon, key in TABS
+    ]
+
+
+def _demo_ribbon(request: HttpRequest, lang: str) -> dict:
+    if not settings.DEMO_MODE:
+        return {}
+    from apps.demo import tour  # the demo app builds on this one: only in demo mode
+
+    state = tour.of(request)
+    if not state.started:
+        return {"words": t("seeker.demo.ribbon", lang), "go": t("demo.title", lang)}
+    now = state.current
+    if now is None:
+        return {"words": t("demo.tour.ribbon_done", lang), "go": t("demo.title", lang)}
+    n, total = tour.STEPS.index(now) + 1, len(tour.STEPS)
+    return {
+        "words": t("demo.tour.ribbon", lang, n=n, total=total),
+        "go": t(f"demo.tour.{now}.title", lang),
+    }
+
+
 def common_words(request: HttpRequest, lang: str) -> dict:
     other = "kn" if lang == "en" else "en"
     # The switch keeps the search's choices (P4-I02): the same address in the other language.
@@ -119,6 +190,33 @@ def common_words(request: HttpRequest, lang: str) -> dict:
         "switch_words": t("common.lang_switch", lang),
         "help_words": t("common.help", lang),
         "help": help_links(lang),
+        # "What happened?" a day after a call (P4-I05): a box on the signed-in seeker's pages.
+        "followup": _followup(request, lang),
+        # Demo mode only (the ribbon on every page, ADR-0010 D-55): the way back to Try To-Let,
+        # naming the tour's step (ADR-0011 §4).
+        "demo_ribbon": _demo_ribbon(request, lang),
+        # The way around the website: in the top bar on a wide screen, and at a page's foot.
+        "nav": {
+            "watch": t("seeker.nav.watch", lang),
+            "saved": t("seeker.nav.saved", lang),
+            "find": t("seeker.nav.find", lang),
+            "around": t("seeker.nav.around", lang),
+            "about": t("seeker.foot.about", lang),
+            "credit": t("map.credit", lang),
+            # The pages trust needs (P4-I12), in the Help sheet and the page's foot.
+            "privacy": t("foot.privacy", lang),
+            "terms": t("foot.terms", lang),
+            "safety": t("foot.safety", lang),
+            "grievance": t("foot.grievance", lang),
+            "help_page": t("foot.help", lang),
+            "account": t("nav.account", lang),
+            "list_home": t("foot.list_home", lang),
+            # Post a home (ADR-0011): the phone's bottom bar, and a button in the wide top bar.
+            "tabs": t("seeker.nav.tabs", lang),
+            "tab_items": tab_items(lang),
+            "post_wide": t("seeker.nav.post_wide", lang),
+        },
+        "osm_copyright": OSM_COPYRIGHT,
         # Icons the templates draw by name (the tags and buttons carry their own).
         "icons": {
             "translate": svg("translate"),
@@ -148,6 +246,22 @@ def common_words(request: HttpRequest, lang: str) -> dict:
             "forward": svg("arrow_forward"),
             "rent": svg("home"),
             "lease": svg("key"),
+            # The phone code and the owner's number (P4-I04), "Tell me when" (P4-I14).
+            "back": svg("arrow_back"),
+            "send": svg("send"),
+            "lock": svg("lock"),
+            "phone": svg("smartphone"),
+            "seen": svg("visibility"),
+            "error": svg("error"),
+            "again": svg("refresh"),
+            "unticked": svg("radio_button_unchecked"),
+            "done": svg("task_alt"),
+            "stop": svg("block"),
+            # The area and what is around it (Session 021).
+            "around": svg("explore"),
+            # Watch and the saved homes (ADR-0010 D-53, D-54).
+            "saved_nav": svg("favorite"),
+            "add": svg("add"),
         },
     }
 
@@ -155,8 +269,37 @@ def common_words(request: HttpRequest, lang: str) -> dict:
 # For search engines: homes' pages may be read; the staff screens and the API not. The back
 # office's address (DJANGO_ADMIN_URL) is never written here: it stays unknown.
 ROBOTS = "\n".join(
-    ["User-agent: *", "Disallow: /team/", "Disallow: /review/", "Disallow: /api/", ""]
+    [
+        "User-agent: *",
+        "Disallow: /team/",
+        "Disallow: /review/",
+        "Disallow: /api/",
+        # The phone-code steps and a seeker's own saved searches (P4-I04, P4-I14).
+        "Disallow: /homes/*/contact/",
+        "Disallow: /tell-me/",
+        "Disallow: /my-searches/",
+        # The demo page (demo mode only, ADR-0010).
+        "Disallow: /demo/",
+        "Disallow: /saved/",
+        "Disallow: /me/",
+        "",
+    ]
 )
+
+
+def gone(request: HttpRequest, lang: str, chosen: bool) -> HttpResponse:
+    """ "This home is not shown now", 404: the same for a hidden home and a made-up address."""
+    context = common_words(request, lang)
+    context.update(
+        title=t("seeker.gone.title", lang),
+        body=t("seeker.gone.body", lang),
+        ask=t("seeker.gone.ask", lang),
+        # The way on: the homes free now, first (ADR-0010; old WhatsApp links land here).
+        see_free=t("seeker.see_free", lang),
+        alert=t("seeker.empty.alert", lang),
+    )
+    response = render(request, "seeker/gone.html", context, status=404)
+    return _finish(request, response, lang, chosen)
 
 
 @require_safe
@@ -173,20 +316,18 @@ def home(request: HttpRequest, public_id: str) -> HttpResponse:
         .filter(public_id=public_id)
         .first()
     )
-    context = common_words(request, lang)
     if listing is None:
-        context.update(
-            title=t("seeker.gone.title", lang),
-            body=t("seeker.gone.body", lang),
-            ask=t("seeker.gone.ask", lang),
-        )
-        response = render(request, "seeker/gone.html", context, status=404)
-        return _finish(request, response, lang, chosen)
+        return gone(request, lang, chosen)
 
+    context = common_words(request, lang)
     page = home_page(listing, lang)
     canonical = request.build_absolute_uri(request.path)
+    context["icons"].update(saved_on=svg("favorite.fill"), share=svg("share"))
     context.update(
         page=page,
+        home_public_id=listing.public_id,
+        saved=listing.public_id in saved_ids(request),
+        share_href=share_href(share_title(listing, lang), canonical, lang),
         canonical=canonical,
         alternates=[(code, f"{canonical}?lang={code}") for code in LANGUAGES],
         og_locale="kn_IN" if lang == "kn" else "en_IN",
@@ -203,11 +344,29 @@ def home(request: HttpRequest, public_id: str) -> HttpResponse:
             "map_note": t("seeker.map.note", lang),
             "map_credit": t("map.credit", lang),
             "report": t("listing.report", lang),
+            "section_near": t("listing.section.near", lang),
+            "near_note": t("listing.near_note", lang),
+            "not_checked": t("place.not_checked", lang),
+            "more_area": t("listing.more_area", lang),
+            "save": t("save.button", lang),
+            "saved": t("save.done", lang),
+            "share": t("share.button", lang),
         },
-        osm_copyright=OSM_COPYRIGHT,
+        # Public places near the home's masked point (OpenStreetMap; never from the pin).
+        near=around.near_home(listing.home, lang),
+        area_href=_area_href(listing.home.locality),
     )
     response = render(request, "seeker/home.html", context)
-    return _finish(request, response, lang, chosen)
+    return _finish(request, response, lang, chosen, forms=True)
+
+
+def _area_href(locality: Locality) -> str:
+    """The area page of a home's locality: the pilot area, or one of its parts; "" otherwise."""
+    if locality.slug == around.PILOT_AREA:
+        return "/around/"
+    if locality.parent is not None and locality.parent.slug == around.PILOT_AREA:
+        return f"/around/{locality.slug}/"
+    return ""
 
 
 # --- Search (P4-I02, ADR-0009 §2.9): plain GET forms, no script --------------------------------
@@ -249,6 +408,8 @@ def find(request: HttpRequest) -> HttpResponse:
     }
     return _search_page(
         request, "seeker/find.html", lang, chosen,
+        # From Watch's filter pill: "Show homes" goes back to Watch (ADR-0010 D-53).
+        find_action="/" if request.GET.get("view") == "watch" else reverse("seeker-results"),
         title=t("seeker.start.title", lang),
         kind_label=t("ask.rent_or_lease", lang),
         kinds=_chips("type", kinds, s.listing_type),
@@ -262,7 +423,54 @@ def find(request: HttpRequest) -> HttpResponse:
         keep={k: v for k, v in s.params().items() if k in ("deposit", "who", "area")},
         show=t("seeker.start.show", lang),
         promise=t("seeker.start.promise", lang),
+        **_start_extras(lang),
     )  # fmt: skip
+
+
+# The kinds of places the start page names (the area page shows every kind).
+START_TILES = ("metro", "bus", "hospital", "pharmacy", "school", "grocery", "park", "stay")
+HOW_STEPS = (("find", "signpost"), ("ask", "update"), ("call", "call"))
+
+
+def _start_extras(lang: str) -> dict:
+    """Under the three questions: how To-Let works, the homes on the area's drawing, and the
+    public places around (OpenStreetMap). Each is true with no home at all, so the first page
+    is never empty; none of it is a home we show."""
+    root = around.pilot_area()
+    rent = finder.Search()
+    homes = list(rent.homes().select_related("home__locality__parent")) if root else []
+    spots = [
+        (point, radius, f"/homes/?{rent.query(area=locality, page=1)}", finder.homes_words(n, lang))
+        for point, n, locality, radius in finder.cells(homes)
+    ]
+    drawing = draw_overview(root, spots)
+    slugs = around.area_slugs(root) if root else None
+    tiles = [g for g in around.groups(slugs, lang, first=0) if g.kind in START_TILES]
+    return {
+        "how": {
+            "title": t("seeker.how.title", lang),
+            "steps": [
+                {
+                    "svg": svg(icon),
+                    "title": t(f"seeker.how.{key}_title", lang),
+                    "body": t(f"seeker.how.{key}_body", lang),
+                }
+                for key, icon in HOW_STEPS
+            ],
+        },
+        "drawing": drawing,
+        "map_title": t("seeker.start.map_title", lang),
+        "map_note": t("seeker.map.note", lang) if spots else "",
+        "sectors_note": t("seeker.map.sectors", lang) if drawing and drawing.labels else "",
+        "map_words": t("seeker.results.map", lang),
+        "map_href": f"/homes/map/?{rent.query(page=1)}" if spots else "",
+        "map_credit": t("map.credit", lang),
+        "tiles": tiles,
+        "around_title": t("seeker.nav.around", lang),
+        "around_intro": t("seeker.around.intro", lang),
+        "see_all": t("seeker.around.see_all", lang),
+        "not_checked": t("place.not_checked", lang),
+    }
 
 
 @require_safe
@@ -320,10 +528,14 @@ def _results_words(s: finder.Search, lang: str, total: int, view: str) -> dict:
     }
 
 
-def _empty(request: HttpRequest, lang: str, chosen: bool, s: finder.Search) -> HttpResponse:
-    """F2-10: why, the nearest searches with counts, and one main action."""
+def _empty(
+    request: HttpRequest, lang: str, chosen: bool, s: finder.Search, *, tab: str = "search"
+) -> HttpResponse:
+    """F2-10: why, the nearest searches with counts, and one main action. `tab`: the bottom
+    bar's tab of the page that found nothing (Watch or Search)."""
     return _search_page(
         request, "seeker/empty.html", lang, chosen,
+        tab=tab,
         summary=s.summary(lang),
         change=t("common.change", lang),
         change_href=f"/find/?{s.query(page=1)}",
@@ -332,6 +544,7 @@ def _empty(request: HttpRequest, lang: str, chosen: bool, s: finder.Search) -> H
         try_words=t("seeker.empty.try", lang),
         options=s.nearby(lang),
         alert=t("seeker.empty.alert", lang),
+        alert_href=f"/tell-me/?{s.query(page=1)}",
         alert_note=t("seeker.empty.alert_note", lang),
     )  # fmt: skip
 
@@ -385,12 +598,70 @@ def results_map(request: HttpRequest) -> HttpResponse:
         }
         for area, found in sorted(by_area.items(), key=lambda item: item[0].name)
     ]
+    drawing = draw_overview(root, spots)
     return _search_page(
         request, "seeker/results_map.html", lang, chosen,
         **_results_words(s, lang, len(homes), "map"),
-        drawing=draw_overview(root, spots),
+        drawing=drawing,
+        sectors_note=t("seeker.map.sectors", lang) if drawing and drawing.labels else "",
         area_links=area_links,
         map_note=t("seeker.map.note", lang),
         map_credit=t("map.credit", lang),
         osm_copyright=OSM_COPYRIGHT,
+    )  # fmt: skip
+
+
+# --- Around the area (Session 021, D-52): public places from OpenStreetMap ---------------------
+@require_safe
+def around_area(request: HttpRequest, area: str | None = None) -> HttpResponse:
+    """What is around the pilot area, or around one of its parts: metro stations, bus stops,
+    hospitals, schools, shops, parks, PGs. OpenStreetMap's public data (ODbL, credited), shipped
+    as a file: no query for the places, nothing personal, and not homes on To-Let. A wrong
+    address goes to the whole area's page (never a dead end), in the language chosen."""
+    lang, chosen = choose_language(request)
+    root = around.pilot_area()
+    here = root
+    if area is not None:
+        here = None
+        if root is not None and area != root.slug:
+            here = Locality.objects.filter(slug=area, parent=root, is_active=True).first()
+        if here is None:
+            target = reverse("seeker-around") + (f"?lang={lang}" if chosen else "")
+            return _finish(request, redirect(target), lang, chosen)
+    parts = list(root.children.filter(is_active=True).order_by("name")) if root else []
+    whole = here is None or here == root
+    slugs = None if root is None else ({here.slug} if not whole else around.area_slugs(root))
+    search = finder.Search(area=None if whole else here)
+    chips = [{"href": "/around/", "text": t("seeker.around.all", lang), "on": whole}]
+    chips += [
+        {
+            "href": f"/around/{part.slug}/",
+            # "HSR Layout Sector 2" -> "Sector 2": the page's title names the layout already.
+            "text": part.name.removeprefix(root.name).strip() or part.name,
+            "on": part == here,
+        }
+        for part in parts
+    ]
+    drawing = draw_overview(root, [], chosen=here)
+    return _search_page(
+        request, "seeker/around.html", lang, chosen,
+        # The whole area in the deck's words (as in the top bar); a part by its map name.
+        title=(
+            t("seeker.nav.around", lang) if whole
+            else t("seeker.around.title", lang, area=here.name)
+        ),
+        intro=t("seeker.around.intro", lang),
+        pick=t("seeker.around.pick", lang),
+        chips=chips if parts else [],
+        drawing=drawing,
+        sectors_note=t("seeker.map.sectors", lang) if drawing and drawing.labels else "",
+        groups=around.groups(slugs, lang),
+        none=t("seeker.around.none", lang),
+        not_checked=t("place.not_checked", lang),
+        map_credit=t("map.credit", lang),
+        homes_words=(
+            t("seeker.around.homes", lang, area=here.name) if here
+            else t("seeker.start.show", lang)
+        ),
+        homes_href=f"/homes/?{search.query(page=1)}",
     )  # fmt: skip

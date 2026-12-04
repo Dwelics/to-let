@@ -6,13 +6,16 @@ from django.urls import reverse
 
 from apps.accounts.models import LoginLock
 from apps.core.models import AuditLog
+from apps.inbox.models import HomeToConfirm, OwnerLead, Report
 from apps.listings import lifecycle
 from apps.listings.models import AvailabilityState, ConfirmationSource, Lister
 from apps.listings.tests.factories import make_lister, make_listing
 from apps.media.tests.factories import make_media
-from apps.ops.models import ReviewQueueListing, VerificationRecord
+from apps.ops.models import PilotNumbers, ReviewQueueListing, VerificationRecord
 from apps.outbox.models import OutboxMessage
+from apps.posting.models import Contributor, Post
 from apps.privacy.models import ConsentMethod, ConsentPurpose, ConsentRecord
+from apps.seeker.models import ContactReveal, SavedSearch
 
 PROJECT_MODELS = [
     model for model in admin.site._registry if model._meta.app_config.name.startswith("apps.")
@@ -41,7 +44,23 @@ def admin_url(model, view: str, *args) -> str:
 def test_list_and_add_pages_open(admin_client, listing, model):
     assert admin_client.get(admin_url(model, "changelist")).status_code == 200
     # The review queue and the append-only lists have no add page (P3-I07).
-    read_only = (AuditLog, ReviewQueueListing, VerificationRecord, OutboxMessage, LoginLock)
+    read_only = (
+        AuditLog,
+        ReviewQueueListing,
+        VerificationRecord,
+        OutboxMessage,
+        LoginLock,
+        SavedSearch,
+        ContactReveal,
+        # Reports and owners' requests come only from the website (P4-I08, P4-I15).
+        Report,
+        OwnerLead,
+        HomeToConfirm,
+        PilotNumbers,
+        # Homes and their posters come only from the website (ADR-0011).
+        Post,
+        Contributor,
+    )
     expected = 403 if model in read_only else 200
     assert admin_client.get(admin_url(model, "add")).status_code == expected
 

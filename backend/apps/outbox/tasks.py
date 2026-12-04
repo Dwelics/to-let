@@ -22,10 +22,18 @@ def send_due(timestamp: int) -> dict:
     return counts
 
 
-# Daily at 21:55 UTC (03:25 in India).
+# Daily at 21:55 UTC (03:25 in India). Also forgets old replies and which homes a seeker
+# heard about (P4-I06, P4-I07).
 @app.periodic(cron="55 21 * * *", periodic_id="outbox-purge")
 @app.task(name="outbox.purge_finished", queueing_lock="outbox-purge")
 def purge_finished(timestamp: int) -> int:
     deleted = service.purge_finished()
-    logger.info("outbox: deleted %s finished message(s)", deleted)
+    inbound = service.purge_inbound()
+    alerted = service.purge_alerted()
+    logger.info(
+        "outbox: deleted %s finished message(s), %s old repl(ies), %s old alert record(s)",
+        deleted,
+        inbound,
+        alerted,
+    )
     return deleted

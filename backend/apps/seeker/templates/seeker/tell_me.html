@@ -1,0 +1,26 @@
+{% extends "seeker/base.html" %}
+{% block title %}{{ title }} · To-Let{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block screen_id %}F2-11{% endblock %}
+{% block topstart %}{% include "seeker/parts/back.html" with href=back_href words=back_words %}{% endblock %}
+{% block content %}
+  {% if steps %}{% include "seeker/parts/steps.html" %}{% endif %}
+  <h1 class="title">{{ title }}</h1>
+  <div class="fact">{{ icons.tune }}<span>{{ summary }}</span></div>
+  <form id="wish" class="find" method="post" action="{{ request.get_full_path }}" novalidate>
+    {% csrf_token %}
+    {# The seeker's own yes (D-19, D-26): never ticked for them. #}
+    <div class="q" data-input>
+      <div class="chips stack"><input class="chip-input" type="checkbox" id="yes" name="yes" value="1"><label class="chip yes-chip{% if error %} missing{% endif %}" for="yes"><span class="tick">{{ icons.check }}</span><span class="untick">{{ icons.unticked }}</span><span>{{ yes }}</span></label></div>
+      {% if error %}<p class="muted bad" role="alert">{{ icons.warn }} {{ error }}</p>{% endif %}
+    </div>
+    <div class="q" data-input>
+      <label class="q-label" for="work">{{ work_label }}</label>
+      <div class="field"><input id="work" name="work" type="text" autocomplete="off" maxlength="80" value="{{ work }}" placeholder="{{ work_hint }}"></div>
+    </div>
+  </form>
+  <div class="fact muted">{{ icons.info }}<span>{{ only_this }}</span></div>
+{% endblock %}
+{% block bottom %}
+  <button class="btn btn-primary" type="submit" form="wish" data-main>{{ icons.bell }}<span>{{ save }}</span></button>
+{% endblock %}

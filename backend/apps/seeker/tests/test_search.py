@@ -99,7 +99,9 @@ def test_change_brings_back_the_choices_made():
     assert 'name="bhk" value="3bhk" checked' in text
     assert 'name="max" value="1000000" checked' in text
     assert '<input type="hidden" name="who" value="family">' in text  # kept for the next search
-    assert text.count(" checked") == 3  # one per question: never two budgets at once
+    # One ticked chip per question: never two budgets at once. Count the inputs only, not words
+    # such as "not checked" under the places around the area.
+    assert len(re.findall(r"<input [^>]* checked>", text)) == 3
 
 
 def test_more_choices_asks_deposit_only_for_rent():
@@ -250,9 +252,10 @@ def test_no_match_says_why_and_offers_the_nearest_searches():
     assert "Up to ₹20,000: 1 home" in text
     assert "Up to ₹25,000: 2 homes" in text
     assert "Any size: 1 home" in text
-    # One main action; TEMPORARY until P4-I14: it opens Help.
+    # One main action: save the wish after the phone code (P4-I14).
     assert re.findall(r"<a [^>]*data-main[^>]*>", text) == [
-        '<a class="btn btn-primary" href="#help" data-main>'
+        '<a class="btn btn-primary" href="/tell-me/?type=rent&amp;bhk=2bhk&amp;max=15000" '
+        "data-main>"
     ]
     assert "Tell me when one comes" in text
 
@@ -263,6 +266,7 @@ def test_with_nothing_free_at_all_there_is_still_help():
     assert "No home with these choices is free today." in text
     assert "Try this:" not in text  # nothing to offer
     assert 'href="#help"' in text
+    assert 'href="/tell-me/?type=rent&amp;bhk=4bhk_plus"' in text
 
 
 # --- F2-03: the map ---------------------------------------------------------------------------

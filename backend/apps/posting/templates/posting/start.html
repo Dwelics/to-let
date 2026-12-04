@@ -1,0 +1,37 @@
+{% extends "seeker/base.html" %}
+{% load static %}
+{% block title %}{{ title }} · To-Let{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'posting/post.css' %}">{% endblock %}
+{% block screen_class %} post-page{% endblock %}
+{% block screen_id %}P1-01{% endblock %}
+{% block content %}
+  <section class="post-hero">
+    {% include "seeker/parts/buddy.html" with say=guide %}
+    <h1 class="title">{{ title }}</h1>
+    <p class="p lead">{{ lead }}</p>
+  </section>
+  <nav class="who-cards" aria-label="{{ title }}">
+    {% for c in choices %}
+    <a class="who-card" href="{{ c.href }}" data-as="{{ c.relation }}">
+      <span class="who-icon">{{ c.icon }}</span>
+      <span class="who-words"><span class="who-title">{{ c.title }}</span><span class="who-text">{{ c.words }}</span></span>
+      <span class="who-go">{{ icons.arrow_forward }}</span>
+    </a>
+    {% endfor %}
+  </nav>
+  <section class="block real-box">
+    <h2 class="block-title">{{ icons.fact_check }}<span>{{ real_title }}</span></h2>
+    <ul class="ticks">{% for w in real_words %}<li>{{ icons.check_circle }}<span>{{ w }}</span></li>{% endfor %}</ul>
+  </section>
+  {% if mine %}
+  <section class="block mine" id="mine">
+    <h2 class="block-title">{{ mine_title }}</h2>
+    {% if extra %}<p class="box ok">{{ icons.task_alt }}<span>{{ extra_words }}</span></p>{% endif %}
+    <ul class="mine-list">
+      {% for row in mine %}<li><a class="mine-row" href="{{ row.href }}" data-stage="{{ row.stage }}"><span class="mine-what">{{ row.what }}</span><span class="stage-chip stage-{{ row.stage }}">{{ row.stage_words }}</span></a></li>{% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+{% endblock %}
+{% block footer %}{% endblock %}
+{% block tabs %}{% include "seeker/parts/tabs.html" with tab="post" %}{% endblock %}

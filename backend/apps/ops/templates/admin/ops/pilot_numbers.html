@@ -1,0 +1,45 @@
+{% extends "admin/base_site.html" %}
+{% block title %}Pilot numbers · To-Let ops console{% endblock %}
+{% block content %}
+<h1>Pilot numbers</h1>
+{% if n.demo %}<p class="warning" data-demo-note><strong>Demo mode: the sample homes are counted too.</strong> With demo mode off (always on the real site) they never are.</p>{% endif %}
+<p>Counted from the database just now.{% if not n.demo %} Demo homes are never counted.{% endif %} Searches and home views are not counted yet (they need an events table).</p>
+
+<h2>Homes shown now (VAL)</h2>
+<table><tbody>
+<tr><th>Shown to seekers</th><td data-number="shown">{{ n.shown }}</td></tr>
+{% for role, count in n.shown_by_role.items %}<tr><th>Listed by: {{ role }}</th><td>{{ count }}</td></tr>{% endfor %}
+<tr><th>Share listed by brokers</th><td>{% widthratio n.broker_share 1 100 %}%</td></tr>
+</tbody></table>
+
+<h2>How fresh (days since the owner said "still free")</h2>
+<table><tbody>{% for band, count in n.freshness.items %}<tr><th>{{ band }}</th><td>{{ count }}</td></tr>{% endfor %}</tbody></table>
+
+<h2>New homes shown, by week and source</h2>
+<table><thead><tr><th>Week of</th><th>By source</th></tr></thead><tbody>
+{% for week, sources in n.supply %}<tr><td>{{ week }}</td><td>{% for source, count in sources.items %}{{ source }}: {{ count }}{% if not forloop.last %} · {% endif %}{% endfor %}</td></tr>
+{% empty %}<tr><td colspan="2">None in the last weeks.</td></tr>{% endfor %}
+</tbody></table>
+
+<h2>Owners' numbers seen, by week</h2>
+<table><thead><tr><th>Week of</th><th>Numbers seen</th><th>People</th></tr></thead><tbody>
+{% for week, seen, people in n.numbers_seen %}<tr><td>{{ week }}</td><td>{{ seen }}</td><td>{{ people }}</td></tr>
+{% empty %}<tr><td colspan="3">None yet.</td></tr>{% endfor %}
+</tbody></table>
+
+<h2>What happened after a call</h2>
+<table><tbody>
+{% for answer, count in n.answers.items %}<tr><th>{{ answer }}</th><td>{{ count }}</td></tr>{% empty %}<tr><td>No answers yet.</td></tr>{% endfor %}
+<tr><th>Ghost rate (rented or no answer)</th><td>{% if n.ghost_rate is not None %}{% widthratio n.ghost_rate 1 100 %}%{% else %}-{% endif %}</td></tr>
+<tr><th>Ghost rate of brokers' homes</th><td>{% if n.broker_ghost_rate is not None %}{% widthratio n.broker_ghost_rate 1 100 %}%{% else %}-{% endif %}</td></tr>
+<tr><th>Moves (I'm moving in)</th><td>{{ n.moves }}</td></tr>
+</tbody></table>
+
+<h2>Waiting for us</h2>
+<table><tbody>
+<tr><th>Reports to check</th><td>{{ n.reports_open }} ({{ n.reports_late }} late)</td></tr>
+<tr><th>Owners to call</th><td>{{ n.owners_to_call }}</td></tr>
+<tr><th>Saved searches</th><td>{{ n.saved_searches }}</td></tr>
+<tr><th>Alerts sent</th><td>{{ n.alerts_sent }}</td></tr>
+</tbody></table>
+{% endblock %}

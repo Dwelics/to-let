@@ -2,7 +2,7 @@
 # To-Let backend image (versions checked 2026-11-04, ADR-0001).
 #   base -> runtime OS packages + locked runtime dependencies
 #   dev  -> + test/lint tools; used by docker-compose.yml (runserver with autoreload)
-# A hardened production target (gunicorn, collectstatic) is added at deploy time (P4-L01).
+#   prod -> the code baked in, gunicorn + WhiteNoise, never root (ADR-0010 D-58; scripts/deploy)
 
 FROM ghcr.io/astral-sh/uv:0.13.7 AS uv
 
@@ -40,3 +40,16 @@ RUN uv pip install --system --require-hashes -r requirements-dev.txt
 USER app
 EXPOSE 8000
 CMD ["python", "manage.py", "runserver", "0.0.0.0:8000"]
+
+FROM base AS prod
+# The production (and demo server) image: no test tools, the code inside the image. At start
+# (docker/start.sh web): migrations, the bucket, the areas, the cache table, the static files
+# (compressed, served by WhiteNoise), then gunicorn. Settings come from the server's env.
+COPY --chown=app:app . .
+# collectstatic writes the compressed files here at every start (docker/start.sh).
+RUN mkdir -p staticfiles && chown app:app staticfiles
+USER app
+EXPOSE 8000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=90s --retries=5 \
+    CMD ["python", "docker/healthcheck.py"]
+CMD ["sh", "docker/start.sh", "web"]

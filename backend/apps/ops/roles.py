@@ -51,6 +51,13 @@ _FIELD_TEAM = _SEE_LISTINGS | {
     "listings.update_availability",
     "privacy.add_consentrecord",
     "privacy.change_consentrecord",
+    # Owners who asked us to call them (P4-I15): the team calls back and visits.
+    "inbox.view_ownerlead",
+    "inbox.change_ownerlead",
+    "inbox.view_ownerlead_phone",
+    # The daily phone round of homes to confirm (P4-I06).
+    "inbox.view_hometoconfirm",
+    "inbox.change_hometoconfirm",
 }
 _REVIEWER = _SEE_LISTINGS | {
     "listings.review_listing",
@@ -62,6 +69,8 @@ _REVIEWER = _SEE_LISTINGS | {
     "media.view_private_media",
     "ops.add_verificationrecord",
     "ops.view_reviewqueuelisting",
+    "inbox.view_hometoconfirm",
+    "inbox.change_hometoconfirm",
 }
 _OPS_ADMIN = (
     _FIELD_TEAM
@@ -83,6 +92,20 @@ _OPS_ADMIN = (
         "core.view_auditlog",
         # The messages the worker sends (P3-I08): read-only, never a phone number.
         "outbox.view_outboxmessage",
+        # "Tell me when one comes" (P4-I14): matched by hand in the pilot; and who saw which
+        # home's number (P4-I04). Read-only; a seeker's phone stays behind the logged "Show".
+        "seeker.view_savedsearch",
+        "seeker.view_contactreveal",
+        # Reports about homes (P4-I08): the queue, and closing a report.
+        "inbox.view_report",
+        "inbox.change_report",
+        # The pilot's numbers (P4-I10).
+        "ops.view_pilotnumbers",
+        # Homes posted on the website (ADR-0011): read-only; posters' strikes and standing
+        # (unblock a person who wrote to us, with a note; audited).
+        "posting.view_post",
+        "posting.view_contributor",
+        "posting.change_contributor",
     }
 )
 

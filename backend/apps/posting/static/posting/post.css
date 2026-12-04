@@ -1,0 +1,270 @@
+/* Post a home (ADR-0011): the pages' own parts. Everything else (questions, chips, fields,
+   buttons, boxes, the step bar) comes from team.css and seeker.css, so a posted home's pages
+   look like the rest of the website. No script is needed to read or fill them in. */
+
+/* ---- P1-01: who are you? ---- */
+.post-hero { display: flex; flex-direction: column; gap: 0.375rem; }
+.post-hero-icon {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 3.5rem; height: 3.5rem; border-radius: 1rem;
+  background: var(--primary); color: var(--on-primary);
+}
+.post-hero-icon .ic { width: 2rem; height: 2rem; }
+.post-hero .lead { color: var(--muted); }
+
+.who-cards { display: flex; flex-direction: column; gap: 0.625rem; }
+.who-card {
+  display: flex; align-items: center; gap: 0.875rem;
+  min-height: 5.5rem; padding: 0.875rem 0.875rem 0.875rem 1rem;
+  border: 1px solid var(--line); border-radius: 1rem;
+  background: var(--bg); color: var(--text); text-decoration: none;
+  box-shadow: var(--shadow, none);
+}
+.who-card:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+.who-icon {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 3rem; height: 3rem; border-radius: 0.875rem;
+  background: var(--primary-weak); color: var(--on-primary-weak);
+}
+.who-card[data-as="tenant"] .who-icon { background: var(--success-weak); color: var(--on-success-weak); }
+.who-card[data-as="neighbour"] .who-icon { background: var(--warning-weak); color: var(--on-warning-weak); }
+.who-words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.125rem; }
+.who-title { font-size: 1.1875rem; font-weight: 700; line-height: var(--lh-head); }
+.who-text { font-size: 1rem; color: var(--muted); line-height: var(--lh-body); }
+.who-go { color: var(--primary); display: inline-flex; }
+
+.real-box { padding: 0.875rem 1rem; border-radius: 1rem; background: var(--surface); }
+.real-box .block-title { display: flex; align-items: center; gap: 0.5rem; font-size: 1.1875rem; }
+.ticks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.ticks li { display: flex; gap: 0.5rem; align-items: flex-start; font-size: 1rem; line-height: var(--lh-body); }
+.ticks .ic { color: var(--call); }
+
+.mine-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.mine-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+  min-height: 3.5rem; padding: 0.5rem 0.875rem; border-radius: 0.875rem;
+  background: var(--surface); color: var(--text); text-decoration: none;
+}
+.mine-what { font-weight: 600; }
+
+/* Where a post stands: one coloured word. */
+.stage-chip {
+  flex: none; padding: 0.25rem 0.625rem; border-radius: 1rem;
+  font-size: 0.9375rem; font-weight: 600; line-height: 1.3;
+  background: var(--info-weak); color: var(--on-info-weak);
+}
+.stage-shown { background: var(--success-weak); color: var(--on-success-weak); }
+.stage-owner, .stage-person, .stage-fix, .stage-draft { background: var(--warning-weak); color: var(--on-warning-weak); }
+.stage-closed, .stage-owner_not_free, .stage-owner_not_mine, .stage-owner_no_answer {
+  background: var(--danger-weak); color: var(--on-danger-weak);
+}
+
+/* ---- P1-02: the home's basics ---- */
+.post-form { gap: 1.25rem; }
+.post-form .q.has-error .q-label { color: var(--danger); }
+.place-q { display: flex; flex-direction: column; gap: 0.625rem; }
+.btn-place { justify-content: flex-start; padding: 0 1rem; }
+.btn-place.done { border-color: var(--call); color: var(--call); }
+.place-status { min-height: 1.5rem; }
+.place-status.ok, .place-status .ic { color: var(--call); }
+.q-label.small { font-size: 1rem; font-weight: 600; color: var(--muted); }
+.select-field select {
+  flex: 1; min-width: 0; min-height: 3rem; border: 0; background: transparent;
+  color: var(--text); font: inherit; font-size: 1.125rem;
+}
+.muted.small { font-size: 0.9375rem; display: flex; gap: 0.375rem; align-items: flex-start; }
+.muted.small .ic { width: 1.25rem; height: 1.25rem; }
+.muted.bad { color: var(--danger); display: flex; gap: 0.375rem; align-items: center; }
+
+.segmented { flex-wrap: nowrap; }
+.segmented .chip { flex: 1; justify-content: center; }
+.money-qs { display: flex; flex-direction: column; gap: 1rem; }
+
+/* Rent or lease, now or a date: the right question shows (CSS :has(); older browsers show both). */
+.post-form:has(#lt-lease:checked) .when-rent { display: none; }
+.post-form:has(#lt-rent:checked) .when-lease { display: none; }
+.post-form:not(:has(#free-later:checked)) .when-later { display: none; }
+.when-later { margin-top: 0.5rem; }
+
+/* ---- P1-03: the video ---- */
+.recorder { display: flex; flex-direction: column; gap: 1rem; }
+.record-btn {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.625rem;
+  min-height: 11rem; padding: 1.25rem; border: 2px dashed var(--primary); border-radius: 1.25rem;
+  background: var(--info-weak); color: var(--on-info-weak); cursor: pointer; text-align: center;
+}
+.record-btn:focus-within, .record-btn:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+.record-dot {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 4.5rem; height: 4.5rem; border-radius: 50%;
+  background: var(--danger); color: var(--on-danger);
+  box-shadow: 0 0 0 0.375rem rgba(179, 38, 30, 0.18);
+}
+.record-dot .ic { width: 2.25rem; height: 2.25rem; }
+.record-words { font-size: 1.25rem; font-weight: 700; }
+.record-btn.done { border-style: solid; border-color: var(--call); background: var(--success-weak); color: var(--on-success-weak); }
+.record-btn.done .record-dot { background: var(--call); box-shadow: 0 0 0 0.375rem rgba(20, 108, 46, 0.18); }
+.record-btn.busy { opacity: 0.7; pointer-events: none; }
+.progress { height: 0.5rem; border-radius: 0.25rem; background: var(--surface); overflow: hidden; }
+.progress-bar { height: 100%; width: 0; background: var(--primary); transition: width 0.2s; }
+.status-line.ok, .status-line .ic { color: var(--call); }
+.status-line.bad { color: var(--danger); }
+.preview { width: 100%; max-height: 20rem; border-radius: 1rem; background: #1b1b1f; }
+.tips { list-style: none; margin: 0; padding: 0.75rem 1rem; border-radius: 1rem; background: var(--surface); display: flex; flex-direction: column; gap: 0.375rem; }
+.tips li { display: flex; gap: 0.5rem; align-items: flex-start; font-size: 1rem; line-height: var(--lh-body); }
+.tips .tips-title { font-weight: 700; }
+.tips li:not(.tips-title) .ic { color: var(--call); }
+.extra-media .btn { justify-content: flex-start; padding: 0 1rem; }
+.extra-media .btn.done { border-color: var(--call); color: var(--call); }
+.fact.ok, .fact.ok .ic { color: var(--call); }
+.fact.bad { color: var(--danger); }
+
+/* ---- P1-04: the owner's number / who may call ---- */
+.agree-list { display: flex; flex-direction: column; gap: 0.5rem; }
+.agree-row {
+  display: flex; gap: 0.75rem; align-items: flex-start;
+  padding: 0.75rem 0.875rem; border: 1px solid var(--line); border-radius: 0.875rem;
+  font-size: 1.0625rem; line-height: var(--lh-body); cursor: pointer;
+}
+.agree-row input { width: 1.5rem; height: 1.5rem; margin: 0.125rem 0 0; flex: none; accent-color: var(--primary); }
+.agree-row span { display: flex; flex-direction: column; gap: 0.25rem; }
+.agree-row small { font-size: 0.9375rem; }
+.agree-row:has(input:checked) { border-color: var(--primary); background: var(--info-weak); }
+.promise-box { align-items: flex-start; }
+
+/* ---- P1-05: where it stands ---- */
+.status-card {
+  display: flex; flex-direction: column; gap: 0.625rem;
+  padding: 1rem; border-radius: 1.25rem; background: var(--surface);
+}
+.status-card.stage-shown { background: var(--success-weak); color: var(--on-success-weak); }
+.status-what { margin: 0; font-weight: 600; color: var(--muted); }
+.status-card.stage-shown .status-what { color: inherit; }
+.track { list-style: none; margin: 0.25rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.track li { display: flex; gap: 0.5rem; align-items: center; color: var(--muted); }
+.track li.done { color: var(--call); font-weight: 600; }
+.track li.now { color: var(--text); font-weight: 700; }
+.ask-owner { padding: 0.875rem 1rem; border-radius: 1.25rem; border: 1px solid var(--line); }
+.code-chip {
+  margin: 0; align-self: flex-start; padding: 0.5rem 0.875rem; border-radius: 0.75rem;
+  background: var(--primary-weak); color: var(--on-primary-weak);
+  font-size: 1.25rem; font-weight: 700; letter-spacing: 0.06em;
+}
+
+/* ---- P1-02 as slides (D-67): one question a screen, like a story; Back goes one back ---- */
+.slide-q { display: flex; flex-direction: column; gap: 1.25rem; min-width: 0; }
+.post-form.slides-on .slide-q { display: none; }
+.post-form.slides-on .slide-q.on { display: flex; animation: slide-in 0.36s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.post-form.slides-on .slide-q.on.from-left { animation-name: slide-back; }
+.post-form.slides-on .slide-q.nudge { animation: nudge 0.42s ease both; }
+@keyframes slide-in { from { opacity: 0; transform: translateX(2.5rem); } to { opacity: 1; transform: none; } }
+@keyframes slide-back { from { opacity: 0; transform: translateX(-2.5rem); } to { opacity: 1; transform: none; } }
+@keyframes nudge { 20%, 60% { transform: translateX(-0.5rem); } 40%, 80% { transform: translateX(0.5rem); } }
+.post-form.slides-on legend.q-label, .post-form.slides-on .slide-q > .q > .q-label {
+  font-size: 1.5rem; font-weight: 800; letter-spacing: -0.015em; line-height: var(--lh-head);
+}
+.post-form.slides-on .q-label.small { font-size: 1rem; font-weight: 600; }
+/* With the slides the question is the big line: the page's own title steps back. */
+.content:has(.slides-on) .post-lead { display: none; }
+.content:has(.slides-on) .post-title { font-size: 1.0625rem; font-weight: 700; color: var(--muted); letter-spacing: 0; }
+.post-page .buddy-row .buddy { width: 3.5rem; height: 3.5rem; }
+
+/* Pictures on the big choices; sizes and amounts in a grid, easy for a thumb. */
+.big-chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
+.big-chips .chip {
+  position: relative; flex-direction: column; justify-content: center; gap: 0.375rem;
+  min-height: 6.25rem; padding: 0.625rem 0.375rem; border-radius: 1.125rem; text-align: center;
+}
+.big-chips .chip .chip-pic .ic { width: 2.125rem; height: 2.125rem; }
+.big-chips .chip .tick { position: absolute; top: 0.375rem; right: 0.375rem; }
+.size-chips, .amount-chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
+.amount-chips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.amount-chips:empty { display: none; }
+.size-chips .chip, .amount-chips .chip { justify-content: center; text-align: center; font-weight: 700; }
+.chip.two-line { flex-direction: column; gap: 0; border-radius: 1rem; padding: 0.375rem 0.5rem; }
+.chip.two-line .chip-sub { font-size: 1rem; font-weight: 500; opacity: 0.85; }
+.usual { align-items: center; }
+.usual .ic { color: var(--accent); }
+
+/* ---- The night look on these pages (D-67) ---- */
+.post-hero .buddy-row { margin-bottom: 0.25rem; }
+.who-card {
+  border: 1px solid var(--glass-line, var(--line)); background-color: var(--glass, var(--bg));
+  border-radius: 1.25rem; min-height: 5.75rem; transition: transform 0.12s ease, border-color 0.2s ease;
+}
+.who-card:active { transform: scale(0.98); }
+.who-icon { width: 3.25rem; height: 3.25rem; border-radius: 1rem; }
+.who-card[data-as="owner"] .who-icon { background-color: #5b47e8; background-image: linear-gradient(135deg, #7a5cff, #3b5bfd); color: #ffffff; }
+.who-card[data-as="tenant"] .who-icon { background-color: #0b7a55; background-image: linear-gradient(135deg, #0f9b65, #0b7a55); color: #ffffff; }
+.who-card[data-as="neighbour"] .who-icon { background-color: #ffc857; background-image: linear-gradient(135deg, #ffd36e, #ff9f5a); color: #1a1300; }
+.who-go { color: var(--primary); }
+.real-box { border: 1px solid var(--glass-line, var(--line)); background-color: var(--glass, var(--surface)); border-radius: 1.25rem; }
+.ticks .ic { color: var(--call); }
+
+/* The video tips: three short chips with a picture each. */
+.tips { flex-direction: row; flex-wrap: wrap; gap: 0.5rem; padding: 0; background: none; border: 0; }
+.tips li {
+  flex: 1 1 8rem; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem; border-radius: 1rem;
+  border: 1px solid var(--glass-line, var(--line)); background-color: var(--glass, var(--surface)); font-weight: 600;
+}
+.tips li .ic { color: var(--accent, var(--call)); }
+.record-btn {
+  border: 1.5px dashed rgba(169, 156, 255, 0.7); background-color: #191f3d;
+  background-image: linear-gradient(160deg, rgba(122, 92, 255, 0.22), rgba(59, 91, 253, 0.05) 60%);
+  color: var(--text); border-radius: 1.5rem;
+}
+.record-dot { background-color: #e5484d; color: #ffffff; box-shadow: 0 0 0 0.5rem rgba(229, 72, 77, 0.18), 0 0.75rem 2rem -0.5rem rgba(229, 72, 77, 0.7); }
+.record-btn:not(.done) .record-dot { animation: pulse 2s ease-in-out infinite; }
+@keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0.5rem rgba(229, 72, 77, 0.18); } 50% { box-shadow: 0 0 0 1rem rgba(229, 72, 77, 0.06); } }
+.record-btn.done { border-style: solid; border-color: rgba(61, 220, 151, 0.5); background-color: var(--success-weak); background-image: none; color: var(--on-success-weak); }
+.record-btn.done .record-dot { background-color: var(--call-fill, var(--call)); animation: none; }
+.extra-media { padding: 1rem; border: 1px solid var(--glass-line, var(--line)); border-radius: 1.25rem; background-color: var(--glass, transparent); }
+
+/* Where it stands: a card with a track, the guide over it, confetti when it is live. */
+.status-card { border: 1px solid var(--glass-line, var(--line)); background-color: var(--glass, var(--surface)); border-radius: 1.5rem; }
+.status-card.stage-shown { border-color: rgba(61, 220, 151, 0.35); }
+.track li.done, .track li.done .ic { color: var(--call); }
+.ask-owner { background-color: var(--glass, transparent); }
+.code-chip { background-color: var(--primary-weak); color: var(--on-primary-weak); border: 1px solid rgba(169, 156, 255, 0.35); }
+.confetti { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 20; }
+.confetti i {
+  position: absolute; top: -2rem; width: 0.625rem; height: 1rem; border-radius: 0.1875rem;
+  background: #ffc857; opacity: 0; animation: fall 2.6s cubic-bezier(0.25, 0.6, 0.4, 1) forwards;
+}
+.confetti i:nth-child(3n) { background: #a99cff; width: 0.5rem; height: 0.75rem; }
+.confetti i:nth-child(3n + 1) { background: #3ddc97; }
+.confetti i:nth-child(4n) { background: #ff8f8f; border-radius: 50%; width: 0.625rem; height: 0.625rem; }
+.confetti i:nth-child(1) { left: 6%; animation-delay: 0.05s; }
+.confetti i:nth-child(2) { left: 14%; animation-delay: 0.3s; }
+.confetti i:nth-child(3) { left: 21%; animation-delay: 0.12s; }
+.confetti i:nth-child(4) { left: 28%; animation-delay: 0.45s; }
+.confetti i:nth-child(5) { left: 35%; animation-delay: 0.2s; }
+.confetti i:nth-child(6) { left: 42%; animation-delay: 0.6s; }
+.confetti i:nth-child(7) { left: 49%; animation-delay: 0.08s; }
+.confetti i:nth-child(8) { left: 56%; animation-delay: 0.38s; }
+.confetti i:nth-child(9) { left: 63%; animation-delay: 0.16s; }
+.confetti i:nth-child(10) { left: 70%; animation-delay: 0.52s; }
+.confetti i:nth-child(11) { left: 77%; animation-delay: 0.25s; }
+.confetti i:nth-child(12) { left: 84%; animation-delay: 0.7s; }
+.confetti i:nth-child(13) { left: 91%; animation-delay: 0.1s; }
+.confetti i:nth-child(14) { left: 10%; animation-delay: 0.85s; }
+.confetti i:nth-child(15) { left: 32%; animation-delay: 0.95s; }
+.confetti i:nth-child(16) { left: 52%; animation-delay: 0.78s; }
+.confetti i:nth-child(17) { left: 73%; animation-delay: 1s; }
+.confetti i:nth-child(18) { left: 95%; animation-delay: 0.66s; }
+@keyframes fall {
+  0% { opacity: 1; transform: translateY(0) rotate(0); }
+  85% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(105vh) rotate(540deg); }
+}
+
+/* The owner's choices (an owner's own post). */
+.agree-row { border: 1px solid var(--glass-line, var(--line)); background-color: var(--glass, transparent); border-radius: 1rem; }
+.agree-row:has(input:checked) { border-color: rgba(169, 156, 255, 0.6); background-color: var(--primary-weak); }
+.agree-row input { accent-color: #7a5cff; }
+
+/* A wide screen: the same column, a little wider, centred like the other forms. */
+@media (min-width: 60rem) {
+  .post-page .content { max-width: 40rem; margin: 0 auto; width: 100%; }
+  .who-card:hover { border-color: var(--primary); }
+}

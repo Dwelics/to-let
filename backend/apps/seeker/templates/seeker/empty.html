@@ -13,7 +13,8 @@
   {% endif %}
 {% endblock %}
 {% block bottom %}
-  {# TEMPORARY until P4-I14 (it needs P4-I04's phone code): "Tell me when" opens Help; our team notes the wish by hand. #}
-  <a class="btn btn-primary" href="#help" data-main>{{ icons.bell }}<span>{{ alert }}</span></a>
+  {# P4-I14: the wish is saved after the seeker's yes to WhatsApp and the phone code. #}
+  <a class="btn btn-primary" href="{{ alert_href }}" data-main>{{ icons.bell }}<span>{{ alert }}</span></a>
   <p class="muted">{{ alert_note }}</p>
 {% endblock %}
+{% block tabs %}{% include "seeker/parts/tabs.html" with tab=tab %}{% endblock %}

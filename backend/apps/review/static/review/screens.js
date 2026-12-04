@@ -57,7 +57,11 @@ export function signinScreen(state) {
       title(t("capture.signin.title")) +
       (s.again ? box("info", "login", esc(t("capture.signin.again"))) : "") +
       field(t("capture.signin.name"), "username", s.username || "", { kind: "username" }) +
-      field(t("capture.signin.password"), "password", "", { kind: "password", error: s.error || "" }),
+      field(t("capture.signin.password"), "password", "", { kind: "password", error: s.error || "" }) +
+      // Demo mode only (ADR-0010 D-55): the one-tap sign-in on /demo/, no password.
+      (document.body.dataset.demo === "1"
+        ? `<div class="links-left"><a class="btn-link" href="/demo/">${icon("login")}<span>${esc(t("demo.team_link"))}</span></a></div>`
+        : ""),
     bottom: button("primary", "login", s.busy ? t("common.please_wait") : t("capture.signin.go"), { action: "signin" }),
   };
 }
@@ -76,9 +80,16 @@ export function helpSheet(helpPhone) {
 
 /* ---- F5-01 Homes to check ----------------------------------------------------------------- */
 
+/** Demo mode only: the way back to Try To-Let's tour (ADR-0011 §4). */
+function demoBack() {
+  return document.body.dataset.demo === "1"
+    ? `<div class="links-left"><a class="btn-link" href="/demo/" data-demo-back>${icon("arrow_back")}<span>${esc(t("demo.back_to_try"))}</span></a></div>`
+    : "";
+}
+
 export function queueScreen(state) {
   const q = state.queue || { count: 0, homes: [] };
-  const signout = `<div class="links">${link("logout", t("capture.signout"), { action: "signout" })}</div>`;
+  const signout = `<div class="links">${link("logout", t("capture.signout"), { action: "signout" })}</div>` + demoBack();
   const problem = state.error ? box("danger", "warning", esc(errorText(state.error.code))) : "";
   if (!q.count) {
     return {
@@ -93,7 +104,9 @@ export function queueScreen(state) {
       thumbIcon("home"),
       `${bhk(home.bhk)} · ${home.area}`,
       "person",
-      t("review.queue.added_by", { staff: home.added_by || "-", when: ago(home.waiting_minutes) }),
+      home.posted
+        ? `${t(`review.posted.${home.posted}`)} · ${ago(home.waiting_minutes)}`
+        : t("review.queue.added_by", { staff: home.added_by || "-", when: ago(home.waiting_minutes) }),
       "muted",
       { action: "open", id: home.id },
     ),
@@ -129,7 +142,10 @@ export function warningText(w) {
     }
     case "same_place": return t("review.warn.same_place", { bhk: bhk(w.bhk) });
     case "pin_outside": return t("review.warn.pin_outside", { area: w.area });
+    case "same_number": return w.homes === 1 ? t("review.warn.same_number_one") : t("review.warn.same_number", { n: w.homes });
     case "quality": return t(`quality.${w.flag}`, { room: roomName(w.room) || t("choice.media_kind.photo") });
+    // Why the automatic checks sent a home posted on the website to a person (ADR-0011 D-64).
+    case "posted": return has(`review.problem.${w.problem}`) ? t(`review.problem.${w.problem}`) : "";
     default: return "";
   }
 }
@@ -216,11 +232,18 @@ function tags(home, l) {
   return out.length ? `<div class="tags">${out.join("")}</div>` : "";
 }
 
+/** Who lists an owner's or a caretaker's home (a broker's comes first: brokerFirst). */
 function whoLists(l) {
-  if (l.lister_role === "broker") {
-    return l.brokerage_amount ? t("listing.by_broker", { amount: inr(l.brokerage_amount) }) : t("choice.lister_role.broker");
-  }
   return l.lister_role === "caretaker" ? t("choice.lister_role.caretaker") : t("listing.by_owner");
+}
+
+/** D-47 (P4-I13): for a broker's home, who lists it and the fee come first, as seekers will
+ * see them ("Broker · fee ₹0" when there is none); an unknown fee stops it being shown. */
+function brokerFirst(l) {
+  if (l.lister_role !== "broker") return "";
+  const known = l.brokerage_amount !== null && l.brokerage_amount !== undefined;
+  const words = known ? t("listing.by_broker", { amount: inr(l.brokerage_amount) }) : t("review.home.broker_fee_unknown");
+  return box(known ? "info" : "warn", "handshake", `<span class="strong">${esc(words)}</span>`);
 }
 
 function facts(home) {
@@ -230,7 +253,8 @@ function facts(home) {
   else if (c.source && has(`trust.${c.source}`)) out.push(fact("call", t(`trust.${c.source}`, { when: daysAgo(c.days) })));
   out.push(fact("calendar_month", availabilityText(home.availability)));
   out.push(fact("signpost", t("review.home.found_on", { source: t(`choice.source.${home.listing.source}`) })));
-  out.push(fact("person", whoLists(home.listing)));
+  if (home.posted) out.push(fact("smartphone", t(`review.posted.${home.posted}`))); // ADR-0011
+  if (home.listing.lister_role !== "broker") out.push(fact("person", whoLists(home.listing))); // a broker's: at the top
   if (home.pin?.inside) out.push(fact("check_circle", t("review.home.pin_ok", { area: home.pin.area }), "ok"));
   return out.join("");
 }
@@ -273,7 +297,7 @@ export function homeScreen(state) {
     scroll: true,
     top: top(),
     body:
-      pos + title(homeTitle(home)) + messageBox(state) + warnings + gallery(home, state) +
+      pos + title(homeTitle(home)) + brokerFirst(home.listing) + messageBox(state) + warnings + gallery(home, state) +
       `<div class="fact-big">${esc(price(home.listing))}</div>` +
       facts(home) + voiceRows(home, state) + note + costs(home.listing) + tags(home.home, home.listing) +
       `<div class="links-left">${link("more_horiz", t("review.more"), { action: "more" })}</div>`,
@@ -395,9 +419,10 @@ export function doneScreen(state) {
     id: "F5-06",
     top: top({ back: false, team: true }),
     body: `<div class="center done">${icon(name, `big-icon ${cls}`)}${title(t(key))}${p(left)}</div>`,
-    bottom: d.next
-      ? button("primary", "arrow_forward", t("review.done.next"), { action: "next" })
-      : button("primary", "list", t("review.done.to_list"), { action: "list" }),
+    bottom:
+      (d.next
+        ? button("primary", "arrow_forward", t("review.done.next"), { action: "next" })
+        : button("primary", "list", t("review.done.to_list"), { action: "list" })) + demoBack(),
   };
 }
 

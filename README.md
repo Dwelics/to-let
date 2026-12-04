@@ -1,9 +1,12 @@
 # To-Let
 
-Rental home discovery for Bengaluru (pilot: **HSR Layout**). Rent and lease (bhogya) listings with
-"last confirmed" freshness, the full move-in cost up front, and owner anti-spam.
+Rental homes in Bengaluru (pilot: **HSR Layout**), straight from the owner: every home shown was
+confirmed free by its owner in the last 7 days, with the full cost to move in up front, brokers
+always marked with their fee, and the owner's number only after a phone code. Rent and lease (bhogya).
 
-> **Status:** the backend foundations (P3) are done; the seeker website (P4) has started: search and a home's page are built; calling the owner (the phone code) is next. Local development only (₹0 budget, decision D-15). Nothing is deployed.
+**Start here:** [Run it on your laptop](#run-it-on-your-laptop-copy-paste-no-passwords) (copy-paste, no
+passwords) · [What is in this version](#what-is-in-this-version-december-2026) · then open
+**http://localhost:8000/demo/** and follow the one blue button.
 
 ## Folder layout
 
@@ -17,64 +20,130 @@ Rental home discovery for Bengaluru (pilot: **HSR Layout**). Rent and lease (bho
 | `docker-compose.yml` | Local stack: `web` (Django), `db` (PostgreSQL + PostGIS), `storage` (RustFS, S3-compatible) |
 | `.env.example` | Template for your own `.env` (never commit `.env`) |
 
-## First-time setup (Windows PowerShell; the same commands work in a Mac/Linux terminal)
+## Run it on your laptop (copy-paste, no passwords)
 
-You need Docker Desktop (running), Git, and Python 3.12+ (only for the helper script and pre-commit).
+**You need two things, nothing else** (no `.env`, no API keys, no passwords for the app):
 
-```powershell
-cd C:\Tej\to-let
-python scripts/make_env.py                 # creates .env with random dev passwords
-docker compose up -d --build --wait        # first run downloads images (a few minutes)
-```
+1. **Git**: https://git-scm.com/downloads
+2. **Docker Desktop**: https://www.docker.com/products/docker-desktop/ . Open it and wait until it says
+   *Engine running*. Give it at least 4 GB of memory (Settings → Resources) and keep ~10 GB of disk free.
 
-Check that it works:
-- http://localhost:8000/ shows the start page: a link for each kind of person (next section)
-- http://localhost:8000/healthz shows `{"status": "ok"}` (Django is up)
-- http://localhost:8000/readyz shows `"database": "ok"` and `"storage": "ok"`
+**Then copy-paste these three lines** (the same on Windows PowerShell, Mac and Linux):
 
-## Open every screen on this laptop (who uses what)
-
-Start (Docker Desktop must be running), then open the start page:
-
-```powershell
-cd C:\Tej\to-let
+```bash
+git clone -b web-look-and-nearby https://github.com/Dwelics/to-let.git
+cd to-let
 docker compose up -d --build --wait
-start http://localhost:8000/
 ```
 
-(Mac/Linux: `open http://localhost:8000/` or `xdg-open http://localhost:8000/`.) The start page has one
-link for each kind of person. It shows only on a laptop (DEBUG on); anywhere else that address answers
-"Not Found" until the seeker website's search takes it.
+- The repository is private: `git clone` may open GitHub's sign-in in your browser. Use your own GitHub
+  account; the owner must have invited it first. That is the only sign-in. The app itself never asks
+  for a password.
+- The first start downloads and builds everything and draws 25 sample homes: about 5 to 15 minutes.
+  The sample videos keep being drawn in the background for a few more minutes. Next starts take seconds.
+- It worked when the last line ends with every service *Healthy*, and http://localhost:8000/healthz
+  says `{"status": "ok"}`.
 
-| Who | Open | Sign in with |
+**Now open http://localhost:8000/demo/ (Try To-Let)** and follow the one blue button: the whole story in
+5 steps, about 5 minutes, with a small house as your guide:
+
+1. **Find a home**: swipe homes like reels, open one, call its owner. Type any 10-digit mobile number
+   (for example 80000 12345): no SMS is sent, the 6-digit code shows on the screen.
+2. **Post a home you saw**: one question per screen, tap the rent and the deposit, add the sample video
+   and the board photo with one tap each, send.
+3. **Say yes as the owner**: the owner's phone opens on your screen (it looks like WhatsApp). Tap
+   *Yes, show it*.
+4. **Check it as our team**: one tap signs you in as the reviewer, then *Show to seekers*.
+5. **See it on To-Let**: the home is live, and the owner hears it on WhatsApp.
+
+Everything in this demo is a sample: drawn homes, made-up numbers, and nobody ever gets a real SMS or
+WhatsApp message. The yellow strip at the top of every page leads back to the tour.
+
+| To do this | Type this (in the `to-let` folder) |
+|---|---|
+| Stop it (keeps the data) | `docker compose down` |
+| Start it again | `docker compose up -d --wait` |
+| Get the newest version | `git pull` then `docker compose up -d --build --wait` |
+| Start fresh (deletes all local data) | `docker compose down -v` then `docker compose up -d --build --wait` |
+| Use another port when 8000 is taken (PowerShell) | `$env:WEB_HOST_PORT=8080; docker compose up -d --build --wait` → http://localhost:8080/demo/ |
+| Use another port when 8000 is taken (Mac/Linux) | `WEB_HOST_PORT=8080 docker compose up -d --build --wait` → http://localhost:8080/demo/ |
+| See what went wrong | `docker compose ps` and `docker compose logs web --tail 50` |
+
+Ports it uses on your laptop: 8000 (the website), 5432 (the database), 9000 and 9001 (photo and video
+storage). Each can move the same way: `DB_HOST_PORT`, `STORAGE_API_HOST_PORT`, `STORAGE_CONSOLE_HOST_PORT`.
+
+## What is in this version (December 2026)
+
+**The idea in one line:** rental homes in Bengaluru straight from the owner, shown only after the owner
+says yes, asked every week if they are still free, with the full cost to move in up front.
+
+**How a home gets on To-Let:**
+
+```
+A To-Let board on a gate
+  → anyone posts it: the owner, the tenant who is leaving, or a neighbour (one video, a few taps)
+  → To-Let asks the owner on WhatsApp, on the number from the board (only that number can say yes)
+  → 7 automatic checks (copied photos, a broker's number on many homes, a bait rent, a duplicate, ...)
+  → nothing odd: it shows at once · anything odd: a person from our team checks it first
+  → live: people swipe it like a reel and call the owner after a phone code
+  → every week the owner is asked on WhatsApp: still free? (Rented out: it comes down the same day;
+    no answer for 7 days: it hides by itself; a new rent: the owner taps "Call me" and our team changes
+    it, and every change is recorded with who and when)
+```
+
+**What is new in this version:**
+
+- **A calm night look on every screen** people use: night blue, glass cards, round buttons, far fewer
+  words, and the same patterns as the apps everyone already knows (homes as reels like Instagram, the
+  owner's yes like a WhatsApp chat). Violet means go on, green means call or done, warm yellow marks the
+  demo. Every screen still passes the readability checks (text size, tap size, contrast) in English and
+  Kannada.
+- **A small happy house guides you** through Try To-Let and Post a home, with a few words on each step,
+  and cheers when a home goes live.
+- **Post a home is one question per screen**, like a quiz (Back, swipe, and simple choices move on by
+  themselves). The rent: tap one of the usual amounts for that size in that area (from the homes shown
+  now; our estimate until there are enough). The deposit: tap 2, 3, 5, 6 or 10 months, already worked
+  out from the rent. Typing still works for any other amount.
+- **Watch (the reels)**: nothing covers the top buttons any more; the demo videos carry their DEMO mark
+  below them.
+- **The owner's demo phone** looks like WhatsApp in dark mode; the reviewer's screen has the same night
+  look. The field team's app stays light on purpose: they use it on the street, in bright sun.
+- **A tidy demo**: homes posted during the tour come down after 12 hours, so the feed never fills with
+  copies of the sample home.
+
+**Where things are in the code:** the look in `backend/apps/seeker/static/seeker/theme.css`, the guide in
+`backend/apps/seeker/templates/seeker/parts/buddy.html`, the tour in `backend/apps/demo/`, Post a home
+in `backend/apps/posting/` (the amounts to tap: `hints.py`; the slides: `static/posting/post.js`), the
+reels in `backend/apps/seeker/` (`watch.html`, `reels.js`).
+
+## Open every screen (who uses what)
+
+| Who | Open | Sign in on a laptop |
 |---|---|---|
-| **Field team** (adds homes from To-Let boards; the phone app works offline) | http://localhost:8000/team/ | a staff account with the **Field team** role |
-| **Reviewer** (checks each home before seekers see it) | http://localhost:8000/review/ | a staff account with the **Reviewer** role (or Ops admin) |
-| **Ops admin** (the back office) | http://localhost:8000/admin/ | a staff account with the **Ops admin** role (or a superuser) |
-| **Seeker** (looking for a home) | search: http://localhost:8000/find/ → the list or the map → a home's page `/homes/<id>/` | nothing: open to everyone, no sign-in |
-| Is it up? | http://localhost:8000/healthz and http://localhost:8000/readyz | none |
-| Stored files (photos, videos) | http://localhost:9001/rustfs/console/ | `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` from your `.env` |
+| **Home seeker** | http://localhost:8000/ (Watch), `/find/` (search), `/homes/` (list), `/homes/map/`, `/saved/`, `/me/` | nothing to browse; the phone code only before an owner's number (shown on screen in demo mode) |
+| **Owner, tenant or neighbour** (posts a home with one video) | http://localhost:8000/post/ | the phone code (shown on screen in demo mode) |
+| **Owner** (our team calls them) | http://localhost:8000/list-your-home/ | none |
+| **The owner's WhatsApp** (demo mode only) | http://localhost:8000/demo/phone/ | none: a demo owner's phone |
+| **Field team** (adds homes from To-Let boards; works offline) | http://localhost:8000/team/ | `/demo/` → "Sign in as the field team" |
+| **Reviewer** (checks each home before seekers see it) | http://localhost:8000/review/ | `/demo/` → "Sign in as the reviewer" |
+| **Back office** (queues: reports, owners to call, homes to confirm; the pilot's numbers) | http://localhost:8000/admin/ | `/demo/` → "Sign in to the back office" |
+| Stored photos and videos | http://localhost:9001/rustfs/console/ | the dev-only storage keys in `docker-compose.yml` (or your `.env`'s) |
 
-**Staff accounts** live in your own dev database, so make them once per laptop. Quickest: one
-superuser opens all three staff screens.
+Real staff passwords exist only where demo mode is off (a production server): there `createsuperuser` makes the
+first account, which then adds the others in the back office (Users → Add user, a role group). Ten wrong
+passwords in a row lock a name for an hour on all three staff screens. Stop everything: `docker compose down`
+(keeps your data; add `-v` only to wipe it).
 
-```powershell
-cd C:\Tej\to-let
-docker compose exec web python manage.py createsuperuser
-```
+## Put it on a server
 
-To see exactly what one role sees: sign in to http://localhost:8000/admin/ as that superuser →
-**Users → Add user** → a name and a password → tick **Staff status** and one group (**Field team**,
-**Reviewer** or **Ops admin**) → **Save**. Keep the passwords in `secrets\` (git ignores that folder).
-Change one any time: `docker compose exec web python manage.py changepassword <name>`.
-
-- Ten wrong passwords in a row lock that name for an hour on all three staff pages (it ends by itself).
-- Stop everything: `docker compose down` (keeps your data).
+`scripts/deploy/README.md`: any Linux server with Docker, `python3 scripts/deploy/setup.py` (asks the domain
+and the mode, writes random secrets), then `docker compose -f scripts/deploy/compose.yml up -d --build --wait`.
+Caddy gets the HTTPS certificate by itself; a demo needs only the server's IP (`<ip>.sslip.io`).
 
 ### After pulling new code (every time)
 
 ```powershell
-python scripts/make_env.py --update        # adds any NEW settings to your .env (keeps your values)
+python scripts/make_env.py --update        # only if you keep your own .env: adds NEW settings (keeps your values)
 docker compose up -d --build --wait        # rebuilds and applies new database migrations
 docker compose exec web pytest             # everything should pass
 ```
@@ -128,6 +197,7 @@ PostgreSQL (`docs/adr/0008-background-jobs-outbox.md`):
 | Process media | every minute | clips → 720p, retries, abandoned uploads |
 | Send messages | every minute | the outbox: each message once, never between 9 pm and 8 am |
 | Freshness timers | every hour | 7 days without the owner's answer → "needs a fresh answer"; 21 days → stopped |
+| Posted homes | every minute | posts whose video is ready: photos from the video, the checks, shown or to a person; owners reminded once (2 days); unanswered shared homes closed (7 days) |
 | Clean-ups | 03:15–03:35 nightly | old login records, finished messages (90 days), finished job rows (7 days) |
 
 - Messages go through `apps/outbox` (WhatsApp/SMS later). In dev the console sender writes them to `docker compose logs worker` with the number masked; production refuses it until a real provider is set (`OUTBOX_SENDER_BACKEND`).
@@ -185,7 +255,6 @@ Give a teammate a role by ticking the group on their user page. Superusers can d
   - To redraw after a change (one-time venv; uses the Edge you have):
 
 ```powershell
-cd C:\Tej\to-let
 python -m venv .venv-design
 .venv-design\Scripts\python -m pip install playwright==1.64.1 pillow
 .venv-design\Scripts\python scripts\render_designs.py
@@ -208,7 +277,6 @@ python -m venv .venv-design
 - **The browser test** (Edge at phone size, faked location, a fake microphone, map tiles answered inside the browser, offline in the middle; temporary test DB + bucket, never `tolet`):
 
 ```powershell
-cd C:\Tej\to-let
 .venv-design\Scripts\python scripts\e2e_team_app.py
 .venv-design\Scripts\python scripts\e2e_team_app.py --shots   # + screenshots in docs\screens\p3-i10-team-app
 ```
@@ -224,23 +292,43 @@ cd C:\Tej\to-let
 - **The browser test** (Edge at phone size; 6 made-up homes with real photos, a video and a voice note in a temporary test DB + bucket, never `tolet`). Don't run it at the same time as pytest (both use pytest's temporary test database):
 
 ```powershell
-cd C:\Tej\to-let
 .venv-design\Scripts\python scripts\e2e_review.py
 .venv-design\Scripts\python scripts\e2e_review.py --shots   # + screenshots in docs\screens\p3-i11-review
 ```
 
-## The seeker website: search and a home's page (P4-I01, P4-I02)
+## Post a home (ADR-0011)
+
+Anyone signed in with the phone code can post a home from `/post/`: **I own it**, **I live there (moving
+out)** or **I saw a To-Let board**. The basics (place, size, rent or lease), then one video walking through the
+home (photos are cut from it) or 3+ photos, and for a neighbour the board's photo. Then:
+
+- **The owner's own home** goes through the automatic checks at once and is shown when nothing looks wrong.
+- **A shared home** (tenant, neighbour) waits for the owner's own yes: our WhatsApp question with three buttons,
+  or "YES <code>" written from the owner's own number (the code from any other number never counts). One
+  reminder after 2 days; closed after 7 without an answer. On a laptop, answer it on `/demo/phone/`.
+- **The checks** (`backend/apps/posting/checks.py`): a photo already on another home, the owner's number on
+  many homes, an unusual rent, a poster with strikes, the same home already open, a very short video, a blocked
+  number. Any of these sends the home to the reviewer with the reasons; none shows it at once.
+- **Strikes and rewards:** a home closed as fake gives strikes (2 = a person checks every post first, 3 = no
+  more posts); a shared home that goes live gives its poster 3 extra owner numbers. The back office's
+  **Posters** page can unblock a person (with a note, audited).
+
+The timer (`posting.timers`, every minute in the worker) moves sent posts on, reminds owners and closes the
+unanswered ones.
+
+## The seeker website: search, a home's page, the owner's number (P4-I01, P4-I02, P4-I04, P4-I14)
 
 **Search:** http://localhost:8000/find/ asks three things (rent or lease, how big, up to how much), then shows the homes that match at `/homes/` (a list) or `/homes/map/` (circles with counts, never the house); "More choices" adds deposit and who will live there. A search is a plain address (for example `/homes/?type=rent&bhk=2bhk&max=25000`), so it can be shared. With no match, the page offers the nearest searches that have homes.
 
 **A home:** the start page (http://localhost:8000/) also lists up to 5 homes seekers may see today; each opens `/homes/<id>/`. A home shows only while a reviewer has shown it, the owner's answer is under 7 days old and (for a broker) the fee is known; any other address gets the same "not shown now" page.
 - **What it is:** a page the server draws (`backend/apps/seeker/`, `docs/adr/0009-seeker-website.md`), with **no JavaScript**: the photos scroll by themselves, "What this means" opens in place, Help opens with `#help`. English and Kannada (the switch at the top is remembered).
 - **Words:** only from the copy deck, through `backend/apps/core/copy.generated.json`. After changing the deck: `python scripts/check_copy_deck.py --write`.
-- **Help's number:** `SEEKER_HELP_PHONE` in `.env` (else `TEAM_HELP_PHONE`; both empty = our hours only). Until the phone-code step (P4-I04), the report flow (P4-I08) and saving "Tell me when" (P4-I14) are built, Call, WhatsApp, Report and "Tell me when" open Help.
+- **Help's number:** `SEEKER_HELP_PHONE` in `.env` (else `TEAM_HELP_PHONE`; both empty = our hours only). Until the report flow (P4-I08) is built, Report opens Help.
+- **Call / WhatsApp (P4-I04):** the buttons open `/homes/<id>/contact/`: your mobile number → a 6-digit code by SMS → the owner's number with the safety line, Call now and a pre-typed WhatsApp message. On this laptop the code is not sent: read it with `docker compose logs web --tail 20` ("DEV ONLY - login code"). Only the channels the owner said yes to; at most `SEEKER_NUMBERS_PER_DAY` (10) different homes a day per person; every number seen is logged (back office → **Contact reveals**, and the audit log `contact.reveal`).
+- **"Tell me when one comes" (P4-I14):** on "No home matches right now" → your yes to a WhatsApp message (+ where you work, optional) → the same phone code → saved; `/my-searches/` lists them with **Stop**. Our team matches by hand: back office → **Saved searches** (ops admins), with how many shown homes match now.
 - **The browser test** (Edge at phone size; 4 made-up homes in a temporary test DB + bucket, never `tolet`; every search screen and a home's page in both languages; then Lighthouse through `npx`, so Node is needed). Don't run it at the same time as pytest:
 
 ```powershell
-cd C:\Tej\to-let
 .venv-design\Scripts\python scripts\e2e_seeker.py
 .venv-design\Scripts\python scripts\e2e_seeker.py --shots   # + screenshots in docs\screens\p4-seeker
 ```

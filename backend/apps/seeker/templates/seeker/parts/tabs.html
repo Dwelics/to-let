@@ -1,0 +1,4 @@
+{# The phone's bottom bar (ADR-0011): Watch · Search · Post · Saved · Me, on the website's main pages. A wide screen shows the same ways in the top bar instead. `tab` = this page's own. #}
+<nav class="tabs" aria-label="{{ nav.tabs }}" data-tabs>
+  {% for item in nav.tab_items %}<a class="tab{% if item.name == 'post' %} post{% endif %}" href="{{ item.href }}"{% if item.name == tab %} aria-current="page"{% endif %} data-tab="{{ item.name }}">{% if item.name == 'post' %}<span class="plus">{{ item.svg }}</span>{% else %}{{ item.svg }}{% endif %}<span>{{ item.words }}</span></a>{% endfor %}
+</nav>

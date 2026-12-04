@@ -1,0 +1,77 @@
+{% extends "seeker/base.html" %}
+{% block title %}{{ title }} · To-Let{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block screen_id %}DEMO-01{% endblock %}
+{% block content %}
+  <section class="try-hero">
+    {% if all_done %}{% include "seeker/parts/buddy.html" with say=hello mood="wow" size="big" %}{% else %}{% include "seeker/parts/buddy.html" with say=hello size="big" %}{% endif %}
+    <h1 class="title">{{ title }}</h1>
+    <p class="p lead">{{ lead }}</p>
+  </section>
+  {% if signed_in_as %}<div class="box trust">{{ icons.done }}<span>{{ signed_in_as }}</span></div>{% endif %}
+
+  {# The tour (ADR-0011 §4, apps/demo/tour.py): the whole story, the visitor's own home moving through it. One short line per step; only the step to do now says more and has the button. #}
+  <div class="tour-progress" data-tour-progress>
+    <div class="bars" aria-hidden="true">{% for s in steps %}<span class="{{ s.state }}"></span>{% endfor %}</div>
+    <p class="lbl">{% if all_done %}{{ done_words }}{% else %}{{ progress.words }}{% endif %}</p>
+  </div>
+  {% if all_done %}<div class="box trust tour-done" role="status" data-tour-done>{{ icons.done }}<span>{{ all_done_words }}</span></div>{% endif %}
+
+  <ol class="tour" data-tour>
+    {% for s in steps %}
+    <li class="tour-step {{ s.state }}" data-step="{{ s.key }}" data-state="{{ s.state }}"{% if s.state == "now" %} aria-current="step"{% endif %}>
+      <span class="tour-n" aria-hidden="true">{% if s.state == "done" %}{{ icons.check }}{% elif s.state == "now" %}{{ s.icon }}{% else %}{{ s.n }}{% endif %}</span>
+      <div class="tour-words">
+        <h2 class="tour-title">{{ s.title }}{% if s.state == "done" %} <span class="tour-tick">· {{ done_words }}</span>{% endif %}</h2>
+        {% if s.state == "now" %}<p class="p">{{ s.body }}</p>{% endif %}
+        {% if s.note %}<p class="box info">{{ icons.info }}<span>{{ s.note }}</span></p>{% endif %}
+        {% if s.state == "now" %}
+          {% if s.key == "review" %}
+            {% if key_needed %}
+              <div class="box warn">{{ icons.lock }}<div class="stack"><span class="strong">{{ key_title }}</span><span>{{ key_body }}</span></div></div>
+            {% else %}
+              <form method="post" action="{% url 'demo-sign-in' 'reviewer' %}">{% csrf_token %}{% if s.home %}<input type="hidden" name="home" value="{{ s.home }}">{% endif %}<button class="btn btn-primary" type="submit" data-tour-go="review">{{ icons.forward }}<span>{{ s.go }}</span></button></form>
+            {% endif %}
+          {% else %}
+            <a class="btn btn-primary" href="{{ s.href }}" data-tour-go="{{ s.key }}">{{ icons.forward }}<span>{{ s.go }}</span></a>
+          {% endif %}
+        {% elif s.state == "done" and s.href %}
+          <a class="btn-link" href="{{ s.href }}" data-tour-again="{{ s.key }}">{{ icons.again }}<span>{{ s.go }}</span></a>
+        {% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ol>
+  {% if started %}
+  <form method="post" action="{% url 'demo-tour-reset' %}" class="tour-again">{% csrf_token %}<button class="btn-link" type="submit" data-tour-reset>{{ icons.again }}<span>{{ again_words }}</span></button></form>
+  {% endif %}
+
+  <p class="fact muted demo-homes">{{ icons.info }}<span>{{ homes }}</span></p>
+
+  {# More to see: one tile per person, each one tap away. #}
+  <h2 class="block-title tour-more">{{ more_words }}</h2>
+  <ul class="more-grid" role="list">
+    {% for card in staff %}
+    <li>
+      {% if key_needed %}
+      <div class="more-tile locked">{{ icons.lock }}<span class="more-title">{{ card.title }}</span><span class="more-body">{{ key_title }}</span></div>
+      {% else %}
+      <form method="post" action="{% url 'demo-sign-in' card.role %}">{% csrf_token %}<button class="more-tile" type="submit" data-demo="{{ card.role }}" aria-label="{{ card.go }}"><span class="more-icon">{% if card.role == "field" %}{{ icons.photos }}{% elif card.role == "reviewer" %}{{ icons.done }}{% else %}{{ icons.list }}{% endif %}</span><span class="more-title">{{ card.title }}</span><span class="more-body">{{ card.body }}</span></button></form>
+      {% endif %}
+    </li>
+    {% endfor %}
+    <li><a class="more-tile" href="/demo/phone/" data-demo="phone"><span class="more-icon">{{ icons.phone }}</span><span class="more-title">{{ owner.phone }}</span><span class="more-body">{{ owner.body }}</span></a></li>
+  </ul>
+  <div class="links more-links">
+    <a class="btn-link" href="/post/" data-demo="post">{{ icons.add }}<span>{{ owner.post }}</span></a>
+    {% if owner.href %}<a class="btn-link" href="{{ owner.href }}" data-demo="owner">{{ icons.forward }}<span>{{ owner.go }}</span></a>{% endif %}
+  </div>
+
+  <p class="muted demo-how">{{ how }}</p>
+  {% if dev %}
+  <section class="demo-dev" aria-labelledby="demo-dev-title">
+    <h2 class="block-title" id="demo-dev-title">{{ dev_words.title }}</h2>
+    <div class="links"><a class="btn-link" href="/healthz">{{ icons.check }}<span>{{ dev_words.health }}</span></a></div>
+  </section>
+  {% endif %}
+{% endblock %}

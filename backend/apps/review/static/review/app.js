@@ -437,6 +437,12 @@ async function signedIn(me) {
   if (!storedLanguage() && me.language) applyLanguage(me.language);
   state.signin = {};
   await openQueue();
+  // Try To-Let's tour (demo mode): /review/#home=<id> opens the visitor's own home at once.
+  const wanted = /^#home=([a-z0-9]{6,20})$/.exec(location.hash);
+  if (wanted) {
+    history.replaceState(null, "", location.pathname + location.search);
+    if (state.queue?.homes?.some((home) => home.id === wanted[1])) await openHome(wanted[1]);
+  }
 }
 
 async function signOut() {

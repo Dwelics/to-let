@@ -1,0 +1,23 @@
+{% extends "seeker/base.html" %}
+{% block title %}{{ title }} · To-Let{% endblock %}
+{% block screen_id %}F2-info{% endblock %}
+{% block content %}
+  <h1 class="title">{{ title }}</h1>
+  {% if warning %}<div class="box warn" role="note">{{ icons.warn }}<span>{{ warning }}</span></div>{% endif %}
+  {% for s in sections %}
+  <section class="info-sec">
+    {% if s.title %}<h2 class="sec-title">{{ s.title }}</h2>{% endif %}
+    {% if s.bullets %}
+    <ul class="info-list">{% for line in s.lines %}<li>{{ line }}</li>{% endfor %}</ul>
+    {% else %}
+    {% for line in s.lines %}<p class="p">{{ line }}</p>{% endfor %}
+    {% endif %}
+  </section>
+  {% endfor %}
+  {% if show_help and help.tel %}
+  <div class="links">
+    <a class="btn btn-call" href="{{ help.tel }}">{{ icons.call }}<span>{{ help.call }}</span></a>
+    <a class="btn" href="{{ help.wa }}" rel="noopener noreferrer">{{ icons.chat }}<span>{{ help.whatsapp }}</span></a>
+  </div>
+  {% endif %}
+{% endblock %}

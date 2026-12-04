@@ -1,0 +1,71 @@
+{% load static %}<!doctype html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#05070e">
+<meta name="referrer" content="same-origin">
+<title>{{ title }} · To-Let</title>
+<link rel="icon" href="{% static 'team/icon-192.png' %}">
+<link rel="stylesheet" href="{% static 'seeker/watch.css' %}">
+{# The one script of this page (ADR-0010 D-53): without it, everything here still works. #}
+<script src="{% static 'seeker/reels.js' %}" defer></script>
+</head>
+{# Watch (ADR-0010 D-53): one home per screen; swipe up for the next. The same choices as the list. #}
+<body class="watch{% if demo_mode %} demo{% endif %}" data-screen="W-01">
+{% if demo_mode %}<a class="ribbon" href="/demo/" data-demo-ribbon>{{ demo_ribbon.words }} · <span class="go">{{ demo_ribbon.go }}</span></a>{% endif %}
+<header class="top">
+  <a class="pill" href="{{ pill_href }}">{{ icons.tune }}<span>{{ pill }}</span></a>
+  <a class="icon-btn" href="{{ saved_href }}" aria-label="{{ saved_nav }}">{{ icons.saved }}</a>
+  <a class="icon-btn" href="{{ list_href }}" aria-label="{{ list_words }}">{{ icons.list }}</a>
+  <a class="icon-btn lang" href="{{ switch_href }}" hreflang="{% if lang == 'en' %}kn{% else %}en{% endif %}" aria-label="{{ switch_words }}">{{ icons.translate }}</a>
+</header>
+<main class="feed" data-feed aria-label="{{ title }}">
+{% for r in reels %}
+  <section class="reel" id="h-{{ r.public_id }}" data-reel aria-label="{{ r.label }}">
+    {% if r.video %}
+    <video class="media" data-media src="{{ r.video.src }}" poster="{{ r.video.poster }}" controls controlslist="nodownload noremoteplayback" disableremoteplayback disablepictureinpicture muted loop playsinline preload="none" data-mb="{{ r.video.mb }}"></video>
+    {% elif r.slides %}
+    <div class="media slides n{{ r.slides|length }}" data-media>{% for src in r.slides %}<img src="{{ src }}" alt=""{% if not forloop.parentloop.first or not forloop.first %} loading="lazy" decoding="async"{% endif %}>{% endfor %}</div>
+    {% else %}
+    <div class="media empty" data-media></div>
+    {% endif %}
+    <div class="shade-top"></div><div class="shade-bottom"></div>
+    {% if forloop.first %}<p class="hint" aria-hidden="true">{{ icons.down }}<span class="phone-only">{{ hint }}</span><span class="wide-only">{{ hint_wide }}</span></p>{% endif %}
+    {% if r.video %}<button class="play-ask" type="button" data-play hidden>{{ icons.play }}<span data-pattern="{{ play_pattern }}">{{ play_pattern }}</span></button>{% endif %}
+    <nav class="rail" aria-label="{{ r.label }}">
+      <form method="post" action="{% url 'seeker-save' r.public_id %}" data-save>
+        {% csrf_token %}<input type="hidden" name="next" value="{{ here }}#h-{{ r.public_id }}">
+        <button class="rail-btn{% if r.saved %} on{% endif %}" type="submit" aria-pressed="{% if r.saved %}true{% else %}false{% endif %}" data-on="{{ saved_words }}" data-off="{{ save }}"><span class="dot"><span class="off-icon">{{ icons.save }}</span><span class="on-icon">{{ icons.saved }}</span></span><span data-words>{% if r.saved %}{{ saved_words }}{% else %}{{ save }}{% endif %}</span></button>
+      </form>
+      <a class="rail-btn" href="{{ r.share }}" rel="noopener noreferrer" data-share data-title="{{ r.share_title }}" data-url="{{ r.url }}"><span class="dot">{{ icons.share }}</span><span>{{ share }}</span></a>
+      <a class="rail-btn" href="{{ r.href }}"><span class="dot">{{ icons.details }}</span><span>{{ details }}</span></a>
+      {% if r.video %}<button class="rail-btn" type="button" data-sound aria-pressed="false" hidden><span class="dot">{{ icons.sound }}</span><span>{{ sound }}</span></button>{% endif %}
+    </nav>
+    <div class="info">
+      <div class="tags">{% if r.demo %}<span class="tag demo">{{ demo_tag }}</span>{% endif %}<span class="tag">{{ r.lister }}</span></div>
+      <a class="price" href="{{ r.href }}">{{ r.price.0 }}<b>{{ r.price.1 }}</b>{{ r.price.2 }}</a>
+      {% if r.price_more %}<p class="facts">{{ r.price_more }}</p>{% endif %}
+      <p class="facts">{{ r.facts }}</p>
+      <p class="move">{{ r.move_in.0 }}<b>{{ r.move_in.1 }}</b>{{ r.move_in.2 }}</p>
+      <p class="trust{% if r.trust_old %} old{% endif %}">{% if r.trust_old %}{{ icons.old }}{% else %}{{ icons.trust }}{% endif %}<span>{{ r.trust }}</span></p>
+      <a class="call {{ r.action.style }}" href="{{ r.action.href }}">{{ r.action.svg }}<span>{{ r.action.text }}</span></a>
+    </div>
+    {% if r.video %}<div class="progress" aria-hidden="true"><i data-progress></i></div>{% endif %}
+  </section>
+{% endfor %}
+  <section class="reel end" aria-label="{% if next_href %}{{ more_words }}{% else %}{{ end_title }}{% endif %}">
+    {% if next_href %}
+    <a class="btn primary" href="{{ next_href }}" data-next>{{ icons.down }}<span>{{ more_words }}</span></a>
+    {% else %}
+    <h2>{{ end_title }}</h2>
+    <p>{{ end_body }}</p>
+    <a class="btn primary" href="{{ alert_href }}">{{ icons.bell }}<span>{{ alert }}</span></a>
+    {% endif %}
+    <a class="btn ghost" href="{{ pill_href }}">{{ icons.edit }}<span>{{ change }}</span></a>
+    <a class="btn ghost" href="{{ list_href }}">{{ icons.list }}<span>{{ list_words }}</span></a>
+  </section>
+</main>
+{% include "seeker/parts/tabs.html" with tab="watch" %}
+</body>
+</html>

@@ -370,7 +370,9 @@ def test_each_copy_is_offered_with_its_real_width_so_a_phone_takes_the_small_one
 
     body = text(page(listing))
 
-    widths = [re.findall(r"(\d+)w", srcset) for srcset in re.findall(r'srcset="([^"]+)"', body)]
+    # Only the width after each address (a random media id in an address may hold "55w" too).
+    srcsets = re.findall(r'srcset="([^"]+)"', body)
+    widths = [re.findall(r"\s(\d+)w(?:,|$)", srcset) for srcset in srcsets]
     assert widths == [["720", "1600"], ["540", "1200"], ["600", "600"]]
     # The slot is the screen minus the page's 2rem margin, so a 360 px phone at 2x needs ~650 px.
     assert 'sizes="(min-width: 60rem) 39rem, calc(100vw - 2rem)"' in body
@@ -486,7 +488,7 @@ def test_the_page_runs_no_script_and_keeps_to_a_strict_policy(settings):
     assert rules["img-src"] == ["'self'", "https://media.example.test"]
     assert rules["media-src"] == ["https://media.example.test"]
     assert rules["frame-ancestors"] == ["'none'"]
-    assert rules["form-action"] == ["'none'"]
+    assert rules["form-action"] == ["'self'"]  # Save, to our own address (ADR-0010 D-54)
     assert "<script" not in text(response)
     assert "style=" not in text(response)
 
@@ -570,5 +572,8 @@ def test_robots_txt_keeps_search_engines_to_the_homes(settings):
     assert "Disallow: /team/" in body
     assert "Disallow: /review/" in body
     assert "Disallow: /api/" in body
-    assert "/homes/" not in body
+    # Homes may be read; only their phone-code steps may not (P4-I04).
+    assert [line for line in body.splitlines() if "/homes/" in line] == [
+        "Disallow: /homes/*/contact/"
+    ]
     assert "secret" not in body  # the back office's address stays unknown

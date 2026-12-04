@@ -186,6 +186,18 @@ class TestLoading:
         assert "Dry run: nothing was saved." in text
         assert "© OpenStreetMap contributors" in text
 
+    def test_if_empty_loads_only_into_an_empty_table(self):
+        out = StringIO()
+
+        call_command("load_localities", "--if-empty", stdout=out)
+        Locality.objects.filter(slug="hsr-layout").update(name="Changed by staff")
+        call_command("load_localities", "--if-empty", stdout=out)
+
+        assert "8 created" in out.getvalue()
+        assert "nothing to do (--if-empty)" in out.getvalue()
+        assert Locality.objects.count() == 8
+        assert Locality.objects.get(slug="hsr-layout").name == "Changed by staff"
+
     def test_the_command_refuses_a_bad_file_and_saves_nothing(self, tmp_path):
         bad = one_area(slug="Not A Slug")
 

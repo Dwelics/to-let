@@ -1,16 +1,87 @@
-/* The seeker website (ADR-0009): a home's page (P4-I01, F2-04/F2-05). Built on the team kit
- * (static/team/team.css: colours, sizes, buttons, boxes; simplicity standard §3); only what the
- * seeker pages add is here. Phone first; from 60rem wide the photos sit on the left and the
- * facts on the right. rem units, so the phone's font-size setting works. */
+/* The seeker website (ADR-0009). Built on the team kit (static/team/team.css: colours, sizes,
+ * buttons, boxes; simplicity standard §3); only what the seeker pages add is here.
+ *
+ * One page for every screen (ADR-0009 §2.11). The same HTML is drawn three ways:
+ * - a phone (the rules outside any @media): an app screen. The top bar and the main button
+ *   stay where they are, the content scrolls between them (the approved F2 designs);
+ * - 40rem to 60rem (a tablet): that same screen as a sheet in the middle of a tinted page;
+ * - from 60rem (a laptop): a web page. The page itself scrolls, the top bar stays at the top
+ *   with the links, the content sits on a 75rem grid in boxes side by side, and the page gets
+ *   a foot.
+ * rem units, so the device's font-size setting works. No script anywhere. */
+
+:root {
+  --page: #f3f5f9; /* behind the boxes on a wide screen */
+  --shadow: 0 1px 2px rgba(16, 24, 40, 0.06), 0 8px 24px rgba(16, 24, 40, 0.07);
+  --radius: 1rem;
+  --wide: 75rem;
+  /* The drawings of the area (ADR-0005: shapes and circles, never a pin). */
+  --map-bg: #e4ebe6;
+  --map-ink: #0b1d4a;
+  --map-halo: #ffffff;
+  --map-line: #44474e;
+  --map-part: #74777f;
+  --map-tint: rgba(11, 87, 208, 0.06);
+  --map-chosen: rgba(11, 87, 208, 0.16);
+  --map-spot: rgba(11, 87, 208, 0.22);
+  --map-spot-line: #0b57d0;
+  --map-home: rgba(179, 38, 30, 0.22);
+  --map-home-line: #b3261e;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #0a0c10;
+    --shadow: none; /* a dark page shows edges with lines, not shadows */
+    --map-bg: #1a2420;
+    --map-ink: #e8eefc;
+    --map-halo: #10151c;
+    --map-line: #c4c6d0;
+    --map-part: #8e9099;
+    --map-tint: rgba(168, 199, 250, 0.08);
+    --map-chosen: rgba(168, 199, 250, 0.22);
+    --map-spot: rgba(168, 199, 250, 0.28);
+    --map-spot-line: #a8c7fa;
+    --map-home: rgba(242, 184, 181, 0.26);
+    --map-home-line: #f2b8b5;
+  }
+}
 
 html, body { height: 100%; }
 .screen { height: 100dvh; }
-h1, h2 { margin: 0; }
+/* The scrolling column anchors what it hides (a chip's radio, a file input). Without this,
+ * tapping a chip low on a long form focuses its hidden input and scrolls the whole page,
+ * top bar and all, past the end of the form. */
+.content { position: relative; }
+h1, h2, h3 { margin: 0; }
+/* Nothing in the scrolling column is squeezed to fit the screen. Without this, a box that
+ * hides its overflow (a card, the photo strip) shrinks and its lower part is cut off. */
+.content > * { flex-shrink: 0; }
 .title { font-size: 1.625rem; font-weight: 700; line-height: var(--lh-head); }
 .fact-big { font-size: 1.875rem; font-weight: 700; line-height: var(--lh-head); }
 .money { display: flex; flex-direction: column; gap: 0.25rem; }
 .sec { display: flex; flex-direction: column; gap: 0.625rem; padding-top: 0.25rem; }
 .sec-title { font-size: 1.25rem; font-weight: 700; line-height: var(--lh-head); }
+/* Shown on a wide screen only: the links in the top bar, the page's foot, a second copy of
+ * the main button inside a box. Hidden here, so they are no targets on a phone. */
+.topnav, .site-foot, .wide-only { display: none; }
+
+/* ---- The top bar: our name leads to the search ---- */
+.topbar a { text-decoration: none; }
+.brand {
+  min-height: 3rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.5rem;
+  border-radius: 0.75rem;
+  color: var(--text);
+}
+.brand .wordmark { padding: 0; }
+.brand-mark { width: 1.75rem; height: 1.75rem; flex: none; }
+.brand-mark .tile { fill: var(--primary); }
+.brand-mark .roof { fill: var(--on-primary); }
+/* The narrowest phones keep the room for the language switch and Help. */
+@media (max-width: 22.4rem) { .brand-mark { display: none; } }
 
 /* ---- Photos: a strip that scrolls sideways by itself (no script) ---- */
 .gallery-block { display: flex; flex-direction: column; gap: 0.5rem; min-width: 0; }
@@ -35,9 +106,12 @@ h1, h2 { margin: 0; }
 .no-photo { height: 10rem; gap: 0.5rem; font-size: 1.125rem; }
 .video { margin: 0; display: flex; flex-direction: column; gap: 0.25rem; }
 /* "Video · 1:40" under the photos jumps to the video (a link: a full-size target, SC-11). */
-.video-link { min-height: 3rem; align-self: flex-start; color: var(--primary); font-weight: 600; }
+.video-link { min-height: 3rem; align-self: flex-start; color: var(--primary); font-weight: 600; text-decoration: none; }
 .video-link .ic { color: var(--primary); }
 .video video { width: 100%; max-height: 15rem; border-radius: 0.75rem; background: #1b1b1f; display: block; }
+
+/* ---- A home's page: the facts that decide, then the rest ---- */
+.summary, .details { display: flex; flex-direction: column; gap: 0.875rem; min-width: 0; }
 
 /* ---- "What this means" (D-08: the limits of the trust sentence) ---- */
 .explain { border-radius: 0.75rem; background: var(--surface); padding: 0 0.75rem; }
@@ -79,10 +153,10 @@ h1, h2 { margin: 0; }
 
 /* ---- The area: the layout, the sector and a ~360 m circle (never the house) ---- */
 .area { margin: 0; display: flex; flex-direction: column; gap: 0.25rem; }
-.area-map { width: 100%; height: auto; max-height: 16rem; border-radius: 0.75rem; background: #e4ebe6; display: block; }
-.area-map .outer { fill: rgba(11, 87, 208, 0.06); stroke: #44474e; stroke-width: 2; vector-effect: non-scaling-stroke; }
-.area-map .inner { fill: rgba(11, 87, 208, 0.12); stroke: #0b57d0; stroke-width: 2.5; vector-effect: non-scaling-stroke; }
-.area-map .spot { fill: rgba(179, 38, 30, 0.22); stroke: #b3261e; stroke-width: 2.5; vector-effect: non-scaling-stroke; }
+.area-map { width: 100%; height: auto; max-height: 16rem; border-radius: 0.75rem; background: var(--map-bg); color: var(--map-ink); display: block; }
+.area-map .outer { fill: var(--map-tint); stroke: var(--map-line); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.area-map .inner { fill: var(--map-chosen); stroke: var(--map-spot-line); stroke-width: 2.5; vector-effect: non-scaling-stroke; }
+.area-map .spot { fill: var(--map-home); stroke: var(--map-home-line); stroke-width: 2.5; vector-effect: non-scaling-stroke; }
 /* The OpenStreetMap credit (ODbL): small words, but a full-size target (SC-11). */
 .area-credit {
   align-self: flex-end;
@@ -95,29 +169,20 @@ h1, h2 { margin: 0; }
 }
 .report { align-self: flex-start; }
 
+/* ---- What is near a home: public places, about how far (OpenStreetMap, D-52) ---- */
+.near { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 0.75rem; padding: 0 0.75rem; }
+.near-row { display: flex; align-items: center; gap: 0.625rem; padding: 0.5rem 0; border-top: 1px solid var(--line); }
+.near-row:first-child { border-top: 0; }
+.near-row .ic { color: var(--muted); }
+.near-what { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.near-kind { font-size: 1rem; color: var(--muted); line-height: 1.4; }
+.near-name { font-size: 1.125rem; font-weight: 500; line-height: 1.4; overflow-wrap: anywhere; }
+.near-far { font-size: 1rem; color: var(--muted); line-height: 1.4; white-space: nowrap; }
+.more-area { align-self: flex-start; }
+
 /* ---- Help: a sheet that opens with the address #help (CSS only) ---- */
 .help-sheet { display: none; }
 .help-sheet:target { display: flex; }
-
-/* ---- Wide screens (laptops, tablets): photos left, facts right ---- */
-@media (min-width: 60rem) {
-  .screen { max-width: 72rem; }
-  .screen:not(.home-page) .content > * { width: 100%; max-width: 40rem; margin-left: auto; margin-right: auto; }
-  .home-page .content {
-    display: grid;
-    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-    column-gap: 2rem;
-    row-gap: 0.875rem;
-    align-content: start;
-    padding: 1.25rem 1.5rem;
-  }
-  .home-page .content > * { grid-column: 2; }
-  .home-page .content > .gallery-block { grid-column: 1; grid-row: 1 / span 40; position: sticky; top: 0; align-self: start; }
-  .slide img { height: 26rem; }
-  .video video { max-height: 22rem; }
-  .bottom { flex-direction: row; justify-content: flex-end; padding-left: 1.5rem; padding-right: 1.5rem; }
-  .bottom .btn { width: auto; min-width: 16rem; }
-}
 
 /* ==== Search (P4-I02, F2-01/F2-02/F2-03/F2-10) ==== */
 
@@ -135,13 +200,73 @@ fieldset.q > legend { padding: 0; margin-bottom: 0.5rem; }
 .find:has(#type-lease:checked) .budget[data-kind="rent"] { display: none; }
 .find:has(#type-rent:checked) .budget[data-kind="lease"] { display: none; }
 
+/* ---- The start (F2-01): the questions, then the area, how it works, what is around ---- */
+.hero, .hero-main { display: flex; flex-direction: column; gap: 0.875rem; min-width: 0; }
+.block { display: flex; flex-direction: column; gap: 0.75rem; padding-top: 0.5rem; }
+.block-title { font-size: 1.375rem; font-weight: 700; line-height: var(--lh-head); }
+.map-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; }
+.map-foot .area-credit { margin-left: auto; }
+.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.625rem; }
+.step {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.875rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+.step-icon {
+  flex: none;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--primary-weak);
+  color: var(--on-primary-weak);
+}
+.step-words { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
+.step-title { font-size: 1.1875rem; font-weight: 700; line-height: var(--lh-head); }
+.step .p { font-size: 1.0625rem; }
+/* The kinds of places around, each with how many the open map knows. */
+.tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.625rem; }
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-height: 3rem;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  text-decoration: none;
+}
+.tile .ic { width: 1.75rem; height: 1.75rem; color: var(--primary); }
+.tile-count { font-size: 1.5rem; font-weight: 700; line-height: 1.3; }
+.tile-name { font-size: 1.0625rem; line-height: var(--lh-head); overflow-wrap: anywhere; }
+.see-all { align-self: flex-start; }
+
 /* ---- Results ---- */
+.list-head { display: flex; flex-direction: column; gap: 0.625rem; min-width: 0; }
+.list-what { display: flex; flex-direction: column; gap: 0.5rem; min-width: 0; }
 .links { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
 a.chip { text-decoration: none; }
 .chip[aria-current="page"] { background: var(--primary-weak); border-color: var(--primary); color: var(--on-primary-weak); }
-.card { border: 1px solid var(--line); border-radius: 0.875rem; overflow: hidden; display: flex; flex-direction: column; }
-.card-photo { position: relative; height: 12rem; background: var(--placeholder); display: flex; align-items: center; justify-content: center; }
-.card-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cards { display: flex; flex-direction: column; gap: 0.875rem; }
+.card { border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; background: var(--bg); }
+.card-photo {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  min-height: 10rem;
+  background: var(--placeholder);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.card-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
 .card-count {
   position: absolute;
   left: 0.5rem;
@@ -157,18 +282,442 @@ a.chip { text-decoration: none; }
   line-height: 1.4;
 }
 .card-count .ic { color: #fff; }
-.card-body { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.75rem; }
+/* No photo may be shown: the words sit in the middle of the empty frame, not on a dark pill. */
+.card-photo.empty .card-count { position: static; flex-direction: column; background: none; color: var(--on-placeholder); font-size: 1.0625rem; }
+.card-photo.empty .card-count .ic { width: 2.5rem; height: 2.5rem; color: var(--on-placeholder); }
+.card-body { flex: 1; display: flex; flex-direction: column; gap: 0.5rem; padding: 0.875rem; }
+.card-go { margin-top: auto; }
 
-/* ---- The search map: the area's shapes, a circle with a count per cell (never a pin) ---- */
-.overview { margin: 0; display: flex; flex-direction: column; gap: 0.25rem; }
-.overview-map { width: 100%; height: auto; max-height: 28rem; border-radius: 0.75rem; background: #e4ebe6; display: block; }
-.overview-map .outer { fill: rgba(11, 87, 208, 0.05); stroke: #44474e; stroke-width: 2; vector-effect: non-scaling-stroke; }
-.overview-map .part { fill: none; stroke: #74777f; stroke-width: 1; vector-effect: non-scaling-stroke; }
-.overview-map .spot { fill: rgba(11, 87, 208, 0.22); stroke: #0b57d0; stroke-width: 2.5; vector-effect: non-scaling-stroke; }
-/* Dark words with a light halo: readable on any part of the drawing. */
-.overview-map .spot-label { fill: #0b1d4a; stroke: #ffffff; paint-order: stroke; stroke-linejoin: round; font-weight: 700; }
+/* ---- The drawings of the whole area: its parts, a circle with a count per cell ---- */
+.overview { margin: 0; display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
+.overview-map { width: 100%; height: auto; max-height: 28rem; border-radius: 0.75rem; background: var(--map-bg); color: var(--map-ink); display: block; }
+.overview-map .outer { fill: var(--map-tint); stroke: var(--map-line); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.overview-map .part { fill: none; stroke: var(--map-part); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.overview-map .chosen { fill: var(--map-chosen); stroke: var(--map-spot-line); stroke-width: 2.5; vector-effect: non-scaling-stroke; }
+.overview-map .part-label { fill: var(--map-line); font-weight: 700; }
+.overview-map .spot { fill: var(--map-spot); stroke: var(--map-spot-line); stroke-width: 2.5; vector-effect: non-scaling-stroke; }
+/* The count's words with a halo: readable on any part of the drawing. */
+.overview-map .spot-label { fill: var(--map-ink); stroke: var(--map-halo); paint-order: stroke; stroke-linejoin: round; font-weight: 700; }
 .overview-map a:focus-visible .spot { stroke-width: 6; }
+.split, .split-side { display: flex; flex-direction: column; gap: 0.875rem; min-width: 0; }
+
+/* ---- Around the area: the kinds of places and their names (OpenStreetMap, D-52) ---- */
+.kinds { display: flex; flex-direction: column; gap: 0.75rem; }
+.kind {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  padding: 0.875rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+  scroll-margin-top: 5rem;
+}
+.kind-head { display: flex; align-items: center; gap: 0.625rem; }
+.kind-head .ic { width: 1.75rem; height: 1.75rem; color: var(--primary); }
+.kind-title { flex: 1; min-width: 0; font-size: 1.1875rem; font-weight: 700; line-height: var(--lh-head); }
+.kind-count { padding: 0.125rem 0.625rem; border-radius: 1rem; background: var(--primary-weak); color: var(--on-primary-weak); font-size: 1.0625rem; font-weight: 700; line-height: 1.5; }
+.names { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.375rem; }
+.names li { padding: 0.25rem 0.625rem; border-radius: 0.625rem; background: var(--surface); font-size: 1.0625rem; line-height: 1.4; overflow-wrap: anywhere; }
+.kind .more { background: none; padding: 0; }
+.kind .more[open] { padding-bottom: 0; }
+.kind .more .names { margin-top: 0.25rem; }
 
 /* ---- No match ---- */
 .big-icon { display: flex; justify-content: center; }
 .big-icon .ic { width: 4.5rem; height: 4.5rem; color: var(--text); }
+
+/* ==== The phone code -> the owner's number (P4-I04, F2-06…F2-09); "Tell me when" (P4-I14) ==== */
+.field .ic { color: var(--muted); }
+/* One box for the 6 digits, drawn big and spaced like the design's boxes. */
+.code-field input {
+  font-size: 1.875rem;
+  font-weight: 700;
+  letter-spacing: 0.5em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.number { display: flex; flex-direction: column; gap: 0.5rem; }
+.number .fact-big { margin: 0; font-size: 2.25rem; letter-spacing: 0.02em; }
+/* "By continuing, you agree…": quiet words, but a full-size target (SC-11). */
+.agree { justify-content: flex-start; text-align: left; color: var(--muted); font-weight: 400; font-size: 1rem; line-height: var(--lh-body); }
+/* The seeker's yes as a wide chip: a box to tick, never ticked for them. */
+.yes-chip { width: 100%; border-radius: 0.875rem; min-height: 3.25rem; padding: 0.5rem 0.875rem; align-items: flex-start; line-height: var(--lh-body); }
+.yes-chip.missing { border-color: var(--danger); }
+.chip .untick { display: inline-flex; color: var(--muted); }
+.chip-input:checked + .chip .untick { display: none; }
+.wish .card-body form { align-self: flex-start; }
+
+/* ==== A tablet: the phone's screen as a sheet in the middle of a tinted page ==== */
+@media (min-width: 40.0625rem) {
+  body { background: var(--page); }
+  .screen { background: var(--bg); box-shadow: var(--shadow); }
+}
+
+/* ==== A laptop: a web page ==== */
+@media (min-width: 60rem) {
+  /* The page itself scrolls; its foot stays at the bottom of a short page. */
+  html, body { height: auto; }
+  body { min-height: 100dvh; display: flex; flex-direction: column; }
+  .screen { flex: 1 0 auto; width: 100%; max-width: none; height: auto; margin: 0; background: transparent; box-shadow: none; }
+  .wide-only { display: block; }
+
+  /* The top bar stays; its ends line up with the content's 75rem grid. */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    min-height: 4rem;
+    gap: 0.25rem;
+    padding: 0.375rem max(1rem, calc((100% - var(--wide)) / 2 + 1rem));
+    background: var(--bg);
+    border-bottom: 1px solid var(--line);
+  }
+  .topnav { display: flex; gap: 0.25rem; margin-right: 1rem; }
+  .brand .wordmark { font-size: 1.375rem; }
+  .content {
+    flex: 1 0 auto;
+    overflow: visible;
+    width: 100%;
+    max-width: var(--wide);
+    margin: 0 auto;
+    padding: 2rem 1.5rem 3.5rem;
+    gap: 1.5rem;
+  }
+  .title { font-size: 2rem; }
+  .block { gap: 1rem; padding-top: 0; }
+  .block-title { font-size: 1.625rem; }
+
+  /* Help: a box in the middle, not a sheet from the bottom. */
+  .sheet-back { align-items: center; }
+  .sheet { max-width: 28rem; border-radius: var(--radius); padding: 1.5rem; box-shadow: var(--shadow); }
+
+  /* ---- The start: the questions in a box beside the area's drawing ---- */
+  .find-page .content { gap: 3rem; padding-top: 2.5rem; }
+  .hero { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 2rem; align-items: start; }
+  .hero-main { gap: 1.25rem; }
+  .hero .title { font-size: 2.5rem; letter-spacing: -0.01em; }
+  .find-page .find, .hero-map {
+    padding: 1.5rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--bg);
+    box-shadow: var(--shadow);
+  }
+  .find-page .find { gap: 1.25rem; }
+  .find-page .bottom { display: none; } /* the button is in the box of questions */
+  .hero-map { gap: 0.5rem; }
+  .hero-map .overview-map { max-height: 24rem; }
+  .steps { flex-direction: row; gap: 1.25rem; }
+  .step { flex: 1; flex-direction: column; gap: 1rem; padding: 1.5rem; box-shadow: var(--shadow); }
+  .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.25rem; }
+  .tile { padding: 1.25rem; gap: 0.25rem; box-shadow: var(--shadow); }
+  .tile-count { font-size: 1.875rem; }
+
+  /* ---- The results: what was asked in one bar, the homes side by side ---- */
+  .list-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem 2rem; align-items: center; }
+  .list-head .list-what { grid-column: 1; grid-row: 1; }
+  .list-head .chips, .list-head .homes-go { grid-column: 2; grid-row: 1; }
+  .list-head .links { grid-column: 1; grid-row: 2; }
+  .list-head .promise { grid-column: 2; grid-row: 2; }
+  .list-head .chips, .list-head .promise, .list-head .homes-go { justify-self: end; }
+  .list-head .promise { max-width: 30rem; }
+  .homes-go { width: auto; min-width: 16rem; padding-left: 1.5rem; padding-right: 1.5rem; }
+  .order { margin-bottom: -0.75rem; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(21rem, 1fr)); gap: 1.5rem; }
+  .card { box-shadow: var(--shadow); }
+  .card-body { padding: 1.125rem; }
+  .more-homes { align-self: center; width: auto; min-width: 18rem; }
+
+  /* ---- The map and the area page: the drawing stays in view beside the list ---- */
+  .split { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 2rem; align-items: start; }
+  .map-page .split { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+  .split-map {
+    position: sticky;
+    top: 5.5rem;
+    padding: 1rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--bg);
+    box-shadow: var(--shadow);
+  }
+  .overview-map { max-height: 34rem; }
+  .split-side { gap: 1rem; }
+  .kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: start; }
+  .kind { padding: 1.125rem; box-shadow: var(--shadow); }
+
+  /* ---- A home's page: photos and details on the left, the facts in a box that stays ---- */
+  .home-page .content {
+    display: grid;
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    gap: 1.5rem 2rem;
+    align-items: start;
+  }
+  .home-page .gallery-block { grid-column: 1; grid-row: 1; }
+  .home-page .summary {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    position: sticky;
+    top: 5.5rem;
+    max-height: calc(100dvh - 7rem);
+    overflow-y: auto;
+    padding: 1.5rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--bg);
+    box-shadow: var(--shadow);
+  }
+  .home-page .details {
+    grid-column: 1;
+    grid-row: 2;
+    gap: 1.25rem;
+    padding: 1.5rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--bg);
+  }
+  .home-page .details .sec + .sec { padding-top: 1.25rem; border-top: 1px solid var(--line); }
+  .home-page .bottom { display: none; } /* the buttons are in the box of facts */
+  .summary .fact-big { font-size: 2.25rem; }
+  .summary .actions { display: flex; flex-direction: column; gap: 0.625rem; margin-top: 0.25rem; }
+  /* Every photo at once: the first one big, the rest two in a row. */
+  .gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; overflow: visible; scroll-snap-type: none; border-radius: 0; }
+  .slide:first-child, .slide:last-child:nth-child(even) { grid-column: 1 / -1; }
+  .slide img { height: auto; aspect-ratio: 4 / 3; border-radius: var(--radius); }
+  .slide:first-child img, .slide:last-child:nth-child(even) img { aspect-ratio: 16 / 10; }
+  .no-photo { height: 18rem; border-radius: var(--radius); }
+  .video video { max-height: 24rem; }
+  .area-map { max-height: 22rem; }
+
+  /* ---- A step of a flow, a message: one box in the middle ---- */
+  .narrow .content {
+    flex: none;
+    max-width: 34rem;
+    margin-top: 3rem;
+    padding: 2rem 2rem 1rem;
+    gap: 1rem;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-bottom: 0;
+    border-radius: var(--radius) var(--radius) 0 0;
+  }
+  .narrow .bottom {
+    width: 100%;
+    max-width: 34rem;
+    margin: 0 auto 3rem;
+    padding: 0.5rem 2rem 2rem;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-top: 0;
+    border-radius: 0 0 var(--radius) var(--radius);
+  }
+  .narrow .title { font-size: 1.75rem; }
+
+  /* ---- The page's foot ---- */
+  .site-foot { display: block; background: var(--bg); border-top: 1px solid var(--line); font-size: 1.0625rem; line-height: var(--lh-body); }
+  .site-foot:lang(kn) { --lh-body: 1.7; --lh-head: 1.45; }
+  .site-foot-in {
+    max-width: var(--wide);
+    margin: 0 auto;
+    padding: 2rem 1.5rem;
+    display: grid;
+    grid-template-columns: minmax(0, 6fr) minmax(0, 3fr) auto;
+    gap: 1rem 3rem;
+    align-items: start;
+  }
+  .foot-about { display: flex; flex-direction: column; gap: 0.5rem; max-width: 34rem; }
+  .foot-about .wordmark { padding: 0; }
+  .foot-links { display: flex; flex-direction: column; align-items: flex-start; }
+  .foot-links .btn-link { justify-content: flex-start; }
+  .foot-credit { min-height: 3rem; display: inline-flex; align-items: center; color: var(--muted); font-size: 1rem; }
+}
+
+/* A mouse shows what can be clicked. */
+@media (hover: hover) {
+  .btn:hover { filter: brightness(0.94); }
+  .tb-btn:hover, .brand:hover { background: var(--surface); }
+  .topbar .tb-btn:hover, .topbar .brand:hover { background: var(--line); }
+  .btn-link:hover, .video-link:hover { text-decoration: underline; }
+  .chip:hover, .tile:hover { border-color: var(--primary); }
+}
+@media (hover: hover) and (min-width: 60rem) {
+  .topbar .tb-btn:hover, .topbar .brand:hover { background: var(--surface); }
+}
+
+/* --- Demo mode (ADR-0010 D-55): the ribbon, the "Try To-Let" page, the code on screen ---- */
+.demo-ribbon {
+  background: #ffd666;
+  color: #3e2e00;
+  text-align: center;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  padding: 0.25rem 0.75rem;
+}
+/* On a phone the screen is one screen tall: with the ribbon above it, the screen takes what
+ * is left, or its bottom bar (the main button, the tabs) is pushed past the phone's edge.
+ * A laptop's page scrolls by itself (below). */
+@media (max-width: 59.9375rem) {
+  body:has(> .demo-ribbon) { display: flex; flex-direction: column; height: 100dvh; }
+  body:has(> .demo-ribbon) > .screen { flex: 1 1 auto; min-height: 0; height: auto; width: 100%; }
+}
+/* The ribbon is the way back to Try To-Let from every page (and says the tour's step). */
+a.demo-ribbon { display: block; text-decoration: none; }
+a.demo-ribbon .go { text-decoration: underline; text-underline-offset: 0.15em; }
+/* Demo-only helpers (a sample home, video, board): marked, so nobody takes them for the app's. */
+.demo-btn { border: 2px dashed #b58b00; background: #fff8e1; color: #3e2e00; }
+.demo-media { display: flex; flex-direction: column; gap: 0.5rem; }
+.demo-media form { margin: 0; }
+
+/* Try To-Let's tour (ADR-0011 §4): five numbered steps, the one to do now open. */
+.tour-progress { display: flex; flex-direction: column; gap: 0.375rem; }
+.tour-progress .bars { display: flex; gap: 0.375rem; }
+.tour-progress .bars span { flex: 1; height: 0.4375rem; border-radius: 0.25rem; background: var(--line); }
+.tour-progress .bars span.done { background: var(--primary); }
+.tour-progress .bars span.now { background: var(--primary-weak); box-shadow: inset 0 0 0 2px var(--primary); }
+.tour-progress .lbl { margin: 0; color: var(--muted); font-size: 0.9375rem; }
+.tour { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.75rem; }
+.tour-step {
+  display: flex;
+  gap: 0.875rem;
+  align-items: flex-start;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--bg);
+}
+.tour-step.now { border: 2px solid var(--primary); box-shadow: 0 2px 10px rgba(11, 87, 208, 0.12); }
+.tour-step.later { background: var(--surface); }
+.tour-step.later .tour-title, .tour-step.later .p { color: var(--muted); }
+.tour-n {
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  background: var(--surface);
+  color: var(--muted);
+  border: 1px solid var(--line);
+}
+.tour-step.now .tour-n { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+.tour-step.done .tour-n { background: var(--success-weak); color: var(--on-success-weak); border-color: transparent; }
+.tour-words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.tour-words .p { margin: 0; }
+.tour-words form { margin: 0; }
+.tour-title { font-size: 1.1875rem; font-weight: 700; line-height: var(--lh-head); }
+.tour-tick { color: var(--muted); font-weight: 500; font-size: 1rem; }
+.tour-again { margin: 0; }
+.tour-more { margin-top: 0.75rem; }
+.demo-cards { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.75rem; }
+@media (min-width: 40rem) { .demo-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.demo-card {
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  background: var(--bg);
+}
+.demo-card form { margin-top: auto; display: flex; }
+.demo-card form .btn, .demo-card > .btn { margin-top: auto; flex: 1; }
+.demo-card-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 1.25rem;
+  line-height: var(--lh-head);
+  margin: 0;
+}
+.demo-card-title svg { color: var(--primary); flex: none; }
+.demo-seeker { border-color: var(--primary); background: var(--primary-weak); color: var(--on-primary-weak); }
+.demo-how { margin-top: 0.75rem; }
+.demo-dev { margin-top: 1rem; }
+.demo-code { font-size: 1.375rem; letter-spacing: 0.08em; }
+
+/* Watch and the saved homes (ADR-0010 D-53, D-54). */
+.topbar .wordmark { white-space: nowrap; }
+.card-link { color: inherit; text-decoration: none; }
+.card-link:hover { text-decoration: underline; }
+.save-share { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
+.save-share form { margin: 0; }
+.gone-card .card-body { gap: 0.25rem; }
+/* A narrow phone: the Saved button keeps its heart, its word stays for screen readers only. */
+@media (max-width: 26rem) {
+  [data-saved-nav] span {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+}
+/* The smallest phones (320 px): the top bar's buttons sit a little closer, so Back, Saved, the
+ * other language and Help fit in Kannada too (SC-10: no sideways scrolling). */
+@media (max-width: 22.4375rem) {
+  .topbar .tb-btn { padding: 0 0.375rem; }
+}
+
+/* The pages trust needs and the account (P4-I12). */
+.info-sec { display: flex; flex-direction: column; gap: 0.5rem; }
+.info-list { margin: 0; padding-left: 1.25rem; display: flex; flex-direction: column; gap: 0.5rem; font-size: 1.0625rem; line-height: var(--lh-body); }
+.help-links { display: flex; flex-direction: column; align-items: flex-start; gap: 0.125rem; }
+
+/* What happened? (P4-I05) */
+.called { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.75rem 0; border-bottom: 1px solid var(--line); }
+.answers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+.answers form { margin: 0; display: flex; }
+.answers .btn { flex: 1; }
+.followup { text-decoration: none; margin-bottom: 0.75rem; }
+/* ---- The phone's bottom bar (ADR-0011): Watch · Search · Post · Saved · Me ----
+   On the website's main pages, like a phone app. The + in the middle puts a home on To-Let.
+   A wide screen shows the same ways in its top bar instead, with "Post a home" as a button. */
+.bottom:empty { display: none; }
+.tabs {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: stretch;
+  padding: 0.25rem 0.25rem max(0.25rem, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+}
+.tab {
+  min-height: 3.5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.125rem;
+  border-radius: 0.75rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+}
+.tab span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.tab .ic { width: 1.625rem; height: 1.625rem; }
+.tab[aria-current="page"] { color: var(--primary); font-weight: 700; }
+.tab:focus-visible { outline: 3px solid var(--primary); outline-offset: -3px; }
+.tab.post .plus {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 3.25rem;
+  height: 2.25rem;
+  border-radius: 0.875rem;
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.tab.post .plus .ic { width: 1.75rem; height: 1.75rem; }
+.tab.post[aria-current="page"] .plus { box-shadow: 0 0 0 3px var(--primary-weak); }
+.post-cta { background: var(--primary); color: var(--on-primary) !important; padding: 0 0.875rem; }
+.post-cta .ic { color: var(--on-primary); }
+@media (min-width: 60rem) {
+  .tabs { display: none; }
+}
+@media (hover: hover) {
+  .tab:hover { color: var(--primary); }
+  .topbar .post-cta:hover { background: var(--primary); filter: brightness(1.1); }
+}

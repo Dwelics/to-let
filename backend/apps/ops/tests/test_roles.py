@@ -39,7 +39,9 @@ def test_the_roles_sync_at_the_last_app_that_migrate_tells(monkeypatch):
 
     from apps.ops.apps import last_app_with_models
 
-    assert last_app_with_models().label == "outbox"  # apps.seeker (last) has no models
+    # Since ADR-0011 the last app with models is apps.posting; the rule still holds if it
+    # loses them.
+    assert last_app_with_models().label == "posting"
     Group.objects.filter(name__in=ROLES).delete()
 
     call_command("migrate", verbosity=0)  # nothing to apply: only the signals run
