@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from django.contrib import admin
+from django.core.exceptions import PermissionDenied
+from django.template.response import TemplateResponse
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import format_html
@@ -11,7 +13,8 @@ from django.utils.timesince import timesince
 from apps.core.models import AuditLog
 from apps.listings.models import Listing, ListingType, PublicationState
 from apps.media.completeness import missing_media
-from apps.ops.models import ReviewQueueListing, VerificationRecord
+from apps.ops.models import PilotNumbers, ReviewQueueListing, VerificationRecord
+from apps.ops.numbers import pilot_numbers
 
 WAITING_STATES = (PublicationState.SUBMITTED, PublicationState.IN_REVIEW)
 
@@ -129,3 +132,23 @@ class AuditLogAdmin(admin.ModelAdmin):
     @admin.display(description="Details")
     def details(self, obj: AuditLog) -> str:
         return "; ".join(f"{key}: {value}" for key, value in obj.changes.items()) or "-"
+
+
+@admin.register(PilotNumbers)
+class PilotNumbersAdmin(admin.ModelAdmin):
+    """The pilot's numbers (P4-I10): one page, counted from the database (apps/ops/numbers.py)."""
+
+    def has_add_permission(self, request) -> bool:
+        return False
+
+    def has_change_permission(self, request, obj=None) -> bool:
+        return False
+
+    def has_delete_permission(self, request, obj=None) -> bool:
+        return False
+
+    def changelist_view(self, request, extra_context=None):
+        if not self.has_view_permission(request):
+            raise PermissionDenied
+        context = {**self.admin_site.each_context(request), "n": pilot_numbers()}
+        return TemplateResponse(request, "admin/ops/pilot_numbers.html", context)

@@ -99,6 +99,8 @@ _OPS_ADMIN = (
         # Reports about homes (P4-I08): the queue, and closing a report.
         "inbox.view_report",
         "inbox.change_report",
+        # The pilot's numbers (P4-I10).
+        "ops.view_pilotnumbers",
     }
 )
 

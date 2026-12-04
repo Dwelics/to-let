@@ -102,3 +102,13 @@ class ReviewQueueListing(Listing):
         proxy = True
         verbose_name = "listing waiting for review"
         verbose_name_plural = "review queue"
+
+
+class PilotNumbers(Listing):
+    """The pilot's numbers page in the console (P4-I10, plan M12; apps/ops/numbers.py). A proxy
+    with no rows of its own: its "list" page draws the numbers."""
+
+    class Meta:
+        proxy = True
+        verbose_name = "pilot numbers"
+        verbose_name_plural = "pilot numbers"

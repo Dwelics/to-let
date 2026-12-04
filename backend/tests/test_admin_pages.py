@@ -11,7 +11,7 @@ from apps.listings import lifecycle
 from apps.listings.models import AvailabilityState, ConfirmationSource, Lister
 from apps.listings.tests.factories import make_lister, make_listing
 from apps.media.tests.factories import make_media
-from apps.ops.models import ReviewQueueListing, VerificationRecord
+from apps.ops.models import PilotNumbers, ReviewQueueListing, VerificationRecord
 from apps.outbox.models import OutboxMessage
 from apps.privacy.models import ConsentMethod, ConsentPurpose, ConsentRecord
 from apps.seeker.models import ContactReveal, SavedSearch
@@ -55,6 +55,7 @@ def test_list_and_add_pages_open(admin_client, listing, model):
         Report,
         OwnerLead,
         HomeToConfirm,
+        PilotNumbers,
     )
     expected = 403 if model in read_only else 200
     assert admin_client.get(admin_url(model, "add")).status_code == expected
