@@ -9,6 +9,7 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.utils import timezone
 
+from apps.capture import service as capture_service
 from apps.demo import seed
 from apps.listings.models import Listing, PublicationState, Source
 from apps.media.models import ListingMedia, MediaKind, MediaStatus
@@ -31,6 +32,9 @@ def test_seeding_makes_shown_demo_homes_through_the_real_steps(settings, media_b
 
     assert len(result.made) == 2
     assert queued == [listing.pk for listing in result.made]
+    # The demo field team's app lists them (it shows homes made with the phone's draft id).
+    team_list = capture_service.my_drafts(result.made[0].created_by)
+    assert {listing.pk for listing in team_list} == {listing.pk for listing in result.made}
     for n, listing in enumerate(result.made, start=1):
         listing.refresh_from_db()
         assert listing.source == Source.DEMO

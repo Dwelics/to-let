@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import random
 import tempfile
+import uuid
 from dataclasses import dataclass, field
 from datetime import timedelta
 from io import BytesIO
@@ -212,6 +213,7 @@ def _make_home(n: int, spec: DemoHome, area: Locality, team: User, reviewer: Use
             lister=lister,
             lister_role=spec.lister_role,
             created_by=team,
+            client_ref=uuid.uuid4(),  # as the team app makes it: so it lists the home
             source=Source.DEMO,
             board_spotted_on=timezone.localdate() - timedelta(days=rng.randint(2, 9)),
             listing_type="lease" if lease else "rent",
