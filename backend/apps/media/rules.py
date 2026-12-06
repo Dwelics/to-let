@@ -62,7 +62,7 @@ VIDEO_CRF = 24  # [E] quality target; the max rate below caps busy scenes
 VIDEO_MAX_RATE = "2500k"
 VIDEO_BUFFER_SIZE = "5000k"
 VIDEO_MAX_FPS = 30
-VIDEO_PRESET = "veryfast"  # laptop CPUs; slower presets save ~10-20% size
+VIDEO_PRESET = "superfast"  # a posted home ready in seconds (D-68); ~15% bigger than veryfast
 
 # --- Quality signals: flags for the reviewer, never an automatic rejection (plan §9.4) ------
 QUALITY_LONG_SIDE = 640  # scores are measured on a copy this big, so they don't depend on size

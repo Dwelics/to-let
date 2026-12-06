@@ -16,6 +16,7 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
 from apps.demo import seed
+from apps.listings.models import Locality
 
 
 class Command(BaseCommand):
@@ -74,6 +75,9 @@ class Command(BaseCommand):
             return
         if options["if_empty"] and seed.demo_homes().exists():
             self._sample(options)
+            # A demo made before Bengaluru's areas and the eye (D-68) gets them once.
+            self._city(options)
+            seed.sample_views()
             self.stdout.write("Demo homes are there already: nothing to do.")
             return
         count = max(0, min(options["count"], len(seed.HOMES)))
@@ -88,11 +92,24 @@ class Command(BaseCommand):
         posted = []
         if count == len(seed.HOMES):  # the whole demo: also the homes posted on the website
             posted = seed.seed_posts(with_clips=options["with_clips"], defer_clips=defer)
+            self._city(options)
         self.stdout.write(
             f"Made {len(result.made)} demo home(s)"
             + (f" and {len(posted)} posted on the website" if posted else "")
             + (f"; {waiting} video(s) are being drawn in the background." if waiting else ".")
         )
+
+    def _city(self, options) -> None:
+        """The homes across Bengaluru (D-68): now with --with-clips, else by the worker (the
+        site starts at once). Only once Bengaluru's areas are loaded."""
+        if not Locality.objects.filter(kind="suburb", boundary__isnull=True).exists():
+            return
+        if options["with_clips"]:
+            seed.seed_city(with_clips=True)
+            return
+        from apps.demo.tasks import queue_city  # the jobs app is loaded by now
+
+        queue_city()
 
     def _sample(self, options) -> None:
         """Post a home's sample walkthrough (ADR-0011 §4): drawn now, or by a job."""

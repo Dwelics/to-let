@@ -29,7 +29,7 @@ from django.views.decorators.http import require_safe
 from apps.core.icons import svg
 from apps.core.words import DEFAULT_LANGUAGE, LANGUAGES, t
 from apps.listings.models import Bhk, Listing, ListingType, Locality, TenantType
-from apps.seeker import around
+from apps.seeker import around, seen
 from apps.seeker import search as finder
 from apps.seeker.area_map import draw_overview
 from apps.seeker.page import home_page, share_href, share_title
@@ -37,6 +37,11 @@ from apps.seeker.saved import saved_ids
 
 LANG_COOKIE = "lang"
 LANG_COOKIE_AGE = 365 * 24 * 3600
+# Day or night (D-68): `?theme=light` / `?theme=dark` (the top bar's sun or moon) is kept in a
+# cookie like the language, and the server writes it on <html>, so a page never flashes.
+THEME_COOKIE = "theme"
+THEMES = ("dark", "light")
+DEFAULT_THEME = "dark"
 OSM_COPYRIGHT = "https://www.openstreetmap.org/copyright"
 
 
@@ -85,6 +90,14 @@ def choose_language(request: HttpRequest) -> tuple[str, bool]:
     return DEFAULT_LANGUAGE, False
 
 
+def choose_theme(request: HttpRequest) -> str:
+    asked = request.GET.get("theme")
+    if asked in THEMES:
+        return asked
+    remembered = request.COOKIES.get(THEME_COOKIE)
+    return remembered if remembered in THEMES else DEFAULT_THEME
+
+
 def help_links(lang: str) -> dict:
     """The Help sheet: our number for a call and WhatsApp (when set), and our hours."""
     phone = settings.SEEKER_HELP_PHONE
@@ -122,6 +135,15 @@ def _finish(
         # Fresh every time: a home leaves the moment its owner's answer is too old or rented.
         response["Cache-Control"] = "no-cache"
     patch_vary_headers(response, ("Cookie", "Accept-Language"))
+    if request.GET.get("theme") in THEMES:
+        response.set_cookie(
+            THEME_COOKIE,
+            request.GET["theme"],
+            max_age=LANG_COOKIE_AGE,
+            samesite="Lax",
+            secure=request.is_secure(),
+            httponly=True,
+        )
     if chosen:
         response.set_cookie(
             LANG_COOKIE,
@@ -184,10 +206,22 @@ def common_words(request: HttpRequest, lang: str) -> dict:
     # The switch keeps the search's choices (P4-I02): the same address in the other language.
     kept = request.GET.copy()
     kept["lang"] = other
+    kept.pop("theme", None)
+    theme = choose_theme(request)
+    other_theme = "light" if theme == "dark" else "dark"
+    for_theme = request.GET.copy()
+    for_theme.pop("lang", None)
+    for_theme["theme"] = other_theme
     return {
         "lang": lang,
         "switch_href": f"{request.path}?{kept.urlencode()}",
         "switch_words": t("common.lang_switch", lang),
+        "theme": theme,
+        "theme_switch": {
+            "href": f"{request.path}?{for_theme.urlencode()}",
+            "words": t(f"common.theme.{other_theme}", lang),
+            "icon": svg("wb_sunny" if other_theme == "light" else "nights_stay"),
+        },
         "help_words": t("common.help", lang),
         "help": help_links(lang),
         # "What happened?" a day after a call (P4-I05): a box on the signed-in seeker's pages.
@@ -201,6 +235,7 @@ def common_words(request: HttpRequest, lang: str) -> dict:
             "saved": t("seeker.nav.saved", lang),
             "find": t("seeker.nav.find", lang),
             "around": t("seeker.nav.around", lang),
+            "chats": t("seeker.nav.chats", lang),
             "about": t("seeker.foot.about", lang),
             "credit": t("map.credit", lang),
             # The pages trust needs (P4-I12), in the Help sheet and the page's foot.
@@ -262,6 +297,16 @@ def common_words(request: HttpRequest, lang: str) -> dict:
             # Watch and the saved homes (ADR-0010 D-53, D-54).
             "saved_nav": svg("favorite"),
             "add": svg("add"),
+            # Bengaluru's areas, near me, chats, views, Premium, selling (D-68).
+            "near_me": svg("near_me"),
+            "pin": svg("pin_drop"),
+            "chats": svg("forum"),
+            "eye": svg("visibility"),
+            "premium": svg("workspace_premium"),
+            "bolt": svg("bolt"),
+            "sell": svg("sell"),
+            "land": svg("landscape"),
+            "edit_place": svg("edit_location_alt"),
         },
     }
 
@@ -355,8 +400,14 @@ def home(request: HttpRequest, public_id: str) -> HttpResponse:
         # Public places near the home's masked point (OpenStreetMap; never from the pin).
         near=around.near_home(listing.home, lang),
         area_href=_area_href(listing.home.locality),
+        featured=t("premium.tag", lang) if listing.is_featured() else "",
     )
+    # The eye (D-68): this visit counts once a day; the page shows the count with it.
+    cookie = seen.visit(request, listing)
+    total = seen.views_of([listing.pk]).get(listing.pk, 0)
+    context["views"] = seen.views_words(total, lang) if total else ""
     response = render(request, "seeker/home.html", context)
+    seen.remember(request, response, cookie)
     return _finish(request, response, lang, chosen, forms=True)
 
 
@@ -385,7 +436,54 @@ def _search_page(request: HttpRequest, template: str, lang: str, chosen: bool, *
     words = common_words(request, lang)
     words.update(context)
     response = render(request, template, words)
-    return _finish(request, response, lang, chosen, forms=template.startswith("seeker/find"))
+    find = template.startswith("seeker/find")
+    # The start's place box asks our own address for areas while a person types (D-68).
+    start = template == "seeker/find.html"
+    return _finish(request, response, lang, chosen, forms=find, script=start, fetch=start)
+
+
+def where_words(lang: str, **values) -> dict:
+    """The place box's words (parts/where.html), with what it holds now."""
+    return {
+        "label": t("seeker.where.label", lang),
+        "placeholder": t("seeker.where.placeholder", lang),
+        "near": t("seeker.where.near", lang),
+        "near_you": t("seeker.where.near_you", lang),
+        "finding": t("seeker.where.finding", lang),
+        "denied": t("seeker.where.denied", lang),
+        **values,
+    }
+
+
+# India's big cities on the start (D-69): one tap opens their homes, or "none yet".
+POPULAR_AREAS = (
+    "bengaluru-karnataka", "mumbai-maharashtra", "delhi-delhi", "hyderabad-telangana",
+    "chennai-tamil-nadu", "pune-maharashtra", "kolkata-west-bengal", "ahmedabad-gujarat",
+    "jaipur-rajasthan", "lucknow-uttar-pradesh", "kochi-kerala", "mysuru-karnataka",
+)  # fmt: skip
+
+
+def popular_areas(s: finder.Search, lang: str) -> dict:
+    found = {a.slug: a for a in Locality.objects.filter(slug__in=POPULAR_AREAS, is_active=True)}
+    areas = []
+    for slug in POPULAR_AREAS:
+        area = found.get(slug)
+        if area is None:
+            continue
+        search = finder.Search(listing_type=s.listing_type, area=area)
+        n = search.homes().count()
+        areas.append(
+            {
+                "name": area.label(lang),
+                "href": f"/homes/?{search.query(page=1)}",
+                "count": finder.homes_words(n, lang) if n else "",
+            }
+        )
+    return {
+        "title": t("seeker.popular.title", lang),
+        "areas": areas,
+        "note": t("seeker.popular.note", lang),
+    }
 
 
 @require_safe
@@ -411,41 +509,37 @@ def find(request: HttpRequest) -> HttpResponse:
         # From Watch's filter pill: "Show homes" goes back to Watch (ADR-0010 D-53).
         find_action="/" if request.GET.get("view") == "watch" else reverse("seeker-results"),
         title=t("seeker.start.title", lang),
-        kind_label=t("ask.rent_or_lease", lang),
+        kind_label=t("seeker.start.kind", lang),
         kinds=_chips("type", kinds, s.listing_type),
         size_label=t("seeker.start.size", lang),
         sizes=_chips("bhk", [*sizes, ("", t("seeker.start.any", lang))], s.bhk or ""),
         budget_groups=[
             {"kind": kind, "label": t(label, lang), "chips": budgets[kind]}
             for kind, label in ((ListingType.RENT, "seeker.start.budget"),
-                                (ListingType.LEASE, "seeker.start.budget_lease"))
+                                (ListingType.LEASE, "seeker.start.budget_lease"),
+                                (ListingType.SALE, "seeker.start.budget_sale"))
         ],
-        keep={k: v for k, v in s.params().items() if k in ("deposit", "who", "area")},
+        keep={k: v for k, v in s.params().items() if k in ("deposit", "who")},
+        where=where_words(
+            lang,
+            text=s.place_words(lang),
+            area=s.area.slug if s.area else "",
+            pin=s.pin or "",
+            near_value=s.params().get("near", ""),
+        ),
         show=t("seeker.start.show", lang),
         promise=t("seeker.start.promise", lang),
+        popular=popular_areas(s, lang),
         **_start_extras(lang),
     )  # fmt: skip
 
 
-# The kinds of places the start page names (the area page shows every kind).
-START_TILES = ("metro", "bus", "hospital", "pharmacy", "school", "grocery", "park", "stay")
 HOW_STEPS = (("find", "signpost"), ("ask", "update"), ("call", "call"))
 
 
 def _start_extras(lang: str) -> dict:
-    """Under the three questions: how To-Let works, the homes on the area's drawing, and the
-    public places around (OpenStreetMap). Each is true with no home at all, so the first page
-    is never empty; none of it is a home we show."""
-    root = around.pilot_area()
-    rent = finder.Search()
-    homes = list(rent.homes().select_related("home__locality__parent")) if root else []
-    spots = [
-        (point, radius, f"/homes/?{rent.query(area=locality, page=1)}", finder.homes_words(n, lang))
-        for point, n, locality, radius in finder.cells(homes)
-    ]
-    drawing = draw_overview(root, spots)
-    slugs = around.area_slugs(root) if root else None
-    tiles = [g for g in around.groups(slugs, lang, first=0) if g.kind in START_TILES]
+    """Under the questions: how To-Let works, in three steps (true with no home at all, so the
+    first page is never empty)."""
     return {
         "how": {
             "title": t("seeker.how.title", lang),
@@ -458,19 +552,11 @@ def _start_extras(lang: str) -> dict:
                 for key, icon in HOW_STEPS
             ],
         },
-        "drawing": drawing,
-        "map_title": t("seeker.start.map_title", lang),
-        "map_note": t("seeker.map.note", lang) if spots else "",
-        "sectors_note": t("seeker.map.sectors", lang) if drawing and drawing.labels else "",
-        "map_words": t("seeker.results.map", lang),
-        "map_href": f"/homes/map/?{rent.query(page=1)}" if spots else "",
-        "map_credit": t("map.credit", lang),
-        "tiles": tiles,
-        "around_title": t("seeker.nav.around", lang),
-        "around_intro": t("seeker.around.intro", lang),
-        "see_all": t("seeker.around.see_all", lang),
-        "not_checked": t("place.not_checked", lang),
     }
+
+
+# "More choices" keeps the first questions' answers as hidden fields.
+KEPT_BY_MORE = ("type", "bhk", "max", "area", "pin", "near")
 
 
 @require_safe
@@ -501,7 +587,7 @@ def find_more(request: HttpRequest) -> HttpResponse:
         deposits=deposits,
         who_label=t("seeker.start.who", lang),
         who=who,
-        keep={k: v for k, v in s.params().items() if k in ("type", "bhk", "max", "area")},
+        keep={k: v for k, v in s.params().items() if k in KEPT_BY_MORE},
         show=t("seeker.start.show", lang),
     )  # fmt: skip
 
@@ -566,7 +652,8 @@ def results(request: HttpRequest) -> HttpResponse:
         **_results_words(s, lang, total, "list"),
         cards=finder.cards(page, lang),
         see=t("seeker.results.see", lang),
-        order=t("seeker.results.order", lang),
+        # Near me, or an area that is a point: the nearest first (D-68).
+        order=t("seeker.results.order_near" if s.by_distance() else "seeker.results.order", lang),
         more_words=t("seeker.results.more", lang) if more else "",
         more_page_href=f"/homes/?{s.query(page=s.page + 1)}" if more else "",
     )  # fmt: skip

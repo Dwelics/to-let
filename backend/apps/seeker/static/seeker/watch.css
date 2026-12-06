@@ -176,6 +176,10 @@ video.media { background: #15171c; }
 .tags { display: flex; flex-wrap: wrap; gap: 0.375rem; padding-right: 4.5rem; }
 .tag { display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.25rem 0.75rem; border-radius: 1rem; font-size: 0.875rem; font-weight: 600; background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.2); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 .tag.demo { background: var(--demo); color: var(--on-demo); font-weight: 700; }
+/* Premium (D-68): marked, so nobody takes a paid place for the usual order. The eye: how many saw it. */
+.tag.featured { background: #ffc857; color: #1a1300; border-color: transparent; font-weight: 700; }
+.tag.featured .ic, .tag.seen .ic { width: 1rem; height: 1rem; }
+.tag.seen { font-weight: 600; }
 .price { font-size: 1.0625rem; font-weight: 500; line-height: var(--lh-head); padding-right: 4.5rem; text-decoration: none; }
 .price b { font-size: 2.125rem; font-weight: 800; letter-spacing: -0.02em; }
 .facts { font-size: 1.0625rem; line-height: 1.4; padding-right: 4.5rem; }

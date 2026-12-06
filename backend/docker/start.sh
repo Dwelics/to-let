@@ -4,7 +4,7 @@
 #   sh docker/start.sh dev      prepare, then runserver with autoreload (docker-compose.yml)
 #   sh docker/start.sh worker   the background jobs (Procrastinate)
 # "prepare" runs at every start and is safe to repeat: the database migrations, the media
-# bucket, HSR's area shapes (only when there are none), the database cache's table (only when
+# bucket, HSR's area shapes and Bengaluru's areas (only when there are none), the database cache's table (only when
 # the cache is the database) and, in demo mode, the demo homes (only when there are none).
 set -eu
 
@@ -20,6 +20,8 @@ prepare() {
     python manage.py migrate --noinput
     python manage.py init_storage
     python manage.py load_localities --if-empty
+    # Bengaluru's areas and PIN codes (D-68): only the first time.
+    python manage.py load_areas --if-empty
     # Makes the table only for a database cache (a server's default); otherwise does nothing.
     python manage.py createcachetable
     if demo_mode_on; then

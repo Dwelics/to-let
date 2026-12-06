@@ -19,6 +19,7 @@
       <span class="card-count">{{ icons.photos }}<span>{{ card.photo_count }}</span></span>
     </a>
     <div class="card-body">
+      {% if card.featured %}<span class="tag featured">{{ icons.premium }}<span>{{ card.featured }}</span></span>{% endif %}
       <h2 class="fact-big"><a class="card-link" href="{{ card.href }}">{{ card.price }}</a></h2>
       <p class="p strong">{{ card.move_in }}</p>
       <div class="fact">{{ icons.place }}<span>{{ card.place }}</span></div>

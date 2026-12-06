@@ -117,6 +117,7 @@ def still_frame(video: Path, destination: Path, *, at_seconds: float) -> None:
     """One frame of our own MP4 copy as a PNG (for the thumbnail and the fingerprints)."""
     command = [
         _tool("ffmpeg"), "-nostdin", "-hide_banner", "-loglevel", "error",
+        "-threads", "1",  # one frame needs one core; several are cut side by side (D-68)
         "-ss", f"{max(at_seconds, 0):.3f}", *_input(video, MOV),
         "-frames:v", "1", "-f", "image2", "-c:v", "png", "-update", "1", "-y", str(destination),
     ]  # fmt: skip

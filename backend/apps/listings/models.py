@@ -42,6 +42,7 @@ class HomeType(models.TextChoices):
     INDEPENDENT_HOUSE = "independent_house", "Whole independent house"
     APARTMENT = "apartment", "Apartment / flat"
     VILLA = "villa", "Villa"
+    PLOT = "plot", "Plot / land"
     OTHER = "other", "Other"
 
 
@@ -51,6 +52,7 @@ class Bhk(models.TextChoices):
     BHK2 = "2bhk", "2 BHK"
     BHK3 = "3bhk", "3 BHK"
     BHK4_PLUS = "4bhk_plus", "4+ BHK"
+    NONE = "none", "No rooms (a plot)"
 
 
 class WaterSource(models.TextChoices):
@@ -63,6 +65,7 @@ class WaterSource(models.TextChoices):
 class ListingType(models.TextChoices):
     RENT = "rent", "Rent"
     LEASE = "lease", "Lease (bhogya)"
+    SALE = "sale", "Sale"  # D-68: flats, houses, villas and plots for sale
 
 
 class ListerRole(models.TextChoices):
@@ -245,6 +248,28 @@ class Locality(TimeStampedModel):
         help_text="Other names people search for, for example 'HSR'.",
     )
     boundary = models.MultiPolygonField(geography=True, null=True, blank=True)
+    # Bengaluru's areas (D-68, `manage.py load_areas`, OpenStreetMap): most have a point and a
+    # PIN code but no drawn boundary.
+    name_kn = models.CharField(max_length=80, blank=True, help_text="The name in Kannada.")
+    pincode = models.CharField(
+        max_length=6, blank=True, db_index=True, help_text="The area's PIN code."
+    )
+    district = models.CharField(max_length=40, blank=True)
+    state = models.CharField(max_length=60, blank=True, help_text="The state or union territory.")
+    kind = models.CharField(
+        max_length=20,
+        blank=True,
+        help_text="OpenStreetMap's kind of place: suburb, neighbourhood, quarter, town, village.",
+    )
+    point = models.PointField(
+        geography=True,
+        null=True,
+        blank=True,
+        help_text="A public point in the area: 'near this area' searches measure from here.",
+    )
+    # Every name, Kannada name, other name, the slug's words and the PIN code, lower case, each
+    # with a space before it: the place box finds " kora" in the database (D-69, all of India).
+    search_text = models.TextField(blank=True, editable=False)
     is_active = models.BooleanField(default=True)
 
     PRIVACY: ClassVar[dict[str, PrivacyClass]] = {
@@ -257,8 +282,35 @@ class Locality(TimeStampedModel):
         "parent": PUBLIC,
         "aliases": PUBLIC,
         "boundary": PUBLIC,
+        "name_kn": PUBLIC,
+        "pincode": PUBLIC,
+        "district": PUBLIC,
+        "state": PUBLIC,
+        "kind": PUBLIC,
+        "point": PUBLIC,
+        "search_text": PUBLIC,
         "is_active": INTERNAL,
     }
+
+    def save(self, *args, **kwargs) -> None:
+        from apps.geo.geocoding import search_text_of  # it imports this module
+
+        self.search_text = search_text_of(self)
+        fields = kwargs.get("update_fields")
+        if fields is not None:
+            kwargs["update_fields"] = {*fields, "search_text"}
+        super().save(*args, **kwargs)
+
+    def label(self, lang: str = "en") -> str:
+        """The name people read: the Kannada one on a Kannada page when we have it."""
+        return self.name_kn if lang == "kn" and self.name_kn else self.name
+
+    def centre(self):
+        """The point "near this area" measures from: the stored point, else a point inside the
+        drawn boundary, else None."""
+        if self.point is not None:
+            return self.point
+        return self.boundary.point_on_surface if self.boundary is not None else None
 
     class Meta:
         ordering = ("name",)
@@ -285,6 +337,12 @@ class Home(TimeStampedModel):
     bathrooms = models.PositiveSmallIntegerField(null=True, blank=True)
     building_name = models.CharField(
         max_length=120, blank=True, help_text="Staff only in v1: a name can pinpoint the home."
+    )
+    pincode = models.CharField(
+        max_length=6,
+        blank=True,
+        db_index=True,
+        help_text="The home's PIN code, as the poster typed it (D-69); else its area's.",
     )
     address = EncryptedTextField(
         null=True,
@@ -329,6 +387,7 @@ class Home(TimeStampedModel):
         "area_sqft": PUBLIC,
         "bathrooms": PUBLIC,
         "building_name": INTERNAL,
+        "pincode": PUBLIC,
         "address": SENSITIVE,
         "location": SENSITIVE,
         "public_point": PUBLIC,
@@ -499,6 +558,9 @@ class Listing(TimeStampedModel):
     lease_amount = models.PositiveIntegerField(
         null=True, blank=True, help_text="Lump sum for a lease (bhogya), refundable at the end."
     )
+    sale_amount = models.PositiveIntegerField(
+        null=True, blank=True, help_text="The price of a home for sale, in rupees (D-68)."
+    )
     lease_term_months = models.PositiveSmallIntegerField(
         null=True, blank=True, validators=[MinValueValidator(1), MaxValueValidator(120)]
     )
@@ -599,8 +661,15 @@ class Listing(TimeStampedModel):
     )
     # The phone app's own id for a draft (ADR-0007): the same answers sent twice change nothing.
     client_ref = models.UUIDField(null=True, blank=True, unique=True, editable=False)
+    # Premium (D-68): until then the home is shown first, with a "Featured" tag. Set by staff.
+    featured_until = models.DateTimeField(
+        null=True, blank=True, help_text="Premium: shown first, marked Featured, until then."
+    )
 
     objects = ListingQuerySet.as_manager()
+
+    def is_featured(self, now=None) -> bool:
+        return self.featured_until is not None and self.featured_until > (now or timezone.now())
 
     PRIVACY: ClassVar[dict[str, PrivacyClass]] = {
         "id": INTERNAL,
@@ -615,6 +684,7 @@ class Listing(TimeStampedModel):
         "listing_type": PUBLIC,
         "rent_amount": PUBLIC,
         "lease_amount": PUBLIC,
+        "sale_amount": PUBLIC,
         "lease_term_months": PUBLIC,
         "deposit_amount": PUBLIC,
         "maintenance_amount": PUBLIC,
@@ -648,6 +718,7 @@ class Listing(TimeStampedModel):
         "published_at": PUBLIC,
         "created_by": INTERNAL,
         "client_ref": INTERNAL,
+        "featured_until": PUBLIC,
     }
 
     class Meta:
@@ -668,6 +739,7 @@ class Listing(TimeStampedModel):
             ),
             models.Index(fields=["listing_type", "rent_amount"], name="listing_rent_idx"),
             models.Index(fields=["listing_type", "lease_amount"], name="listing_lease_idx"),
+            models.Index(fields=["listing_type", "sale_amount"], name="listing_sale_idx"),
         )
         constraints = (
             # Careful with NULL: in SQL "NULL > 0" is unknown, which a CHECK lets through,
@@ -691,6 +763,18 @@ class Listing(TimeStampedModel):
                 | ~Q(listing_type=ListingType.LEASE)
                 | Q(lease_amount__isnull=False, lease_amount__gt=0),
                 name="listing_lease_amount_required_after_draft",
+            ),
+            models.CheckConstraint(
+                condition=Q(publication_state=PublicationState.DRAFT)
+                | ~Q(listing_type=ListingType.SALE)
+                | Q(sale_amount__isnull=False, sale_amount__gt=0),
+                name="listing_sale_amount_required_after_draft",
+            ),
+            # A home for sale has a price, not rent terms (D-68).
+            models.CheckConstraint(
+                condition=~Q(listing_type=ListingType.SALE)
+                | Q(deposit_amount__isnull=True, lease_amount__isnull=True),
+                name="listing_sale_has_no_rent_terms",
             ),
             models.CheckConstraint(
                 condition=Q(publication_state=PublicationState.DRAFT) | Q(lister__isnull=False),
@@ -770,6 +854,8 @@ class Listing(TimeStampedModel):
             parts["rent_amount"] = self.rent_amount
             parts["deposit_amount"] = self.deposit_amount
             parts["maintenance_amount"] = self.maintenance_amount
+        elif self.listing_type == ListingType.SALE:
+            parts["sale_amount"] = self.sale_amount
         else:
             parts["lease_amount"] = self.lease_amount
             if self.rent_amount is not None:  # lease-cum-rent
@@ -837,3 +923,28 @@ class AvailabilityEvent(models.Model):
 
     def __str__(self) -> str:
         return f"{self.get_kind_display()} ({self.get_source_display()})"
+
+
+class ListingViewDay(models.Model):
+    """How many people opened a home's page (or watched it on Watch) on one day (D-68): the eye
+    on the home and on the owner's page. A count only: no person, no address, no cookie id.
+    The same visitor counts once a day (a cookie of their own browser keeps the homes seen)."""
+
+    listing = models.ForeignKey(Listing, on_delete=models.CASCADE, related_name="view_days")
+    day = models.DateField(help_text="The day in India.")
+    views = models.PositiveIntegerField(default=0)
+
+    PRIVACY: ClassVar[dict[str, PrivacyClass]] = {
+        "id": INTERNAL,
+        "listing": INTERNAL,
+        "day": INTERNAL,
+        "views": PUBLIC,
+    }
+
+    class Meta:
+        constraints = (
+            models.UniqueConstraint(fields=("listing", "day"), name="listing_view_day_once"),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.views} views of {self.listing_id} on {self.day}"

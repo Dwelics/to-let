@@ -1,14 +1,18 @@
 {% extends "seeker/base.html" %}
 {% block title %}{{ title }} · To-Let{% endblock %}
-{% block head %}<meta name="description" content="{{ promise }}">{% endblock %}
+{% block head %}{% load static %}<meta name="description" content="{{ promise }}"><script src="{% static 'seeker/area-pick.js' %}" defer></script>{% endblock %}
 {% block screen_class %} find-page{% endblock %}
 {% block screen_id %}F2-01{% endblock %}
+{# Four questions by decision (D-68): Where? first, as the founder asked; then the three. #}
+{% block screen_attrs %} data-max-inputs="4"{% endblock %}
 {% block content %}
   <section class="hero">
     <div class="hero-main">
       <h1 class="title">{{ title }}</h1>
       {# A plain GET form (ADR-0009 §2.9): the answer is an address, /homes/?type=…&bhk=…&max=… #}
       <form id="find" class="find" method="get" action="{{ find_action }}">
+        {# Where (D-68): an area or a PIN code anywhere in Bengaluru, or near me. #}
+        <div class="q where-q" data-input><label class="q-label" for="where">{{ where.label }}</label>{% include "seeker/parts/where.html" with mode="find" %}</div>
         {% include "seeker/parts/chips.html" with label=kind_label chips=kinds %}
         {% include "seeker/parts/chips.html" with label=size_label chips=sizes %}
         {# One question: the budget chips follow rent or lease (CSS :has(); older browsers show both). #}
@@ -21,18 +25,14 @@
       </form>
       <div class="fact muted promise">{{ icons.update }}<span>{{ promise }}</span></div>
     </div>
-    {% if drawing %}
-    <figure class="overview hero-map">
-      <figcaption class="block-title">{{ map_title }}</figcaption>
-      {% include "seeker/parts/overview.html" with words=map_title %}
-      {% if map_note %}<p class="muted">{{ map_note }}</p>{% endif %}
-      {% if sectors_note %}<p class="muted">{{ sectors_note }}</p>{% endif %}
-      <div class="map-foot">
-        {% if map_href %}<a class="btn-link" href="{{ map_href }}">{{ icons.map }}<span>{{ map_words }}</span></a>{% endif %}
-        <a class="area-credit small-ok" href="{{ osm_copyright }}" rel="noopener noreferrer">{{ map_credit }}</a>
+    {# Bengaluru's well-known areas, one tap each (a website's way in, D-68). #}
+    <section class="popular" aria-labelledby="popular-title">
+      <h2 class="block-title" id="popular-title">{{ popular.title }}</h2>
+      <div class="popular-list">
+        {% for a in popular.areas %}<a class="area-chip" href="{{ a.href }}">{{ icons.place }}<span class="area-name">{{ a.name }}</span>{% if a.count %}<span class="area-count">{{ a.count }}</span>{% endif %}</a>{% endfor %}
       </div>
-    </figure>
-    {% endif %}
+      <p class="muted small">{{ popular.note }}</p>
+    </section>
   </section>
 
   <section class="block how">
@@ -44,20 +44,6 @@
     </ol>
   </section>
 
-  {% if tiles %}
-  <section class="block around-teaser">
-    <h2 class="block-title">{{ around_title }}</h2>
-    <p class="p">{{ around_intro }}</p>
-    <div class="tiles">
-      {% for tile in tiles %}<a class="tile" href="{% url 'seeker-around' %}#kind-{{ tile.kind }}">{{ tile.svg }}<span class="tile-count">{{ tile.count }}</span><span class="tile-name">{{ tile.title }}</span></a>{% endfor %}
-    </div>
-    <a class="btn-link see-all" href="{% url 'seeker-around' %}">{{ icons.around }}<span>{{ see_all }}</span></a>
-    {# The truth about these places (D-52): the open map's, not ours, not checked. #}
-    <p class="muted">{{ not_checked }}</p>
-    {# ODbL: the credit goes with the data. The drawing above carries it; without a drawing, here (a phone has no page foot). #}
-    {% if not drawing %}<a class="area-credit small-ok" href="{{ osm_copyright }}" rel="noopener noreferrer">{{ map_credit }}</a>{% endif %}
-  </section>
-  {% endif %}
 {% endblock %}
 {% block bottom %}
   <button class="btn btn-primary" type="submit" form="find" data-main>{{ icons.search }}<span>{{ show }}</span></button>

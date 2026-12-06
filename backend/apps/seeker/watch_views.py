@@ -15,7 +15,7 @@ from django.views.decorators.http import require_POST, require_safe
 from apps.core.icons import svg
 from apps.core.words import t
 from apps.listings.models import Listing
-from apps.seeker import saved, watch
+from apps.seeker import saved, seen, watch
 from apps.seeker import search as finder
 from apps.seeker.views import _empty, _finish, choose_language, common_words
 
@@ -34,6 +34,8 @@ ICONS = {
     "trust": "check_circle.fill",
     "old": "update",
     "forward": "arrow_forward",
+    "eye": "visibility",
+    "premium": "workspace_premium",
 }
 
 
@@ -80,6 +82,7 @@ def watch_page(request: HttpRequest) -> HttpResponse:
         sound=t("watch.sound", lang),
         play_pattern=t("watch.play", lang, n="#"),
         demo_tag=t("seeker.demo.tag", lang),
+        featured_tag=t("premium.tag", lang),
         saved_href="/saved/",
         saved_nav=t("seeker.nav.saved", lang),
     )
@@ -97,6 +100,18 @@ def _back(request: HttpRequest, public_id: str) -> str:
     ):
         return back
     return f"/homes/{public_id}/"
+
+
+@require_POST
+def seen_reel(request: HttpRequest, public_id: str) -> HttpResponse:
+    """Watch says a reel was watched (2 s on screen, static/seeker/reels.js): it counts like an
+    opened home page, once a day for this browser (D-68)."""
+    listing = Listing.objects.for_seekers().filter(public_id=public_id).first()
+    response = HttpResponse(status=204)
+    if listing is not None:
+        seen.remember(request, response, seen.visit(request, listing))
+    response["Cache-Control"] = "no-store"
+    return response
 
 
 @require_POST

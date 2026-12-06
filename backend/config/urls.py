@@ -13,7 +13,7 @@ from apps.inbox import views as inbox_views
 from apps.outbox import webhook as whatsapp
 from apps.posting import views as post_views
 from apps.review import views as review_views
-from apps.seeker import info_views, phone_views, watch_views
+from apps.seeker import area_views, info_views, phone_views, watch_views
 from apps.seeker import views as seeker_views
 
 # The Django admin is the team's ops console (P3-I07, ADR-0006).
@@ -47,6 +47,9 @@ urlpatterns = [
     # (P4-I01, F2-04/F2-05), shared on WhatsApp. The map's address before a home's.
     path("find/", seeker_views.find, name="seeker-find"),
     path("find/more/", seeker_views.find_more, name="seeker-find-more"),
+    # The place box (D-68): areas and PIN codes while typing; the area of a phone's point.
+    path("areas/", area_views.suggest, name="seeker-areas"),
+    path("areas/here/", area_views.here, name="seeker-area-here"),
     path("homes/", seeker_views.results, name="seeker-results"),
     path("homes/map/", seeker_views.results_map, name="seeker-map"),
     path("homes/<slug:public_id>/", seeker_views.home, name="seeker-home"),
@@ -74,6 +77,7 @@ urlpatterns = [
     # Saved homes, kept in the visitor's own browser: no account (ADR-0010 D-54).
     path("saved/", watch_views.saved_list, name="seeker-saved"),
     path("saved/<slug:public_id>/", watch_views.save, name="seeker-save"),
+    path("homes/<slug:public_id>/seen/", watch_views.seen_reel, name="seeker-seen"),
     # The pages trust needs, and the seeker's own account (P4-I12).
     path("privacy/", info_views.privacy, name="seeker-privacy"),
     path("terms/", info_views.terms, name="seeker-terms"),
@@ -85,11 +89,13 @@ urlpatterns = [
     path("me/delete/", info_views.delete, name="seeker-delete"),
     # What happened after a call (P4-I05).
     path("me/called/", info_views.called, name="seeker-called"),
+    path("chats/", info_views.chats, name="seeker-chats"),
     path("me/called/<slug:public_id>/", info_views.answer_call, name="seeker-answer-call"),
     path("around/", seeker_views.around_area, name="seeker-around"),
     path("around/<slug:area>/", seeker_views.around_area, name="seeker-around-area"),
     # Post a home: the owner, or a tenant or neighbour who shares it (ADR-0011).
     path("post/", post_views.start, name="post-start"),
+    path("premium/", post_views.premium, name="premium"),
     path("post/phone/", post_views.phone, name="post-phone"),
     path("post/code/", post_views.code, name="post-code"),
     path("post/new/", post_views.new, name="post-new"),
@@ -103,6 +109,7 @@ urlpatterns = [
         name="post-media-done",
     ),
     path("post/<slug:public_id>/finish/", post_views.finish, name="post-finish"),
+    path("post/<slug:public_id>/edit/", post_views.edit, name="post-edit"),
     # Demo mode only (ADR-0010 D-55): everyone on one page, one-tap sign-in (404 otherwise).
     path("demo/", demo_views.try_page, name="demo-try"),
     path("demo/sign-in/<slug:role>/", demo_views.sign_in, name="demo-sign-in"),

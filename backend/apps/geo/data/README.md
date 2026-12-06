@@ -43,3 +43,18 @@
 1. Run `python scripts/fetch_osm_places.py` (host Python, internet). It makes one Overpass request around the area's localities file and rewrites the JSON, one place per line.
 2. Review the diff (new kinds need their words in the copy deck: `place.kind.*`, and `place.near.*` for the kinds a home's page names).
 3. Commit it. Nothing to load: the next start of the web process reads the new file.
+
+# The places people search for: Bengaluru (D-68) and all of India (D-69)
+
+`bengaluru-areas.json` and `india/<state>.json` hold the places the place box offers (Find a home, Post a home): `manage.py load_areas` makes each row a locality with a point (no drawn shape). Every start loads a file once (`--if-empty`).
+
+- **Data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors**, under the [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/); each file says so in its header.
+- `bengaluru-areas.json` (`scripts/fetch_osm_areas.py`): about 2,100 named places of the Bengaluru Urban and Bengaluru Rural districts (suburbs, neighbourhoods, quarters, towns, villages), each with the PIN code of the India Post boundary its point lies in (the boundaries come from OSM, sourced there from NIC's PostalGIS; we keep only the code, not the shape).
+- `india/<state>.json` (`scripts/fetch_osm_india.py`): about 24,000 cities, towns, suburbs, quarters and neighbourhoods of every state and union territory, with the state's name, OSM's other English names (Bombay, Madras) plus a short list of renamed cities (Gurgaon / Gurugram), the Kannada name when OSM has one, and a PIN code only when the place itself carries one. Villages are left out outside Bengaluru (about 178,000 nodes): people there type the town or the pincode, or use the phone's place. A big state is split into parts (`kerala.json`, `kerala-2.json`) so each file stays under the repository's 500 KB limit.
+- Columns: `slug, name, name_kn, kind, pincode, district, lon, lat, osm` (+ `state, aliases` in the India files). Nothing personal.
+
+## Refresh them
+
+1. `python scripts/fetch_osm_areas.py` / `python scripts/fetch_osm_india.py` (host Python, internet; one Overpass request each, `--save answer.json` keeps it, `--answer answer.json` rebuilds from it).
+2. Review the diff.
+3. Load: `docker compose exec web python manage.py load_areas` (updates what changed; a place staff changed is overwritten by a full load, so prefer `--file` for one file).

@@ -75,21 +75,23 @@ def shown_ids(response) -> list[str]:
 # --- F2-01: the questions ---------------------------------------------------------------------
 
 
-def test_the_start_asks_three_questions_in_a_form_that_needs_no_script():
+def test_the_start_asks_four_questions_in_a_form_that_needs_no_script():
     response = get("/find/")
     text = body(response)
 
     assert response.status_code == 200
-    assert "Find a home in HSR Layout" in text
+    assert "Find a home anywhere in India" in text
     assert '<form id="find" class="find" method="get" action="/homes/">' in text
-    assert text.count("data-input") == 3  # rent or lease, how big, up to how much (SC-3)
+    # Where (D-68), rent or lease, how big, up to how much.
+    assert text.count("data-input") == 4
+    assert 'name="where"' in text  # a plain text box: the server reads the words (D-68)
     assert 'name="type" value="rent" checked' in text
     assert "₹25,000" in text  # the rent chips
     assert "₹10 lakh" in text  # the lease chips, in lakh
-    assert "<script" not in text
     policy = response["Content-Security-Policy"]
     assert "form-action 'self'" in policy
-    assert "script-src" not in policy
+    # Our own small file only helps the place box; the form works without it.
+    assert "script-src 'self'" in policy
 
 
 def test_change_brings_back_the_choices_made():
@@ -325,6 +327,14 @@ def test_search_pages_run_no_script_and_are_never_kept_stale():
     for url in ("/find/", "/find/more/", "/homes/", "/homes/map/", "/homes/?bhk=4bhk_plus"):
         response = get(url)
         assert response["Cache-Control"] == "no-cache", url
+        if url == "/find/":
+            # The start's place box (D-68): our own one small file, and our own address only.
+            policy = response["Content-Security-Policy"]
+            assert "script-src 'self'" in policy
+            assert "connect-src 'self'" in policy
+            assert body(response).count("<script") == 1
+            assert "seeker/area-pick" in body(response)
+            continue
         assert "script-src" not in response["Content-Security-Policy"], url
         assert "<script" not in body(response), url
         assert Client().post(url).status_code == 405, url

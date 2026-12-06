@@ -24,7 +24,7 @@ from apps.core.words import ago, t
 from apps.listings.models import Listing
 from apps.seeker import followup
 from apps.seeker.contact import seeker_of
-from apps.seeker.models import CallAnswer
+from apps.seeker.models import CallAnswer, ContactReveal
 from apps.seeker.page import price_lines
 from apps.seeker.views import _finish, choose_language, common_words
 
@@ -258,3 +258,59 @@ def answer_call(request: HttpRequest, public_id: str) -> HttpResponse:
     except PermissionError:
         return redirect("/me/called/")
     return redirect(f"/me/called/?thanks=1#h-{public_id}")
+
+
+# --- Chats (D-68): the owners a person asked for, newest first ------------------------------------
+
+
+CHATS_SHOWN = 30
+
+
+@require_safe
+def chats(request: HttpRequest) -> HttpResponse:
+    """The homes whose owner's number this person got (the phone code), newest first. A row
+    opens that home's number page again: the questions to ask on WhatsApp, Call. The rows
+    show no number (the number page keeps its own daily rule)."""
+    lang, chosen = choose_language(request)
+    seeker = seeker_of(request)
+    now = timezone.now()
+    rows = []
+    if seeker is not None:
+        latest: dict[int, ContactReveal] = {}
+        reveals = (
+            ContactReveal.objects.filter(user=seeker)
+            .select_related("listing__home__locality")
+            .order_by("-created_at")[:200]
+        )
+        for reveal in reveals:
+            latest.setdefault(reveal.listing_id, reveal)
+        open_ids = set(
+            Listing.objects.for_seekers().filter(pk__in=list(latest)).values_list("pk", flat=True)
+        )
+        for listing_id, reveal in list(latest.items())[:CHATS_SHOWN]:
+            listing = reveal.listing
+            price, _more = price_lines(listing, lang)
+            rows.append(
+                {
+                    "public_id": listing.public_id,
+                    "title": f"{t(f'choice.bhk.{listing.home.bhk}', lang)} · "
+                    f"{listing.home.locality.name}",
+                    "price": price,
+                    "seen": t("called.seen", lang, when=ago(reveal.created_at, lang, now)),
+                    "href": f"/homes/{listing.public_id}/contact/?via=whatsapp"
+                    if listing_id in open_ids
+                    else "",
+                }
+            )
+    words = common_words(request, lang)
+    words.update(
+        title=t("chats.title", lang),
+        lead=t("chats.lead", lang),
+        rows=rows,
+        none=t("chats.none", lang) if seeker is not None else t("chats.signed_out", lang),
+        open_words=t("chats.open", lang),
+        gone_words=t("chats.gone", lang),
+        find_words=t("seeker.see_free", lang),
+    )
+    response = render(request, "seeker/chats.html", words)
+    return _finish(request, response, lang, chosen, private=True)

@@ -8,14 +8,18 @@
   Watch does not fill with the same sample home.
 - demo.sample: draw Post a home's sample walkthrough once (ADR-0011 §4), queued by seed_demo,
   so "Demo: use a sample video" rarely waits.
+- demo.city: the homes across Bengaluru and other cities, some for sale (D-68, D-69), queued by
+  seed_demo.
 """
 
 from __future__ import annotations
 
+import contextlib
 import logging
 
 from django.conf import settings
 from procrastinate.contrib.django import app
+from procrastinate.exceptions import AlreadyEnqueued
 
 from apps.demo import samples, seed
 
@@ -50,6 +54,22 @@ def sample() -> bool:
 
 def queue_sample() -> None:
     sample.defer()
+
+
+# Homes across Bengaluru, some for sale (D-68): drawn by the worker, so the site starts at once
+# and they appear a minute later (a demo made before them gets them too).
+@app.task(name="demo.city", queueing_lock="demo-city")
+def city() -> int:
+    if not settings.DEMO_MODE:
+        return 0
+    made = seed.seed_city(defer_clips=queue_clip)
+    logger.info("demo: %s homes across Bengaluru", len(made))
+    return len(made)
+
+
+def queue_city() -> None:
+    with contextlib.suppress(AlreadyEnqueued):  # one is waiting already
+        city.defer()
 
 
 # Every day at 02:10 UTC (07:40 in India).

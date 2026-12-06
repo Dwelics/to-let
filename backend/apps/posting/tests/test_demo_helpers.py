@@ -60,7 +60,8 @@ def test_the_basics_page_fills_in_a_sample_home_in_demo_mode(area, demo_on):
     assert 'href="/post/new/?as=neighbour&amp;sample=1" data-demo-fill>' in plain
     assert "data-demo-fill>" not in filled
     assert "data-demo-filled" in filled
-    assert '<option value="hsr-sector-2" selected>' in filled  # the first area here
+    # The first area here, in the place box (D-68): its slug kept, its name shown.
+    assert 'name="area" value="hsr-sector-2" data-where-area' in filled
     for picked in (
         'value="apartment" checked',
         'value="2bhk" checked',

@@ -26,7 +26,7 @@ from django.utils.safestring import SafeString
 
 from apps.core.icons import svg
 from apps.core.money import group
-from apps.core.words import ago, day_month, money, months, t
+from apps.core.words import ago, big_money, day_month, money, months, t
 from apps.listings.models import (
     AvailabilityState,
     ConfirmationSource,
@@ -285,6 +285,8 @@ def lister_words(listing: Listing, lang: str) -> tuple[str, str]:
 
 def price_lines(listing: Listing, lang: str) -> tuple[str, str | None]:
     """The biggest line, and for a lease with a monthly rent too, the rent under it."""
+    if listing.listing_type == ListingType.SALE:  # D-68: "₹85 lakh", and "For sale" under it
+        return big_money(listing.sale_amount or 0, lang), t("listing.for_sale", lang)
     if listing.listing_type == ListingType.LEASE:
         amount = group(listing.lease_amount or 0)
         if listing.lease_term_months:
@@ -398,8 +400,23 @@ def parking_tags(listing: Listing, lang: str) -> list[Tag]:
     return [Tag("two_wheeler", t("common.ask_owner", lang))]
 
 
+def move_in_line(listing: Listing, lang: str) -> str:
+    """ "Total to move in: ₹…" for rent and lease; a home for sale: talk about the price."""
+    if listing.listing_type == ListingType.SALE:
+        return t("listing.sale_talk", lang)
+    return t("listing.move_in", lang, amount=group(listing.upfront_cost().known_total))
+
+
 def cost_rows(listing: Listing, lang: str) -> list[tuple[str, str]]:
     rows = []
+    if listing.listing_type == ListingType.SALE:
+        rows.append((t("listing.cost.price", lang), amount_or_ask(listing.sale_amount, lang)))
+        rows.append(
+            (t("listing.cost.maintenance", lang), amount_or_ask(listing.maintenance_amount, lang))
+        )
+        broker_fee = listing.brokerage_amount if listing.lister_role == ListerRole.BROKER else 0
+        rows.append((t("listing.cost.broker_fee", lang), amount_or_ask(broker_fee, lang)))
+        return rows
     if listing.listing_type == ListingType.LEASE:
         rows.append((t("listing.cost.lease", lang), amount_or_ask(listing.lease_amount, lang)))
         rows.append(
@@ -490,7 +507,7 @@ def home_page(listing: Listing, lang: str, now: datetime | None = None) -> Page:
     locality = home.locality.name  # OpenStreetMap's name, the same in both languages for now
     deposit = deposit_line(listing, lang)
     available = availability(listing, lang, today)
-    move_in = t("listing.move_in", lang, amount=group(upfront.known_total))
+    move_in = move_in_line(listing, lang)
 
     # The buttons (D-19, D-26): only the channels the owner said yes to; the first is the main
     # one. Each opens the phone code, then the number (P4-I04, apps/seeker/phone_views.py).

@@ -1,0 +1,26 @@
+{% extends "seeker/base.html" %}
+{% load static %}
+{% block title %}{{ title }} · To-Let{% endblock %}
+{% block head %}<meta name="robots" content="noindex"><link rel="stylesheet" href="{% static 'posting/post.css' %}">{% endblock %}
+{% block screen_class %} post-page{% endblock %}
+{% block screen_id %}P1-premium{% endblock %}
+{% block topstart %}{% include "seeker/parts/back.html" with href=back_href words=back_words %}{% endblock %}
+{% block content %}
+  {# Premium (D-68): more people see the home. Paid places are always marked Featured. #}
+  <div class="premium-hero">
+    <span class="premium-badge">{{ icons.workspace_premium }}</span>
+    <h1 class="title">{{ title }}</h1>
+    <p class="p muted">{{ lead }}</p>
+  </div>
+  {% if home %}<div class="fact strong">{{ icons.home }}<span>{{ home }}{% if views %} · {{ views }}{% endif %}</span></div>{% endif %}
+  {% if featured %}<div class="box trust" role="status">{{ icons.check_circle }}<span>{{ featured }}</span></div>{% endif %}
+  <ul class="perks">
+    {% for p in perks %}<li class="perk"><span class="perk-icon">{{ p.svg }}</span><span>{{ p.words }}</span></li>{% endfor %}
+  </ul>
+  <p class="premium-price">{{ price }}</p>
+  <p class="muted small">{{ how }}</p>
+  <p class="muted small">{{ icons.info }} {{ honest }}</p>
+{% endblock %}
+{% block bottom %}
+  <a class="btn btn-primary" href="{{ ask_href }}"{% if ask_href != "#help" %} rel="noopener noreferrer"{% endif %} data-main>{{ icons.chat }}<span>{{ ask_words }}</span></a>
+{% endblock %}

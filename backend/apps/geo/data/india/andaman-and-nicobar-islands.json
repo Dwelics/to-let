@@ -1,0 +1,38 @@
+{
+ "name": "india-andaman-and-nicobar-islands",
+ "state": "Andaman and Nicobar Islands",
+ "attribution": "© OpenStreetMap contributors",
+ "license": "ODbL-1.0",
+ "license_url": "https://opendatacommons.org/licenses/odbl/1-0/",
+ "copyright_url": "https://www.openstreetmap.org/copyright",
+ "source": {
+  "api": "Overpass API",
+  "osm_base": "2026-12-06T03:10:47Z",
+  "script": "scripts/fetch_osm_india.py"
+ },
+ "columns": [
+  "slug",
+  "name",
+  "name_kn",
+  "kind",
+  "pincode",
+  "district",
+  "lon",
+  "lat",
+  "osm",
+  "state",
+  "aliases"
+ ],
+ "areas": [
+["aberdeen-bazaar-andaman-and-nicobar-islands","Aberdeen Bazaar","","neighbourhood","744104","",92.740557,11.671333,"n293692175","Andaman and Nicobar Islands",[]],
+["bamboo-flat-andaman-and-nicobar-islands","Bamboo Flat","","suburb","744107","",92.716386,11.712632,"n293673875","Andaman and Nicobar Islands",["Bambooflat"]],
+["diglipur-andaman-and-nicobar-islands","Diglipur","","town","744202","",92.971958,13.244448,"n5450340840","Andaman and Nicobar Islands",[]],
+["gandhighat-jetty-andaman-and-nicobar-islands","Gandhighat Jetty","","town","","",92.790336,12.307527,"n6831610231","Andaman and Nicobar Islands",[]],
+["garacharma-andaman-and-nicobar-islands","Garacharma","","suburb","744105","",92.70487,11.61287,"n293673905","Andaman and Nicobar Islands",["Garacherama"]],
+["marine-colony-andaman-and-nicobar-islands","Marine colony","","neighbourhood","744104","",92.74005,11.675349,"n14018196861","Andaman and Nicobar Islands",[]],
+["mayabunder-andaman-and-nicobar-islands","Mayabunder","","town","744204","",92.901445,12.910015,"n954292641","Andaman and Nicobar Islands",[]],
+["port-blair-andaman-and-nicobar-islands","Port Blair","ಪೋರ್ಟ್ ಬ್ಲೇರ್","city","744101","",92.739045,11.664535,"n293673885","Andaman and Nicobar Islands",["Sri Vijaya Puram"]],
+["rangat-andaman-and-nicobar-islands","Rangat","","town","744205","",92.922916,12.507013,"n954292594","Andaman and Nicobar Islands",[]],
+["wimberleyganj-andaman-and-nicobar-islands","Wimberleyganj","","suburb","744206","",92.70724,11.736185,"n293673918","Andaman and Nicobar Islands",[]]
+ ]
+}

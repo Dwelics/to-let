@@ -278,6 +278,19 @@ def _number_page(request, lang, chosen, listing: Listing, seeker, via: str) -> H
             }
         )
     demo_home = listing.source == Source.DEMO
+    # Chat (D-68): the questions people ask first, typed for them; WhatsApp opens with one.
+    asks = []
+    if number.whatsapp:
+        for key in ("free", "rent", "visit"):
+            words = t(f"contact.ask.{key}_text", lang, bhk=bhk, area=home.locality.name)
+            asks.append(
+                {
+                    "text": t(f"contact.ask.{key}", lang),
+                    "href": ""
+                    if demo_home
+                    else f"https://wa.me/{digits}?{urlencode({'text': words}, quote_via=quote)}",
+                }
+            )
     if demo_home:  # a drawn sample home: its number is made up, so nothing to call (D-57)
         buttons = []
     if via == ContactChannel.WHATSAPP:  # the button the seeker tapped comes first
@@ -304,6 +317,8 @@ def _number_page(request, lang, chosen, listing: Listing, seeker, via: str) -> H
             else t("contact.limit_last", lang)
         ),
         buttons=buttons,
+        asks=asks,
+        asks_title=t("contact.ask.title", lang),
         demo_note=t("demo.calls_off", lang) if demo_home else "",
     )  # fmt: skip
 

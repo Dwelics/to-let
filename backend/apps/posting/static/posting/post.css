@@ -81,8 +81,13 @@
 .money-qs { display: flex; flex-direction: column; gap: 1rem; }
 
 /* Rent or lease, now or a date: the right question shows (CSS :has(); older browsers show both). */
-.post-form:has(#lt-lease:checked) .when-rent { display: none; }
-.post-form:has(#lt-rent:checked) .when-lease { display: none; }
+.post-form:has(#lt-lease:checked) .when-rent, .post-form:has(#lt-sale:checked) .when-rent { display: none; }
+.post-form:not(:has(#lt-lease:checked)) .when-lease { display: none; }
+/* For sale (D-68): a price, no deposit, no "who may live here"; a plot has no rooms. */
+.post-form:not(:has(#lt-sale:checked)) .when-sale { display: none; }
+.post-form:has(#lt-sale:checked) .when-not-sale { display: none; }
+.post-form:has(#ht-plot:checked) .bhk-q { display: none; }
+.post-form #bhk-none, .post-form label[for="bhk-none"] { display: none; } /* set by "Plot / land" */
 .post-form:not(:has(#free-later:checked)) .when-later { display: none; }
 .when-later { margin-top: 0.5rem; }
 
@@ -163,7 +168,7 @@
 .post-form.slides-on legend.q-label, .post-form.slides-on .slide-q > .q > .q-label {
   font-size: 1.5rem; font-weight: 800; letter-spacing: -0.015em; line-height: var(--lh-head);
 }
-.post-form.slides-on .q-label.small { font-size: 1rem; font-weight: 600; }
+.post-form.slides-on .q-label.small, .post-form.slides-on .slide-q .q > .q-label.small { font-size: 1rem; font-weight: 600; }
 /* With the slides the question is the big line: the page's own title steps back. */
 .content:has(.slides-on) .post-lead { display: none; }
 .content:has(.slides-on) .post-title { font-size: 1.0625rem; font-weight: 700; color: var(--muted); letter-spacing: 0; }
@@ -209,7 +214,7 @@
 }
 .tips li .ic { color: var(--accent, var(--call)); }
 .record-btn {
-  border: 1.5px dashed rgba(169, 156, 255, 0.7); background-color: #191f3d;
+  border: 1.5px dashed rgba(169, 156, 255, 0.7); background-color: var(--now-card, #191f3d);
   background-image: linear-gradient(160deg, rgba(122, 92, 255, 0.22), rgba(59, 91, 253, 0.05) 60%);
   color: var(--text); border-radius: 1.5rem;
 }
@@ -268,3 +273,32 @@
   .post-page .content { max-width: 40rem; margin: 0 auto; width: 100%; }
   .who-card:hover { border-color: var(--primary); }
 }
+
+/* ==== The last look before Send (D-68): every answer, each with Change ==== */
+.review-card { display: flex; flex-direction: column; gap: 0.5rem; padding: 1rem; border: 1px solid var(--glass-line, var(--line)); border-radius: 1.25rem; background-color: var(--glass, var(--surface)); }
+.review-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.review-row { display: grid; grid-template-columns: 2.25rem minmax(0, 1fr) auto; gap: 0.625rem; align-items: center; padding: 0.375rem 0; border-top: 1px solid var(--line); }
+.review-row:first-child { border-top: 0; }
+.review-icon { display: inline-flex; align-items: center; justify-content: center; width: 2.25rem; height: 2.25rem; border-radius: 0.75rem; background-color: var(--primary-weak); color: var(--primary); }
+.review-icon .ic { width: 1.25rem; height: 1.25rem; }
+.review-words { display: flex; flex-direction: column; min-width: 0; }
+.review-label { font-size: 1rem; color: var(--muted); }
+.review-value { font-weight: 700; overflow-wrap: anywhere; }
+.review-change { min-height: 3rem; }
+/* The place: the phone's area found, or typed (D-68). */
+.place-q .where-pick { gap: 0.625rem; }
+.place-status:empty { display: none; }
+
+/* ==== Premium (D-68) and the eye ==== */
+.premium-hero { display: flex; flex-direction: column; gap: 0.5rem; }
+.premium-badge { display: inline-flex; align-items: center; justify-content: center; width: 3.5rem; height: 3.5rem; border-radius: 1.125rem; background-color: #ffc857; background-image: linear-gradient(135deg, #ffd36e, #ff9f5a); color: #1a1300; box-shadow: 0 0.75rem 2rem -0.75rem rgba(255, 159, 90, 0.7); }
+.premium-badge .ic { width: 2rem; height: 2rem; }
+.perks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.625rem; }
+.perk { display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 0.875rem; border: 1px solid var(--glass-line, var(--line)); border-radius: 1rem; background-color: var(--glass, var(--surface)); font-weight: 600; }
+.perk-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 2.5rem; height: 2.5rem; border-radius: 0.875rem; background-color: var(--primary-weak); color: var(--primary); }
+.premium-price { margin: 0; font-size: 1.5rem; font-weight: 800; }
+.seen-box { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; }
+.seen-big { display: inline-flex; align-items: center; gap: 0.5rem; font-size: 1.25rem; font-weight: 800; }
+.seen-big .ic { color: var(--primary); }
+.premium-btn { border-color: rgba(255, 200, 87, 0.6); }
+.premium-btn .ic { color: #ffc857; }

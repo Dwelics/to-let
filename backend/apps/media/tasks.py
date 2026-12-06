@@ -1,7 +1,9 @@
 """Background jobs of the media pipeline (task P3-I08). Cron times are in UTC.
 
-Photos and voice notes are processed when their upload finishes; clips wait for this job
-(ffmpeg takes seconds to minutes). It also deletes uploads abandoned for a day (ADR-0004).
+Photos and voice notes are processed when their upload finishes; a clip gets its own job the
+moment its upload finishes (media.process_one, D-68: a posted home is ready in seconds, not
+after the next minute), and the minute job below picks up anything left (a worker restart, a
+retry). It also deletes uploads abandoned for a day (ADR-0004).
 """
 
 from __future__ import annotations
@@ -11,7 +13,8 @@ import logging
 from procrastinate.contrib.django import app
 
 from apps.media import pipeline
-from apps.media.models import MediaStatus
+from apps.media.errors import MediaError
+from apps.media.models import ListingMedia, MediaStatus
 
 logger = logging.getLogger(__name__)
 
@@ -32,3 +35,19 @@ def process_media(timestamp: int) -> dict:
     if any(counts.values()):
         logger.info("media: %s", counts)
     return counts
+
+
+# A clip's own job, queued when its upload finishes (pipeline.finish_upload). One per item.
+@app.task(name="media.process_one", queueing_lock="process-one")
+def process_one(media_id: int) -> str:
+    media = ListingMedia.objects.filter(pk=media_id).first()
+    if media is None or media.status != MediaStatus.UPLOADED:
+        return "nothing"
+    try:
+        return pipeline.process(media).status
+    except MediaError:  # removed while we worked on it
+        return "removed"
+
+
+def queue_process(media_id: int) -> None:
+    process_one.configure(queueing_lock=f"process-one-{media_id}").defer(media_id=media_id)

@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import json
 from datetime import date
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from django.conf import settings
 from django.http import Http404, HttpRequest, HttpResponse, JsonResponse, QueryDict
@@ -26,7 +26,8 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from apps.core import storage
 from apps.core.icons import svg
-from apps.core.words import day_month, money, t
+from apps.core.words import big_money, day_month, money, t
+from apps.geo.geocoding import get_geocoder
 from apps.listings.models import (
     Bhk,
     Furnishing,
@@ -41,7 +42,7 @@ from apps.media.errors import MediaError
 from apps.media.models import MediaKind, MediaStatus, Room
 from apps.posting import hints, service
 from apps.posting.models import OwnerAnswer, Post, Relation
-from apps.seeker import contact
+from apps.seeker import contact, seen
 from apps.seeker.phone_views import (
     Flow,
     SeeOther,
@@ -51,9 +52,15 @@ from apps.seeker.phone_views import (
     _resend,
     _send_code,
 )
-from apps.seeker.views import _finish, _origin, choose_language, common_words
+from apps.seeker.views import _finish, _origin, choose_language, common_words, where_words
 
-HOME_TYPES = (HomeType.APARTMENT, HomeType.HOUSE_PORTION, HomeType.INDEPENDENT_HOUSE)
+HOME_TYPES = (
+    HomeType.APARTMENT,
+    HomeType.HOUSE_PORTION,
+    HomeType.INDEPENDENT_HOUSE,
+    HomeType.VILLA,
+    HomeType.PLOT,  # for sale (D-68)
+)
 RELATION_ICONS = {Relation.OWNER: "home", Relation.TENANT: "key", Relation.NEIGHBOUR: "signpost"}
 KINDS_BY_POSTER = {MediaKind.CLIP, MediaKind.PHOTO, MediaKind.BOARD_PHOTO}
 
@@ -129,6 +136,13 @@ def _icons() -> dict:
         "wb_sunny",
         "swipe_up",
         "edit",
+        "edit_location_alt",
+        "bolt",
+        "workspace_premium",
+        "sell",
+        "landscape",
+        "villa",
+        "forum",
     )
     return {name: svg(name) for name in names}
 
@@ -218,6 +232,11 @@ def _row(post: Post, lang: str) -> dict:
     }
 
 
+def _views_words(listing, lang: str) -> str:
+    n = seen.views_of([listing.pk]).get(listing.pk, 0)
+    return seen.views_words(n, lang) if n else ""
+
+
 def stage_of(post: Post) -> str:
     """One word for where a post stands (post.stage.<word>)."""
     listing = post.listing
@@ -303,10 +322,13 @@ def _date(raw: str) -> date | None:
 def _basics(request: HttpRequest, relation: str) -> service.Basics:
     data = request.POST
     free = data.get("free", "now")
+    home_type = data.get("home_type", "")
+    # A plot has no rooms (D-68): the page hides the size question for it.
+    bhk = Bhk.NONE if home_type == HomeType.PLOT else data.get("bhk", "")
     return service.Basics(
         relation=relation,
-        home_type=data.get("home_type", ""),
-        bhk=data.get("bhk", ""),
+        home_type=home_type,
+        bhk=bhk,
         listing_type=data.get("listing_type", ListingType.RENT),
         amount=_int(data.get("amount", "")) or 0,
         deposit=_int(data.get("deposit", "")),
@@ -316,8 +338,17 @@ def _basics(request: HttpRequest, relation: str) -> service.Basics:
         available_from=_date(data.get("free_from", "")) if free == "later" else None,
         lat=_float(data.get("lat", "")),
         lng=_float(data.get("lng", "")),
-        area=data.get("area", "")[:80],
+        area=data.get("area", "")[:80] or _typed_area(data.get("where", "")),
+        address=" ".join(data.get("address", "").split())[: service.MAX_ADDRESS + 1],
+        pincode="".join(ch for ch in data.get("pincode", "") if ch.isdigit())[:7],
     )
+
+
+def _typed_area(typed: str) -> str:
+    """Typed with no script (or not picked from the list): the best area for the words, or
+    the first area of a PIN code (D-68)."""
+    found = get_geocoder().search(typed[:60], limit=1) if typed.strip() else []
+    return found[0].slug if found else ""
 
 
 # Demo mode (ADR-0011 §4): a sample home, filled in for the visitor on a laptop.
@@ -334,7 +365,7 @@ SAMPLE_HOME = {
 
 
 def _sample_form() -> QueryDict:
-    areas = Locality.objects.filter(is_active=True, boundary__isnull=False)
+    areas = Locality.objects.filter(is_active=True)
     area = areas.filter(slug=SAMPLE_AREA).first() or areas.order_by("name").first()
     form = QueryDict(mutable=True)
     for name, value in {**SAMPLE_HOME, "area": area.slug if area else ""}.items():
@@ -378,9 +409,78 @@ def new(request: HttpRequest) -> HttpResponse:
                 errors = {"place" if error.code == "out_of_area" else "form": error.code}
             else:
                 return SeeOther(f"/post/{post.listing.public_id}/video/")
-    areas = Locality.objects.filter(is_active=True, boundary__isnull=False).order_by("name")
+    return _basics_page(
+        request, lang, chosen, relation=relation, form=form, errors=errors, sample=sample
+    )
+
+
+@require_http_methods(["GET", "POST"])
+def edit(request: HttpRequest, public_id: str) -> HttpResponse:
+    """The review's "Change" (D-68): the same questions, answered already, before Send."""
+    lang, chosen = choose_language(request)
+    post = _mine(request, public_id)
+    if post.sent_at is not None:
+        return SeeOther(f"/post/{public_id}/")
+    errors: dict[str, str] = {}
+    if request.method == "POST":
+        basics = _basics(request, post.relation)
+        errors = service.check_basics(basics)
+        if not errors:
+            try:
+                service.update_basics(post, basics)
+            except service.PostError as error:
+                errors = {"place" if error.code == "out_of_area" else "form": error.code}
+            else:
+                return SeeOther(f"/post/{public_id}/finish/")
+        form = request.POST
+    else:
+        form = _form_of(post)
+    return _basics_page(
+        request, lang, chosen, relation=post.relation, form=form, errors=errors, post=post
+    )
+
+
+def _form_of(post: Post) -> QueryDict:
+    """A sent-back form of what the post holds now (for the questions, answered)."""
+    listing, home = post.listing, post.listing.home
+    form = QueryDict(mutable=True)
+    amount = {
+        ListingType.LEASE: listing.lease_amount,
+        ListingType.SALE: listing.sale_amount,
+    }.get(listing.listing_type, listing.rent_amount)
+    values = {
+        "home_type": home.home_type,
+        "bhk": home.bhk,
+        "listing_type": listing.listing_type,
+        "amount": str(amount or ""),
+        "deposit": str(listing.deposit_amount or ""),
+        "maintenance": str(listing.maintenance_amount or ""),
+        "furnishing": listing.furnishing,
+        "free": "later" if listing.available_from else "now",
+        "free_from": listing.available_from.isoformat() if listing.available_from else "",
+        "area": home.locality.slug,
+        "where": home.locality.name,
+        "address": home.address or "",
+        "pincode": home.pincode,
+    }
+    if post.place_by_phone and home.location is not None:
+        values["lat"] = f"{home.location.y:.6f}"
+        values["lng"] = f"{home.location.x:.6f}"
+    for name, value in values.items():
+        form[name] = value
+    form.setlist("tenant_types", list(listing.tenant_types or []))
+    return form
+
+
+def _basics_page(request, lang, chosen, *, relation, form, errors, sample=False, post=None):
     get = form.get if form else (lambda name, default="": default)
     lease = get("listing_type", ListingType.RENT) == ListingType.LEASE
+    area_slug = get("area", "")
+    area = Locality.objects.filter(slug=area_slug).first() if area_slug else None
+    found = ""
+    if area is not None:
+        found = f"✓ {area.label(lang)}" + (f" · {area.pincode}" if area.pincode else "")
+    at = request.GET.get("at", "")
     return _page(
         request,
         "posting/new.html",
@@ -388,34 +488,56 @@ def new(request: HttpRequest) -> HttpResponse:
         chosen,
         status=400 if errors else 200,
         relation=relation,
+        post=post,
+        form_action=f"/post/{post.listing.public_id}/edit/" if post else request.get_full_path(),
+        start_at=SLIDES.index(at) if at in SLIDES else 0,
         steps={"n": 2, "total": 4, "words": t("common.step", lang, n=2, total=4)},
         title=t(f"post.new.title.{relation}", lang),
         lead=t(f"post.new.lead.{relation}", lang),
         errors={key: t(f"post.error.{code}", lang) for key, code in errors.items()},
-        place={
-            "title": t("post.new.place", lang),
-            "use_phone": t("post.new.place.use_phone", lang),
-            "found": t("post.new.place.found", lang),
-            "denied": t("post.new.place.denied", lang),
-            "or_area": t("post.new.place.or_area", lang),
-            "lat": get("lat", ""),
-            "lng": get("lng", ""),
-            "area": get("area", ""),
-            "areas": [{"slug": a.slug, "name": a.name} for a in areas],
-            "why": t("post.new.place.why", lang),
+        place={"title": t("post.new.place", lang), "why": t("post.new.place.why", lang)},
+        where=where_words(
+            lang,
+            use_phone=t("post.new.place.use_phone", lang),
+            label=t("post.new.place.or_area", lang),
+            denied=t("post.new.place.denied", lang),
+            text=get("where", "") or (area.label(lang) if area else ""),
+            area=area_slug,
+            lat=get("lat", ""),
+            lng=get("lng", ""),
+            status=found,
+            status_ok=bool(found),
+        ),
+        address={
+            "label": t("post.new.address", lang),
+            "value": get("address", ""),
+            "why": t("post.new.address.why", lang),
+            "max": service.MAX_ADDRESS,
+        },
+        pincode={
+            "label": t("post.new.pincode", lang),
+            "value": get("pincode", "") or (area.pincode if area else ""),
         },
         home_types=_choices("choice.home_type", HOME_TYPES, lang, get("home_type", "")),
         home_type_title=t("post.new.home_type", lang),
         bhks=_choices("choice.bhk", Bhk.values, lang, get("bhk", "")),
         bhk_title=t("post.new.bhk", lang),
-        types=_choices(
-            "choice.listing_type", ListingType.values, lang, get("listing_type", ListingType.RENT)
-        ),
+        types=[
+            # The owner sells (D-68): "Sell", where a seeker reads "Sale".
+            {**c, "words": t("post.type.sale", lang)} if c["value"] == ListingType.SALE else c
+            for c in _choices(
+                "choice.listing_type",
+                ListingType.values,
+                lang,
+                get("listing_type", ListingType.RENT),
+            )
+        ],
         type_title=t("post.new.type", lang),
         lease=lease,
         amount={
             "rent": t("post.new.rent", lang),
             "lease": t("post.new.lease", lang),
+            "sale": t("post.new.sale", lang),
             "value": get("amount", ""),
         },
         deposit={"words": t("post.new.deposit", lang), "value": get("deposit", "")},
@@ -438,11 +560,12 @@ def new(request: HttpRequest) -> HttpResponse:
             "date": get("free_from", ""),
             "min": timezone.localdate().isoformat(),
         },
-        next_words=t("post.new.next", lang),
+        next_words=t("post.edit.save", lang) if post else t("post.new.next", lang),
         back_words=t("common.back", lang),
+        back_href=f"/post/{post.listing.public_id}/finish/" if post else "/post/",
         # One question a screen (D-67): the guide's words for each, and the amounts to tap.
         guide={
-            "first": t("post.guide.place", lang),
+            "first": t(f"post.guide.{SLIDES[0]}", lang),
             "lines": json.dumps({key: t(f"post.guide.{key}", lang) for key in SLIDES}),
         },
         usual_words=t("post.new.usual", lang),
@@ -451,12 +574,13 @@ def new(request: HttpRequest) -> HttpResponse:
             {
                 "money": t("fmt.money", lang),
                 "lakh": t("fmt.lakh", lang),
+                "crore": t("fmt.crore", lang),
                 "months": t("fmt.months", lang),
             }
         ),
         demo_fill=(
             {"href": f"/post/new/?as={relation}&sample=1", "words": t("post.demo.fill", lang)}
-            if settings.DEMO_MODE and not sample and request.method == "GET"
+            if settings.DEMO_MODE and not sample and request.method == "GET" and post is None
             else None
         ),
         demo_filled=t("post.demo.filled", lang) if sample else "",
@@ -669,6 +793,8 @@ def finish(request: HttpRequest, public_id: str) -> HttpResponse:
                 show_number=request.POST.get("show_number") == "yes" or post.shared,
                 whatsapp_chat=request.POST.get("whatsapp_chat") == "yes",
                 weekly=request.POST.get("weekly") == "yes" or post.shared,
+                # The page answers at once; the photos and the checks run in a job (D-68).
+                advance_now=False,
             )
         except service.PostError as problem:
             error = t(f"post.error.{problem.code}", lang)
@@ -686,6 +812,9 @@ def finish(request: HttpRequest, public_id: str) -> HttpResponse:
         "posting/finish.html",
         lang,
         chosen,
+        review=_review(post, lang),
+        review_title=t("post.review.title", lang),
+        change_words=t("common.change", lang),
         status=400 if error else 200,
         post=post,
         public_id=public_id,
@@ -715,6 +844,141 @@ def finish(request: HttpRequest, public_id: str) -> HttpResponse:
         back_href=f"/post/{public_id}/video/",
         back_words=t("common.back", lang),
     )
+
+
+@require_GET
+def premium(request: HttpRequest) -> HttpResponse:
+    """Premium (D-68): what it gives, its price, and one button that asks our team on WhatsApp.
+    Staff turn it on after the payment (the back office's "Premium for 7 days")."""
+    lang, chosen = choose_language(request)
+    user = contact.seeker_of(request)
+    public_id = request.GET.get("home", "")[:12]
+    post = (
+        Post.objects.filter(listing__public_id=public_id, poster=user)
+        .select_related("listing__home__locality")
+        .first()
+        if user is not None and public_id
+        else None
+    )
+    listing = post.listing if post else None
+    site = request.build_absolute_uri("/").rstrip("/")
+    text = t(
+        "premium.ask_text",
+        lang,
+        link=f"{site}/homes/{listing.public_id}/" if listing else site,
+    )
+    digits = "".join(
+        ch for ch in (settings.WHATSAPP_PUBLIC_NUMBER or settings.SEEKER_HELP_PHONE) if ch.isdigit()
+    )
+    price = settings.PREMIUM_PRICE_RUPEES
+    return _page(
+        request,
+        "posting/premium.html",
+        lang,
+        chosen,
+        title=t("premium.title", lang),
+        lead=t("premium.lead", lang),
+        perks=[
+            {
+                "svg": svg("bolt"),
+                "words": t("premium.perk.first", lang, days=settings.PREMIUM_DAYS),
+            },
+            {"svg": svg("workspace_premium"), "words": t("premium.perk.tag", lang)},
+            {"svg": svg("visibility"), "words": t("premium.perk.views", lang)},
+        ],
+        price=(
+            t("premium.price", lang, amount=money(price, lang), days=settings.PREMIUM_DAYS)
+            if price
+            else t("premium.price_ask", lang)
+        ),
+        home=(
+            t(
+                "post.mine.what",
+                lang,
+                bhk=t(f"choice.bhk.{listing.home.bhk}", lang),
+                area=listing.home.locality.name,
+            )
+            if listing
+            else ""
+        ),
+        views=_views_words(listing, lang) if listing else "",
+        featured=t("premium.on", lang) if listing and listing.is_featured() else "",
+        ask_href=f"https://wa.me/{digits}?{urlencode({'text': text}, quote_via=quote)}"
+        if digits
+        else "#help",
+        ask_words=t("premium.ask", lang),
+        how=t("premium.how", lang),
+        honest=t("premium.honest", lang),
+        back_href=f"/post/{listing.public_id}/" if listing else "/post/",
+        back_words=t("common.back", lang),
+    )
+
+
+def _review(post: Post, lang: str) -> list[dict]:
+    """Everything the poster said, one row each, with a way back to change it (D-68): the last
+    look before Send."""
+    listing, home = post.listing, post.listing.home
+    edit = f"/post/{listing.public_id}/edit/?at="
+    lease = listing.listing_type == ListingType.LEASE
+    pin = home.pincode or home.locality.pincode
+    place = home.locality.label(lang) + (f" · {pin}" if pin else "")
+    if home.address:
+        place += f" · {home.address}"
+    if listing.listing_type == ListingType.SALE:
+        money_words = t("post.review.sale", lang, amount=big_money(listing.sale_amount or 0, lang))
+    else:
+        amount = listing.lease_amount if lease else listing.rent_amount
+        money_words = t(
+            "post.review.lease" if lease else "post.review.rent",
+            lang,
+            amount=money(amount or 0, lang),
+        )
+    costs = []
+    if not lease and listing.deposit_amount:
+        costs.append(t("post.review.deposit", lang, amount=money(listing.deposit_amount, lang)))
+    if listing.maintenance_amount:
+        costs.append(
+            t("post.review.maintenance", lang, amount=money(listing.maintenance_amount, lang))
+        )
+    who = [t(f"choice.tenant_type.{v}", lang) for v in listing.tenant_types or []]
+    if listing.furnishing:
+        who.insert(0, t(f"choice.furnishing.{listing.furnishing}", lang))
+    free = (
+        t("post.review.free_from", lang, day=day_month(listing.available_from, lang))
+        if listing.available_from
+        else t("post.review.free_now", lang)
+    )
+    media = listing.media.exclude(status=MediaStatus.FAILED)
+    clips = media.filter(kind=MediaKind.CLIP).count()
+    photos = media.filter(kind=MediaKind.PHOTO).count()
+    rows = [
+        ("location_on", t("post.review.place", lang), place, f"{edit}place"),
+        (
+            "house",
+            t("post.review.home", lang),
+            " · ".join(
+                (t(f"choice.home_type.{home.home_type}", lang), t(f"choice.bhk.{home.bhk}", lang))
+            ),
+            f"{edit}home",
+        ),
+        ("currency_rupee", t("post.review.money", lang), money_words, f"{edit}money"),
+        ("savings", t("post.review.costs", lang), " · ".join(costs) or "—", f"{edit}deposit"),
+        ("groups", t("post.review.who", lang), " · ".join(who) or "—", f"{edit}who"),
+        ("calendar_month", t("post.review.free", lang), free, f"{edit}free"),
+        (
+            "videocam",
+            t("post.review.media", lang),
+            # Before Send the photos are not cut yet: say so, not "0 photos" (D-68).
+            t("post.review.media_count", lang, clips=clips, photos=photos)
+            if photos or not clips
+            else t("post.review.media_video", lang, clips=clips),
+            f"/post/{listing.public_id}/video/",
+        ),
+    ]
+    return [
+        {"svg": svg(icon), "label": label, "value": value, "href": href}
+        for icon, label, value, href in rows
+    ]
 
 
 # --- /post/<id>/ ----------------------------------------------------------------------------------
@@ -770,7 +1034,15 @@ def status(request: HttpRequest, public_id: str) -> HttpResponse:
         demo_phone_words=t("post.status.demo_phone", lang),
         home_href=f"/homes/{listing.public_id}/" if stage == "shown" else "",
         home_words=t("post.status.see_home", lang),
+        # Shown (D-68): how many saw it, and Premium for more.
+        views=_views_words(listing, lang) if stage == "shown" else "",
+        views_none=t("seen.none", lang),
+        premium_href=f"/premium/?home={listing.public_id}" if stage == "shown" else "",
+        premium_words=t("premium.more", lang),
+        featured=t("premium.on", lang) if listing.is_featured() else "",
         refresh=waiting,
+        # Checking takes seconds (D-68): look again every 3 s; the owner's answer, every 20 s.
+        refresh_seconds=3 if stage == "checking" else 20,
         refresh_words=t("post.status.refresh", lang),
         mine_href="/post/",
         mine_words=t("post.mine.title", lang),

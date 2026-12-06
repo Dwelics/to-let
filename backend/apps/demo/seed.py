@@ -48,6 +48,7 @@ from apps.listings.models import (
     Home,
     Lister,
     Listing,
+    ListingViewDay,
     Locality,
     PublicationState,
     Source,
@@ -90,6 +91,8 @@ class DemoHome:
     pets: bool | None = None
     extras: dict = field(default_factory=dict)
     to_review: bool = False  # sent to the reviewer, not shown yet (the demo's review queue)
+    sale: int | None = None  # a price: the home is for sale (D-68)
+    area: str = ""  # an area's slug (Bengaluru's areas, D-68); "" = HSR Layout's sectors in turn
 
 
 # Realistic HSR Layout homes (rents and deposits of 2025-26 listings, rounded) [E].
@@ -146,8 +149,66 @@ HOMES = (
 )  # fmt: skip
 
 
+# Homes across Bengaluru (D-68) and beyond (D-69) [E]: to rent in well-known areas, and for sale.
+CITY_HOMES = (
+    DemoHome("2bhk", "apartment", "semi", rent=38000, deposit=200000, maintenance=3000,
+             answered_hours=14, area="koramangala-4th-block-560034"),
+    DemoHome("1bhk", "apartment", "full", rent=26000, deposit=120000, maintenance=2000,
+             tenants=("bachelor_women", "family"), answered_hours=30, area="indiranagar-560008"),
+    DemoHome("3bhk", "apartment", "semi", rent=45000, deposit=250000, maintenance=4000,
+             answered_hours=22, car=True, area="whitefield-560066"),
+    DemoHome("2bhk", "house_portion", "unfurnished", rent=21000, deposit=100000,
+             tenants=("family", "bachelor_men"), answered_hours=40, area="electronic-city-560100"),
+    DemoHome("1bhk", "independent_house", "semi", rent=17000, deposit=80000,
+             tenants=("bachelor_men", "bachelor_women"), answered_hours=9, area="jayanagar-560011"),
+    DemoHome("2bhk", "apartment", "semi", sale=78_00_000, maintenance=3500, answered_hours=18,
+             car=True, area="whitefield-560066"),
+    DemoHome("3bhk", "apartment", "full", sale=1_35_00_000, maintenance=5000, answered_hours=26,
+             car=True, area="hebbal-560024"),
+    DemoHome("4bhk_plus", "villa", "full", sale=2_40_00_000, maintenance=8000, floor=0,
+             answered_hours=12, car=True, area="sarjapura-562125"),
+    DemoHome("3bhk", "independent_house", "semi", sale=1_90_00_000, floor=0, answered_hours=34,
+             car=True, area="jp-nagar-560078"),
+    DemoHome("1bhk", "apartment", "unfurnished", sale=42_00_000, maintenance=1800,
+             answered_hours=50, area="electronic-city-560100"),
+    DemoHome("2bhk", "apartment", "semi", sale=68_00_000, maintenance=2500, answered_hours=20,
+             area="yelahanka-560064"),
+    # Beyond Bengaluru (D-69): To-Let works for any place in India.
+    DemoHome("1bhk", "independent_house", "semi", rent=12000, deposit=50000,
+             tenants=("bachelor_men", "bachelor_women"), answered_hours=16,
+             area="mysuru-karnataka"),
+    DemoHome("2bhk", "apartment", "semi", rent=24000, deposit=100000, maintenance=2500,
+             answered_hours=28, area="aundh-maharashtra"),
+    DemoHome("2bhk", "apartment", "full", sale=95_00_000, maintenance=3500, answered_hours=22,
+             car=True, area="gachibowli-telangana"),
+)  # fmt: skip
+CITY_FIRST = 60  # their made-up numbers: +918000000060 on (the HSR homes use 01-29)
+
+
 def demo_homes():
     return Listing.objects.filter(source=Source.DEMO)
+
+
+def seed_city(*, with_clips: bool = False, defer_clips=None) -> list[Listing]:
+    """The homes across Bengaluru (D-68), each once (a demo made before them gets them too)."""
+    team, reviewer = demo_staff("field"), demo_staff("reviewer")
+    made = []
+    for k, spec in enumerate(CITY_HOMES):
+        n = CITY_FIRST + k
+        area = Locality.objects.filter(slug=spec.area, is_active=True).first()
+        if (
+            area is None
+            or demo_homes().filter(field_note=f"Demo home {n}: drawn, not a real home.").exists()
+        ):
+            continue
+        listing = _make_home(n, spec, area, team, reviewer)
+        made.append(listing)
+        if with_clips:
+            add_clip(listing)
+        elif defer_clips is not None:
+            defer_clips(listing.pk)
+    sample_views()
+    return made
 
 
 def phone_of(n: int) -> str:
@@ -178,7 +239,29 @@ def seed(count: int = len(HOMES), *, with_clips: bool = False, defer_clips=None)
         elif defer_clips is not None:
             defer_clips(listing.pk)
             result.clips_waiting.append(listing.pk)
+    sample_views()
     return result
+
+
+def sample_views(now=None) -> int:
+    """The eye on a demo home (D-68): a week of made-up visits for a demo home that has none,
+    and today's for each (keep_fresh adds a day every day). Returns the homes given a week."""
+    today = timezone.localdate(now)
+    weeks = 0
+    for listing in demo_homes().filter(publication_state=PublicationState.PUBLISHED):
+        rng = random.Random(f"demo-views:{listing.pk}")  # noqa: S311 - made-up visits
+        if not ListingViewDay.objects.filter(listing=listing).exists():
+            ListingViewDay.objects.bulk_create(
+                ListingViewDay(
+                    listing=listing, day=today - timedelta(days=back), views=rng.randint(6, 42)
+                )
+                for back in range(1, 8)
+            )
+            weeks += 1
+        ListingViewDay.objects.get_or_create(
+            listing=listing, day=today, defaults={"views": rng.randint(3, 20)}
+        )
+    return weeks
 
 
 def _sectors() -> list[Locality]:
@@ -198,6 +281,9 @@ HSR_MIDDLE = (77.6474, 12.9116)
 
 def _point_in(area: Locality, rng: random.Random) -> Point:
     shape = area.boundary
+    if shape is None and area.point is not None:  # an area that is a point (D-68): near it
+        return Point(area.point.x + rng.uniform(-0.004, 0.004),
+                     area.point.y + rng.uniform(-0.003, 0.003), srid=4326)  # fmt: skip
     if shape is None:
         return Point(HSR_MIDDLE[0] + rng.uniform(-0.004, 0.004),
                      HSR_MIDDLE[1] + rng.uniform(-0.003, 0.003), srid=4326)  # fmt: skip
@@ -232,6 +318,8 @@ def _make_home(n: int, spec: DemoHome, area: Locality, team: User, reviewer: Use
             display_name=f"Demo owner {n}", phone=phone_of(n), created_by=team
         )
         lease = spec.lease is not None
+        sale = spec.sale is not None
+        rented = not (lease or sale)
         listing = Listing.objects.create(
             home=home,
             lister=lister,
@@ -240,21 +328,24 @@ def _make_home(n: int, spec: DemoHome, area: Locality, team: User, reviewer: Use
             client_ref=uuid.uuid4(),  # as the team app makes it: so it lists the home
             source=Source.DEMO,
             board_spotted_on=timezone.localdate() - timedelta(days=rng.randint(2, 9)),
-            listing_type="lease" if lease else "rent",
-            rent_amount=None if lease else spec.rent,
+            listing_type="sale" if sale else "lease" if lease else "rent",
+            rent_amount=spec.rent if rented else None,
             lease_amount=spec.lease,
-            deposit_amount=None if lease else spec.deposit,
+            sale_amount=spec.sale,
+            deposit_amount=spec.deposit if rented else None,
             maintenance_amount=spec.maintenance,
             brokerage_amount=spec.broker_fee,
             painting_charge_amount=None,
             other_charges_amount=0,
-            notice_period_months=None if lease else 2,
-            lock_in_months=None if lease else rng.choice([0, 6, 11]),
+            notice_period_months=2 if rented else None,
+            lock_in_months=rng.choice([0, 6, 11]) if rented else None,
             furnishing=spec.furnishing,
-            tenant_types=list(spec.tenants),
+            tenant_types=None if sale else list(spec.tenants),
             food_preference="vegetarian_only" if spec.veg_only else "any",
             pets_allowed=spec.pets,
-            max_occupants={"1rk": 2, "1bhk": 3, "2bhk": 4, "3bhk": 6, "4bhk_plus": 8}.get(spec.bhk),
+            max_occupants=None
+            if sale
+            else {"1rk": 2, "1bhk": 3, "2bhk": 4, "3bhk": 6, "4bhk_plus": 8}.get(spec.bhk),
             viewing_keys_with=rng.choice(["owner", "neighbour", "caretaker"]),
             viewing_times=rng.sample(["morning", "evening", "weekends", "call_first"], 2),
             field_note=f"Demo home {n}: drawn, not a real home.",
@@ -420,6 +511,7 @@ def keep_fresh(now=None) -> int:
     Post.objects.filter(listing__source=Source.DEMO, sent_at__isnull=False, owner_answer="").update(
         asked_at=now
     )
+    sample_views(now)
     return done
 
 

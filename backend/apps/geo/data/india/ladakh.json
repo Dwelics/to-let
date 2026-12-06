@@ -1,0 +1,53 @@
+{
+ "name": "india-ladakh",
+ "state": "Ladakh",
+ "attribution": "© OpenStreetMap contributors",
+ "license": "ODbL-1.0",
+ "license_url": "https://opendatacommons.org/licenses/odbl/1-0/",
+ "copyright_url": "https://www.openstreetmap.org/copyright",
+ "source": {
+  "api": "Overpass API",
+  "osm_base": "2026-12-06T03:10:47Z",
+  "script": "scripts/fetch_osm_india.py"
+ },
+ "columns": [
+  "slug",
+  "name",
+  "name_kn",
+  "kind",
+  "pincode",
+  "district",
+  "lon",
+  "lat",
+  "osm",
+  "state",
+  "aliases"
+ ],
+ "areas": [
+["baroo-ladakh","Baroo","","suburb","194105","",76.140347,34.54141,"n9701778489","Ladakh",[]],
+["chaktsal-gang-ladakh","Chaktsal Gang","","quarter","","",77.586606,34.158013,"n3712572247","Ladakh",[]],
+["chanspa-ladakh","Chanspa","","quarter","","",77.579355,34.17212,"n3712572258","Ladakh",[]],
+["chara-ladakh","Chara","","quarter","","",77.581502,34.15011,"n7862189663","Ladakh",[]],
+["choglamsar-ladakh","Choglamsar","","suburb","","",77.590509,34.109134,"n342116885","Ladakh",[]],
+["diskit-ladakh","Diskit","","town","194401","",77.550655,34.551228,"n342116571","Ladakh",[]],
+["dras-ladakh","Dras","","town","194102","",75.750761,34.42927,"n299754270","Ladakh",[]],
+["kargil-ladakh","Kargil","","town","194103","",76.125577,34.559305,"n245775021","Ladakh",[]],
+["karsa-ladakh","Karsa","","quarter","","",77.56458,34.150907,"n7862189664","Ladakh",[]],
+["khaltse-ladakh","Khaltse","","town","194106","",76.881867,34.322721,"n912969933","Ladakh",["Khalatse;Khaltsi;Khalsi"]],
+["leh-ladakh","Leh","ಲೇಹ್","city","194101","",77.584813,34.164203,"n245774579","Ladakh",[]],
+["malpak-ladakh","Malpak","","quarter","","",77.581373,34.164555,"n3712572249","Ladakh",[]],
+["mane-ringmo-ladakh","Mane Ringmo","","quarter","","",77.583393,34.152803,"n3712572246","Ladakh",[]],
+["matsik-chulung-ladakh","Matsik Chulung","","quarter","","",77.584864,34.161612,"n3712572248","Ladakh",[]],
+["murtse-ibex-colony-ladakh","Murtse Ibex Colony","","neighbourhood","","",77.571272,34.142972,"n3712572263","Ladakh",[]],
+["padum-ladakh","Padum","","town","194302","",76.878176,33.469141,"n245773925","Ladakh",[]],
+["samkar-ladakh","Samkar","","quarter","","",77.585626,34.17468,"n3712572257","Ladakh",[]],
+["sankoo-ladakh","Sankoo","","town","","",75.96222,34.28968,"n342119316","Ladakh",["Sanko;Sanku"]],
+["sheynam-ladakh","Sheynam","","quarter","","",77.576394,34.158453,"n3712572251","Ladakh",[]],
+["skalzang-ling-ladakh","Skalzang Ling","","quarter","","",77.566512,34.14521,"n3712572262","Ladakh",[]],
+["skampari-ladakh","Skampari","","quarter","","",77.59313,34.162388,"n3712572254","Ladakh",[]],
+["smithi-ladakh","Smithi","","neighbourhood","","",77.480409,34.584198,"n13591695404","Ladakh",[]],
+["tukcha-ladakh","Tukcha","","quarter","","",77.576435,34.165177,"n3712572250","Ladakh",[]],
+["yurthung-ladakh","Yurthung","","quarter","","",77.581491,34.176821,"n3712572259","Ladakh",[]],
+["zangsti-ladakh","Zangsti","","quarter","","",77.583949,34.16582,"n3712572253","Ladakh",[]]
+ ]
+}

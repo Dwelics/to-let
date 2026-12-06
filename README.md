@@ -31,7 +31,7 @@ passwords) · [What is in this version](#what-is-in-this-version-december-2026) 
 **Then copy-paste these three lines** (the same on Windows PowerShell, Mac and Linux):
 
 ```bash
-git clone -b web-look-and-nearby https://github.com/Dwelics/to-let.git
+git clone https://github.com/Dwelics/to-let.git
 cd to-let
 docker compose up -d --build --wait
 ```
@@ -74,8 +74,9 @@ storage). Each can move the same way: `DB_HOST_PORT`, `STORAGE_API_HOST_PORT`, `
 
 ## What is in this version (December 2026)
 
-**The idea in one line:** rental homes in Bengaluru straight from the owner, shown only after the owner
-says yes, asked every week if they are still free, with the full cost to move in up front.
+**The idea in one line:** homes anywhere in India to rent or buy, straight from the owner,
+shown only after the owner says yes, asked every week if they are still available, with the full cost up
+front. A website first; a phone app can come later from the same server.
 
 **How a home gets on To-Let:**
 
@@ -91,7 +92,32 @@ A To-Let board on a gate
     it, and every change is recorded with who and when)
 ```
 
-**What is new in this version:**
+**New in this version (Session 029, D-68 and D-69, the founder's points):**
+
+- **Any place in India:** type a city, an area or a pincode anywhere in India (about 24,000 places from
+  OpenStreetMap, plus 2,142 detailed areas of Bengaluru with their PIN codes). A place with homes shows
+  them, nearest first, and each card says how far; a place with none says "No homes in Mumbai yet" and
+  offers "Tell me when one comes". Old names work too (Bombay, Madras, Gurgaon). **Near me** works
+  anywhere. Popular cities sit beside the search, like the big property websites. The demo has homes in
+  Bengaluru, Mysuru, Pune and Hyderabad; search Mumbai or a pincode like 400053 to see the "none yet"
+  page.
+- **Post a home anywhere in India:** "I am at the home" shows the area found from the phone, or type
+  the city, area or pincode; the home's pincode (optional) makes pincode searches find it; the house
+  number is optional and only our team sees it. Before Send, **a full report
+  with Change** on every answer. Send answers at once: the video and the photos are made in the
+  background and the page looks every 3 seconds, so a home with nothing odd is **live in seconds**, and
+  the owner gets "your home is live" on WhatsApp (needs Meta's approval of the message).
+- **Buy and sell:** flats, houses, villas and plots for sale, prices in lakh and crore.
+- **Chat:** a home's "Chat on WhatsApp", then three questions already typed (is it still free, the rent,
+  a visit); **Chats** in the top bar lists the owners you asked.
+- **Views with an eye** on every home and on the owner's page (one visit a day per person; robots and
+  link previews do not count). **Premium:** a home shown first, always marked Featured; the owner asks
+  on WhatsApp and staff switch it on after the payment (Listings → "Premium").
+- **Day or night:** the sun/moon button in the top bar. **No more Kannada flash:** browsers no longer
+  translate our pages by themselves; our own English/Kannada switch works in one tap. The top bar lost
+  "Around HSR Layout"; the page's foot is one quiet line.
+
+**Earlier in December:**
 
 - **A calm night look on every screen** people use: night blue, glass cards, round buttons, far fewer
   words, and the same patterns as the apps everyone already knows (homes as reels like Instagram, the
@@ -111,7 +137,12 @@ A To-Let board on a gate
 - **A tidy demo**: homes posted during the tour come down after 12 hours, so the feed never fills with
   copies of the sample home.
 
-**Where things are in the code:** the look in `backend/apps/seeker/static/seeker/theme.css`, the guide in
+**Where things are in the code:** the places in `backend/apps/geo/areas.py`,
+`backend/apps/geo/data/bengaluru-areas.json` and `backend/apps/geo/data/india/<state>.json` (made by
+`scripts/fetch_osm_areas.py` and `scripts/fetch_osm_india.py`, loaded by `manage.py load_areas`, which
+every start runs once per new file); the search in `backend/apps/geo/geocoding.py`; the place box in
+`backend/apps/seeker/templates/seeker/parts/where.html` + `static/seeker/area-pick.js`; views in
+`backend/apps/seeker/seen.py`; Premium in `Listing.featured_until`; the look in `backend/apps/seeker/static/seeker/theme.css`, the guide in
 `backend/apps/seeker/templates/seeker/parts/buddy.html`, the tour in `backend/apps/demo/`, Post a home
 in `backend/apps/posting/` (the amounts to tap: `hints.py`; the slides: `static/posting/post.js`), the
 reels in `backend/apps/seeker/` (`watch.html`, `reels.js`).

@@ -1,0 +1,27 @@
+{% extends "seeker/base.html" %}
+{% block title %}{{ title }} · To-Let{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block screen_id %}F2-chats{% endblock %}
+{% block content %}
+  <h1 class="title">{{ title }}</h1>
+  <p class="p muted">{{ lead }}</p>
+  {# Chats (D-68): the owners this person asked for. A row opens the questions to ask on WhatsApp. #}
+  <ul class="chat-list">
+    {% for r in rows %}
+    <li class="chat-row" id="h-{{ r.public_id }}">
+      <span class="chat-pic">{{ icons.chat }}</span>
+      <div class="chat-words">
+        <a class="sec-title card-link" href="/homes/{{ r.public_id }}/">{{ r.title }}</a>
+        <span class="muted">{{ r.price }} · {{ r.seen }}</span>
+      </div>
+      {% if r.href %}<a class="btn chat-open" href="{{ r.href }}">{{ icons.chats }}<span>{{ open_words }}</span></a>{% else %}<span class="muted chat-gone">{{ gone_words }}</span>{% endif %}
+    </li>
+    {% empty %}
+    <li class="chat-empty"><p class="p">{{ none }}</p></li>
+    {% endfor %}
+  </ul>
+{% endblock %}
+{% block bottom %}
+  <a class="btn btn-primary" href="/find/" data-main>{{ icons.search }}<span>{{ find_words }}</span></a>
+{% endblock %}
+{% block tabs %}{% include "seeker/parts/tabs.html" with tab="me" %}{% endblock %}

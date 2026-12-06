@@ -159,9 +159,10 @@ def test_three_homes_are_posted_on_the_website_through_the_real_steps(settings, 
     assert neighbour.waiting_for_owner
     assert neighbour.code
     assert tenant.owner_answer == "yes"
-    # The owner's phone: the tenant's owner said yes (and was thanked); the neighbour's waits.
+    # The owner's phone: the tenant's owner said yes (and was thanked); the neighbour's waits;
+    # the owner who posted their own home hears it is live (poster_live, D-68).
     chats = Client().get("/demo/phone/").content.decode()
-    assert chats.count('class="chat-row"') == 2
+    assert chats.count('class="chat-row"') == 3
     chat = Client().get(f"/demo/phone/?home={neighbour.listing.public_id}").content.decode()
     assert f'value="YES {neighbour.code}"' in chat
     # A waiting demo post never times out in a running demo.

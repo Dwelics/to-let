@@ -35,6 +35,7 @@ from __future__ import annotations
 import io
 import json
 import math
+import os
 import queue
 import secrets
 import struct
@@ -311,6 +312,12 @@ class Server:
             self.process.kill()
             code = -1
         tail = [line for line in self.log if line.strip()]
+        if os.environ.get("E2E_SERVER_LOG"):  # E2E_SERVER_LOG=1: the server's errors, in full
+            errors = [i for i, line in enumerate(tail) if "Error" in line or "Traceback" in line]
+            for i in errors[:3]:
+                print("  server error:")
+                for line in tail[max(0, i - 2) : i + 40]:
+                    print("    " + line)
         if code:
             print("  server log (last 60 lines):")
             for line in tail[-60:]:
