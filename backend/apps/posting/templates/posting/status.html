@@ -1,7 +1,7 @@
 {% extends "seeker/base.html" %}
 {% load static %}
 {% block title %}{{ title }} · To-Let{% endblock %}
-{% block head %}<meta name="robots" content="noindex">{% if refresh %}<meta http-equiv="refresh" content="20">{% endif %}<link rel="stylesheet" href="{% static 'posting/post.css' %}">{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% if refresh %}<meta http-equiv="refresh" content="{{ refresh_seconds }}">{% endif %}<link rel="stylesheet" href="{% static 'posting/post.css' %}">{% endblock %}
 {% block screen_class %} post-page{% endblock %}
 {% block screen_id %}P1-05{% endblock %}
 {% block topstart %}{% include "seeker/parts/back.html" with href=mine_href words=mine_words %}{% endblock %}
@@ -23,7 +23,12 @@
     {% if demo_phone %}<a class="btn" href="/demo/phone/?home={{ post.listing.public_id }}" data-demo-phone>{{ icons.smartphone }}<span>{{ demo_phone_words }}</span></a>{% endif %}
   </section>
   {% endif %}
-  {% if home_href %}<a class="btn btn-primary" href="{{ home_href }}" data-see-home>{{ icons.visibility }}<span>{{ home_words }}</span></a>{% endif %}
+  {% if home_href %}
+  {# Shown (D-68): how many people saw it so far, and Premium for more. #}
+  <div class="seen-box"><span class="seen-big">{{ icons.visibility }}<span>{% if views %}{{ views }}{% else %}{{ views_none }}{% endif %}</span></span>{% if featured %}<span class="tag featured">{{ icons.workspace_premium }}<span>{{ featured }}</span></span>{% endif %}</div>
+  <a class="btn btn-primary" href="{{ home_href }}" data-see-home>{{ icons.visibility }}<span>{{ home_words }}</span></a>
+  {% if premium_href %}<a class="btn premium-btn" href="{{ premium_href }}" data-premium>{{ icons.workspace_premium }}<span>{{ premium_words }}</span></a>{% endif %}
+  {% endif %}
   {% if refresh %}<p class="muted small">{{ icons.refresh }} {{ refresh_words }}</p>{% endif %}
 {% endblock %}
 {% block footer %}{% endblock %}

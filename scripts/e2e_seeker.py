@@ -83,7 +83,10 @@ SCREEN_NAMES = {
     "F2-04-help": "A caretaker; the owner allowed no number and no photos: the main button is Help",
     "F2-gone": "A home not shown now (or a made-up address): the same page, 404",
     "help": "Help opens over the page (no script): our hours (our number when it is set)",
-    "F2-01": "Search, the start: rent or lease, how big, up to how much; one button",
+    "F2-01": (
+        "Search, the start: where (area, PIN code, near me), rent, lease or sale, how big, "
+        "up to how much; one button"
+    ),
     "F2-01-more": "More choices: deposit up to (rent only), who will live there",
     "F2-02": "The results: the facts that decide on every card, the newest answer first",
     "F2-03": "The map: a circle with a count for each cell, never a pin; a list of areas",

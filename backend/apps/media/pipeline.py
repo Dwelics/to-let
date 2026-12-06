@@ -42,6 +42,7 @@ from apps.media.models import (
     content_types_for,
     max_bytes_for,
 )
+from apps.media.signals import media_ready
 from apps.privacy.models import ConsentPurpose, ConsentRecord
 
 logger = logging.getLogger(__name__)
@@ -201,7 +202,15 @@ def finish_upload(media: ListingMedia, *, by: User | None) -> ListingMedia:
         # A photo takes well under a second; a 2-minute voice note about one (1.2 s measured in
         # our image, Session 012), and the reviewer can listen at once.
         return process(locked)
+    # A clip gets its own background job now (ffmpeg takes seconds): ready in seconds (D-68).
+    transaction.on_commit(lambda: _queue_process(locked.pk))
     return locked
+
+
+def _queue_process(media_id: int) -> None:
+    from apps.media import tasks  # the jobs module imports this one
+
+    tasks.queue_process(media_id)
 
 
 # --- Processing ---------------------------------------------------------------------------------
@@ -235,6 +244,7 @@ def _work_on(claimed: ListingMedia) -> None:
         _release_after_error(claimed)
     else:
         _finish(claimed, status=MediaStatus.READY, failure_code="", **_ready_fields(results))
+        media_ready.send(sender=ListingMedia, media=claimed)
 
 
 def _ready_fields(results: _Results) -> dict:

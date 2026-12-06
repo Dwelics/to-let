@@ -9,41 +9,8 @@
     return input ? input.value : "";
   };
 
-  // --- The basics page: "I'm at the home: use my place" --------------------------------------
-  const place = document.querySelector("[data-place]");
-  if (place && "geolocation" in navigator) {
-    const button = place.querySelector("[data-use-phone]");
-    const lat = place.querySelector("[data-lat]");
-    const lng = place.querySelector("[data-lng]");
-    const status = place.querySelector("[data-place-status]");
-    const area = place.querySelector("[data-area]");
-    button.hidden = false;
-    button.addEventListener("click", () => {
-      button.disabled = true;
-      navigator.geolocation.getCurrentPosition(
-        (where) => {
-          lat.value = where.coords.latitude.toFixed(6);
-          lng.value = where.coords.longitude.toFixed(6);
-          status.textContent = "✓ " + place.dataset.found;
-          status.classList.add("ok");
-          button.classList.add("done");
-          button.disabled = false;
-        },
-        () => {
-          status.textContent = place.dataset.denied;
-          status.classList.remove("ok");
-          button.disabled = false;
-          if (area) area.focus();
-        },
-        { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 },
-      );
-    });
-    if (area) {
-      area.addEventListener("change", () => {
-        if (area.value) { lat.value = ""; lng.value = ""; status.textContent = ""; }
-      });
-    }
-  }
+  // The basics page's place ("I am at the home", or an area or a PIN code typed and picked from
+  // the list) is static/seeker/area-pick.js, shared with Find a home (D-68).
 
   // --- The basics as slides (D-67): one question a screen, the guide says a word on each -------
   const form = document.querySelector("form[data-slides]");
@@ -64,6 +31,14 @@
     const amountChips = form.querySelector("[data-amount-chips]");
     const depositChips = form.querySelector("[data-deposit-chips]");
     const usual = form.querySelector("[data-usual]");
+    // A plot has no rooms (D-68): "Plot / land" answers the size too.
+    form.addEventListener("change", (e) => {
+      if (e.target.name !== "home_type") return;
+      const none = form.querySelector("#bhk-none");
+      if (!none) return;
+      if (e.target.value === "plot") none.checked = true;
+      else if (none.checked) none.checked = false;
+    });
     if (!all.length || !main) return;
 
     const grouped = (n) => new Intl.NumberFormat("en-IN").format(n); // Indian grouping (standard §8.2)
@@ -74,8 +49,12 @@
       return input ? input.value : "";
     };
     const lease = () => picked("listing_type") === "lease";
+    const sale = () => picked("listing_type") === "sale"; // D-68
+    const tidy = (x) => String(x).replace(/\.0+$/, "").replace(/(\.\d*?)0+$/, "$1");
     const showAmount = (n) =>
-      lease() && n >= 100000 ? words(money.lakh, { n: String(Math.round(n / 10000) / 10).replace(/\.0$/, "") }) : words(money.money, { amount: grouped(n) });
+      sale() && n >= 10000000 ? words(money.crore, { n: tidy((n / 10000000).toFixed(2)) })
+        : (lease() || sale()) && n >= 100000 ? words(money.lakh, { n: tidy((n / 100000).toFixed(1)) })
+        : words(money.money, { amount: grouped(n) });
 
     // The amounts to tap: the usual ones for this size here; the deposit as months of the rent.
     function chip(text, value, input, onPick, sub) {
@@ -102,7 +81,7 @@
       return b;
     }
     function amountsFor() {
-      const kind = hints[lease() ? "lease" : "rent"] || {};
+      const kind = hints[sale() ? "sale" : lease() ? "lease" : "rent"] || {};
       const area = (form.querySelector("[data-area]") || {}).value || "";
       const bhk = picked("bhk");
       return ((kind[area] || {})[bhk] || (kind[""] || {})[bhk] || []);
@@ -116,7 +95,7 @@
       if (!depositChips) return;
       const rent = digits(amount);
       depositChips.replaceChildren(
-        ...(rent && !lease() ? hints.months || [] : []).map((m) =>
+        ...(rent && !lease() && !sale() ? hints.months || [] : []).map((m) =>
           chip(words(money.money, { amount: grouped(rent * m) }), rent * m, deposit, () => later(next), words(money.months, { n: m })),
         ),
       );
@@ -131,16 +110,20 @@
     form.addEventListener("change", (e) => {
       if (["bhk", "listing_type", "area"].includes(e.target.name)) { drawAmounts(); drawDeposits(); }
     });
+    form.addEventListener("area-change", () => { drawAmounts(); drawDeposits(); });
 
-    // One slide at a time.
-    let at = Math.max(0, all.findIndex((s) => s.querySelector(".has-error")));
+    // One slide at a time: the first with a problem, else the one the review asked to change.
+    const wrong = all.findIndex((s) => s.querySelector(".has-error"));
+    let at = wrong >= 0 ? wrong : Math.max(0, Math.min(all.length - 1, Number(form.dataset.start) || 0));
     let timer = 0;
     const later = (step) => { clearTimeout(timer); timer = setTimeout(step, 420); };
     const done = (slide) =>
       Array.from(slide.querySelectorAll("[data-need]")).every((q) => {
         const input = q.querySelector("input[type=radio]:checked, input[type=text]");
         return input && (input.type === "radio" || digits(input) > 0);
-      }) && (slide.dataset.slide !== "place" || Boolean((form.querySelector("[data-area]") || {}).value || (form.querySelector("[data-lat]") || {}).value));
+      }) && (slide.dataset.slide !== "place" || Boolean((form.querySelector("[data-area]") || {}).value || (form.querySelector("[data-lat]") || {}).value
+        // Typed and not picked (the list did not come, a weak network): the server reads the words.
+        || ((form.querySelector("[data-where-input]") || {}).value || "").trim().length >= 3));
 
     function show(i, from) {
       at = Math.max(0, Math.min(all.length - 1, i));

@@ -166,12 +166,12 @@ def test_only_the_channels_the_owner_allowed_get_a_button():
     assert all(len(main_buttons(body)) == 1 for body in pages.values())  # SC-1
     assert "Need help?" in main_buttons(pages["nothing"])[0]
     assert "Call owner" not in pages["nothing"]
-    assert "WhatsApp message" not in pages["nothing"]
+    assert "Chat on WhatsApp" not in pages["nothing"]
     assert "Call owner" in main_buttons(pages["call"])[0]
-    assert "WhatsApp message" not in pages["call"]
-    assert "WhatsApp message" in main_buttons(pages["whatsapp"])[0]
+    assert "Chat on WhatsApp" not in pages["call"]
+    assert "Chat on WhatsApp" in main_buttons(pages["whatsapp"])[0]
     assert "Call owner" in main_buttons(pages["both"])[0]
-    assert "WhatsApp message" in pages["both"]
+    assert "Chat on WhatsApp" in pages["both"]
 
 
 def test_a_withdrawn_consent_takes_its_button_away():
@@ -440,7 +440,7 @@ def test_the_language_switch_is_remembered():
     assert switched.cookies["lang"].value == "kn"
     assert switched.cookies["lang"]["httponly"]
     for response in (switched, later):
-        assert '<html lang="kn">' in text(response)
+        assert '<html lang="kn" translate="no"' in text(response)
         assert "ತಿಂಗಳಿಗೆ ₹22,000" in text(response)
         assert f'href="/homes/{listing.public_id}/?lang=en"' in text(response)
 
@@ -451,8 +451,8 @@ def test_the_browsers_language_is_used_when_nothing_was_chosen():
     kannada = page(listing, HTTP_ACCEPT_LANGUAGE="kn-IN,kn;q=0.9,en;q=0.8")
     english = page(listing, HTTP_ACCEPT_LANGUAGE="hi-IN,hi;q=0.9")
 
-    assert '<html lang="kn">' in text(kannada)
-    assert '<html lang="en">' in text(english)
+    assert '<html lang="kn" translate="no"' in text(kannada)
+    assert '<html lang="en" translate="no"' in text(english)
     assert "lang" not in kannada.cookies  # remembered only when chosen
 
 

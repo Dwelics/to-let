@@ -1,0 +1,46 @@
+{
+ "name": "india-sikkim",
+ "state": "Sikkim",
+ "attribution": "© OpenStreetMap contributors",
+ "license": "ODbL-1.0",
+ "license_url": "https://opendatacommons.org/licenses/odbl/1-0/",
+ "copyright_url": "https://www.openstreetmap.org/copyright",
+ "source": {
+  "api": "Overpass API",
+  "osm_base": "2026-12-06T03:10:47Z",
+  "script": "scripts/fetch_osm_india.py"
+ },
+ "columns": [
+  "slug",
+  "name",
+  "name_kn",
+  "kind",
+  "pincode",
+  "district",
+  "lon",
+  "lat",
+  "osm",
+  "state",
+  "aliases"
+ ],
+ "areas": [
+["gangtok-sikkim","Gangtok","ಗಂಗ್ಟೋಕ್","city","737101","",88.612267,27.329046,"n342097621","Sikkim",[]],
+["gyalshing-sikkim","Gyalshing","","town","737111","",88.2573,27.29004,"n342104453","Sikkim",["Gayzing"]],
+["jorethang-sikkim","Jorethang","","town","737121","",88.282535,27.131523,"n1477920201","Sikkim",[]],
+["kupup-camp-sikkim","Kupup camp","","neighbourhood","","",88.840384,27.343538,"n342098676","Sikkim",[]],
+["lachen-sikkim","Lachen","","town","737120","",88.549501,27.730614,"n342098800","Sikkim",[]],
+["lachung-sikkim","Lachung","","town","737120","",88.742588,27.68971,"n1328010317","Sikkim",["Lachoong"]],
+["majitar-sikkim","Majitar","","suburb","737121","",88.503013,27.184802,"n3689799083","Sikkim",[]],
+["mangan-sikkim","Mangan","","town","737116","",88.535533,27.501148,"n245760084","Sikkim",[]],
+["melli-bazaar-sikkim","Melli Bazaar","","suburb","737128","",88.457711,27.090148,"n1477987342","Sikkim",["Melli;Bazar"]],
+["namchi-sikkim","Namchi","","town","737126","",88.365198,27.166126,"n245756401","Sikkim",[]],
+["pakyong-sikkim","Pakyong","","town","737106","",88.598499,27.243611,"n342098314","Sikkim",[]],
+["rangit-nagar-sikkim","Rangit Nagar","","suburb","737111","",88.284011,27.281816,"n1478035320","Sikkim",[]],
+["rangpo-sikkim","Rangpo","","town","737132","",88.53034,27.174436,"n245756235","Sikkim",[]],
+["ranipool-sikkim","Ranipool","","suburb","737135","",88.58963,27.29416,"n342098668","Sikkim",[]],
+["ravangla-sikkim","Ravangla","","town","737139","",88.364472,27.305127,"n342098351","Sikkim",["Rabongla"]],
+["rhenock-sikkim","Rhenock","","town","737133","",88.644336,27.174665,"n6534229637","Sikkim",["Rinak"]],
+["rongli-sikkim","Rongli","","town","737131","",88.70087,27.20352,"n342098659","Sikkim",[]],
+["singtam-sikkim","Singtam","","town","737134","",88.497084,27.231997,"n342098339","Sikkim",[]]
+ ]
+}

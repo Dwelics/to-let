@@ -1,0 +1,51 @@
+{
+ "name": "india-mizoram",
+ "state": "Mizoram",
+ "attribution": "© OpenStreetMap contributors",
+ "license": "ODbL-1.0",
+ "license_url": "https://opendatacommons.org/licenses/odbl/1-0/",
+ "copyright_url": "https://www.openstreetmap.org/copyright",
+ "source": {
+  "api": "Overpass API",
+  "osm_base": "2026-12-06T03:10:47Z",
+  "script": "scripts/fetch_osm_india.py"
+ },
+ "columns": [
+  "slug",
+  "name",
+  "name_kn",
+  "kind",
+  "pincode",
+  "district",
+  "lon",
+  "lat",
+  "osm",
+  "state",
+  "aliases"
+ ],
+ "areas": [
+["aizawl-mizoram","Aizawl","ಐಜ್ವಾಲ್","city","796190","",92.717995,23.727763,"n245716231","Mizoram",[]],
+["bairabi-mizoram","Bairabi","","town","796081","",92.535431,24.183051,"n856728463","Mizoram",["Bhairabii"]],
+["borapansury-i-mizoram","Borapansury I","","neighbourhood","","",92.52405,22.710442,"n9917854759","Mizoram",[]],
+["borapansury-ii-mizoram","Borapansury II","","neighbourhood","","",92.519219,22.701736,"n9917849181","Mizoram",[]],
+["champhai-mizoram","Champhai","","town","796321","",93.319888,23.478718,"n245714304","Mizoram",[]],
+["hnahthial-mizoram","Hnahthial","","town","796571","",92.928538,22.966568,"n6827118489","Mizoram",[]],
+["kamalanagar-mizoram","Kamalanagar","","town","796770","",92.641869,22.618943,"n9917849179","Mizoram",[]],
+["khawbung-mizoram","Khawbung","","town","796320","",93.220131,23.171709,"n6826316787","Mizoram",[]],
+["khawzawl-mizoram","Khawzawl","","town","796310","",93.186164,23.521654,"n2917220463","Mizoram",[]],
+["kolasib-mizoram","Kolasib","","town","796081","",92.677349,24.226466,"n2491833516","Mizoram",[]],
+["lawngtlai-mizoram","Lawngtlai","","town","796891","",92.898086,22.528037,"n245705252","Mizoram",[]],
+["lengpui-mizoram","Lengpui","","town","796421","",92.628772,23.831415,"n245716313","Mizoram",[]],
+["longpuighat-mizoram","Longpuighat","","town","","",92.638542,22.361327,"n12872853039","Mizoram",[]],
+["lunglei-mizoram","Lunglei","","town","796701","",92.747039,22.893169,"n245710288","Mizoram",[]],
+["mamit-mizoram","Mamit","","town","796441","",92.493582,23.916009,"n2462046982","Mizoram",[]],
+["sairang-mizoram","Sairang","","town","796410","",92.652259,23.810344,"n2017884064","Mizoram",[]],
+["serchhip-mizoram","Serchhip","","town","796181","",92.857116,23.309543,"n2454682914","Mizoram",[]],
+["siaha-mizoram","Siaha","","town","796901","",92.981211,22.489957,"n830186299","Mizoram",[]],
+["thenzawl-mizoram","Thenzawl","","town","796186","",92.775339,23.281292,"n245712879","Mizoram",[]],
+["tlangnuam-mizoram","Tlangnuam","","suburb","796005","",92.716906,23.708077,"n7162182742","Mizoram",[]],
+["tuipang-mizoram","Tuipang","","town","796901","",93.026229,22.315937,"n1795712259","Mizoram",[]],
+["vairengte-mizoram","Vairengte","","town","796101","",92.760487,24.495662,"n5232413103","Mizoram",[]],
+["zokhawthar-mizoram","Zokhawthar","","town","796321","",93.383898,23.36595,"n2135982229","Mizoram",[]]
+ ]
+}

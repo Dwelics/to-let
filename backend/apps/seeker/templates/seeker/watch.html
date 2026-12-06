@@ -1,7 +1,8 @@
 {% load static %}<!doctype html>
-<html lang="{{ lang }}">
+<html lang="{{ lang }}" translate="no">
 <head>
 <meta charset="utf-8">
+<meta name="google" content="notranslate">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#05070e">
 <meta name="referrer" content="same-origin">
@@ -22,7 +23,7 @@
 </header>
 <main class="feed" data-feed aria-label="{{ title }}">
 {% for r in reels %}
-  <section class="reel" id="h-{{ r.public_id }}" data-reel aria-label="{{ r.label }}">
+  <section class="reel" id="h-{{ r.public_id }}" data-reel data-seen="{% url 'seeker-seen' r.public_id %}" aria-label="{{ r.label }}">
     {% if r.video %}
     <video class="media" data-media src="{{ r.video.src }}" poster="{{ r.video.poster }}" controls controlslist="nodownload noremoteplayback" disableremoteplayback disablepictureinpicture muted loop playsinline preload="none" data-mb="{{ r.video.mb }}"></video>
     {% elif r.slides %}
@@ -43,7 +44,7 @@
       {% if r.video %}<button class="rail-btn" type="button" data-sound aria-pressed="false" hidden><span class="dot">{{ icons.sound }}</span><span>{{ sound }}</span></button>{% endif %}
     </nav>
     <div class="info">
-      <div class="tags">{% if r.demo %}<span class="tag demo">{{ demo_tag }}</span>{% endif %}<span class="tag">{{ r.lister }}</span></div>
+      <div class="tags">{% if r.featured %}<span class="tag featured">{{ icons.premium }}<span>{{ featured_tag }}</span></span>{% endif %}{% if r.demo %}<span class="tag demo">{{ demo_tag }}</span>{% endif %}<span class="tag">{{ r.lister }}</span>{% if r.views %}<span class="tag seen">{{ icons.eye }}<span>{{ r.views }}</span></span>{% endif %}</div>
       <a class="price" href="{{ r.href }}">{{ r.price.0 }}<b>{{ r.price.1 }}</b>{{ r.price.2 }}</a>
       {% if r.price_more %}<p class="facts">{{ r.price_more }}</p>{% endif %}
       <p class="facts">{{ r.facts }}</p>

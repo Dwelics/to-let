@@ -14,12 +14,12 @@ from dataclasses import dataclass, field
 
 from django.utils import timezone
 
-from apps.core.money import group
 from apps.core.words import t
 from apps.listings.models import Listing
 from apps.media import rules
 from apps.media.models import ListingMedia, MediaKind
 from apps.seeker import page as home_words
+from apps.seeker import seen
 from apps.seeker.page import public_link
 
 PER_PAGE = 8
@@ -47,6 +47,8 @@ class Reel:
     video: dict | None = None  # {"src", "poster", "mb"}
     slides: list[str] = field(default_factory=list)
     poster: str | None = None
+    views: str = ""  # "120 views" (D-68), or "" before anyone saw it
+    featured: bool = False  # Premium: marked Featured (D-68)
 
 
 def _media(listings: list[Listing]) -> dict[int, tuple[ListingMedia | None, list[ListingMedia]]]:
@@ -76,6 +78,7 @@ def reels(
     now = now or timezone.now()
     media = _media(listings)
     yeses = home_words.channels_of(listings)
+    counts = seen.views_of(listing.pk for listing in listings)
     found = []
     for listing in listings:
         home = listing.home
@@ -92,7 +95,7 @@ def reels(
         facts.append(home_words.area_name(home.locality))
         href = f"/homes/{listing.public_id}/"
         title = home_words.share_title(listing, lang)
-        move_in = t("listing.move_in", lang, amount=group(listing.upfront_cost().known_total))
+        move_in = home_words.move_in_line(listing, lang)
         slides = [link for m in photos[:SLIDES] if (link := public_link(m, "display"))]
         reel = Reel(
             public_id=listing.public_id,
@@ -113,6 +116,8 @@ def reels(
             saved=listing.public_id in saved,
             slides=slides,
             poster=slides[0] if slides else None,
+            views=seen.views_words(counts[listing.pk], lang) if counts.get(listing.pk) else "",
+            featured=listing.is_featured(now),
         )
         if clip is not None and (src := public_link(clip, "clip")):
             reel.video = {

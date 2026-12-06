@@ -1,9 +1,11 @@
 {% load static %}<!doctype html>
-<html lang="{{ lang }}">
+{# translate="no": the page is ours in English and Kannada (the switch in the top bar); a browser that translates it by itself shows one language, then the other (D-68). #}
+<html lang="{{ lang }}" translate="no" data-theme="{{ theme }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b1020">
+<meta name="google" content="notranslate">
+<meta name="theme-color" content="{% if theme == 'light' %}#f5f6fb{% else %}#0b1020{% endif %}">
 <meta name="referrer" content="same-origin">
 <title>{% block title %}{% endblock %}</title>
 <link rel="icon" href="{% static 'team/icon-192.png' %}">
@@ -15,19 +17,22 @@
 {# The seeker website (ADR-0009): drawn on the server, no script. The design checks read .screen and its data-* marks (docs/screens/designs/_src/kit.js). One page for every screen (ADR-0009 §2.11): a phone shows .screen as an app screen; from 60rem wide the same parts become a web page (the links in the top bar and the page's foot show only there). #}
 <body>
 {% if demo_mode %}<a class="demo-ribbon" href="/demo/" lang="{{ lang }}" data-demo-ribbon>{{ demo_ribbon.words }} · <span class="go">{{ demo_ribbon.go }}</span></a>{% endif %}
-<div class="screen{% block screen_class %} narrow{% endblock %}" lang="{{ lang }}" data-kind="{% block kind %}app{% endblock %}" data-scroll="1" data-screen="{% block screen_id %}{% endblock %}">
+<div class="screen{% block screen_class %} narrow{% endblock %}" lang="{{ lang }}" data-kind="{% block kind %}app{% endblock %}" data-scroll="1" data-screen="{% block screen_id %}{% endblock %}"{% block screen_attrs %}{% endblock %}>
   <header class="topbar">
     {% block topstart %}<a class="brand" href="/" lang="en"><svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect class="tile" width="32" height="32" rx="8"/><path class="roof" d="M16 6.5 5.5 15h3v9.5h5.25V18h4.5v6.5h5.25V15h3z"/></svg><span class="wordmark">To-Let</span></a>{% endblock %}
     <div class="grow"></div>
     {# On a wide screen only (hidden on a phone, so not one of its targets). #}
     <nav class="topnav" aria-label="To-Let" data-exempt>
       <a class="tb-btn" href="{% url 'seeker-find' %}">{{ icons.search }}<span>{{ nav.find }}</span></a>
-      <a class="tb-btn" href="{% url 'seeker-around' %}">{{ icons.around }}<span>{{ nav.around }}</span></a>
       <a class="tb-btn post-cta" href="/post/">{{ icons.add }}<span>{{ nav.post_wide }}</span></a>
+      <a class="tb-btn" href="{% url 'seeker-chats' %}" data-chats-nav>{{ icons.chats }}<span>{{ nav.chats }}</span></a>
     </nav>
-    <a class="tb-btn" href="{% url 'seeker-saved' %}" data-saved-nav aria-label="{{ nav.saved }}">{{ icons.saved_nav }}<span>{{ nav.saved }}</span></a>
+    {# A phone with the bottom bar shows Saved there; this one is then hidden (not one of its targets). #}
+    <a class="tb-btn" href="{% url 'seeker-saved' %}" data-saved-nav data-exempt aria-label="{{ nav.saved }}">{{ icons.saved_nav }}<span>{{ nav.saved }}</span></a>
     <a class="tb-btn" href="{{ switch_href }}" hreflang="{% if lang == 'en' %}kn{% else %}en{% endif %}" data-lang-switch>{{ icons.translate }}<span>{{ switch_words }}</span></a>
-    <a class="tb-btn" href="#help" data-help>{{ icons.help }}<span>{{ help_words }}</span></a>
+    {# Day or night (D-68): a link like the language switch; the server keeps the choice. #}
+    <a class="tb-btn icon-only" href="{{ theme_switch.href }}" aria-label="{{ theme_switch.words }}" title="{{ theme_switch.words }}" data-theme-switch>{{ theme_switch.icon }}</a>
+    <a class="tb-btn help-btn" href="#help" data-help aria-label="{{ help_words }}">{{ icons.help }}<span>{{ help_words }}</span></a>
   </header>
   <main class="content">{% if followup %}<a class="box info followup" href="{% url 'seeker-called' %}">{{ icons.bell }}<span>{{ followup }}</span></a>{% endif %}{% block content %}{% endblock %}</main>
   {% block footer %}<footer class="bottom">{% block bottom %}{% endblock %}</footer>{% endblock %}
@@ -40,19 +45,10 @@
       <span class="wordmark" lang="en">To-Let</span>
       <p class="muted">{{ nav.about }}</p>
     </div>
-    {# Not a second <nav>: the top bar's is the page's one way around (no two landmarks with one name). #}
-    <div class="foot-links">
-      <a class="btn-link" href="/">{{ icons.play }}<span>{{ nav.watch }}</span></a>
-      <a class="btn-link" href="{% url 'seeker-find' %}">{{ icons.search }}<span>{{ nav.find }}</span></a>
-      <a class="btn-link" href="{% url 'seeker-saved' %}">{{ icons.saved_nav }}<span>{{ nav.saved }}</span></a>
-      <a class="btn-link" href="{% url 'seeker-around' %}">{{ icons.around }}<span>{{ nav.around }}</span></a>
-      <a class="btn-link" href="/post/">{{ icons.add }}<span>{{ nav.post_wide }}</span></a>
-      <a class="btn-link" href="#help">{{ icons.help }}<span>{{ help_words }}</span></a>
-      <a class="btn-link" href="{% url 'seeker-privacy' %}">{{ icons.lock }}<span>{{ nav.privacy }}</span></a>
-      <a class="btn-link" href="{% url 'seeker-terms' %}">{{ icons.info }}<span>{{ nav.terms }}</span></a>
-      <a class="btn-link" href="{% url 'seeker-grievance' %}">{{ icons.support_agent }}<span>{{ nav.grievance }}</span></a>
-    </div>
-    <a class="foot-credit" href="{{ osm_copyright }}" rel="noopener noreferrer">{{ nav.credit }}</a>
+    {# One quiet line (D-68): the top bar is the way around. The law's pages stay one tap away (IT Rules 2021: the complaints officer; DPDP Act: the privacy notice). #}
+    <p class="foot-line">
+      <a href="{% url 'seeker-privacy' %}">{{ nav.privacy }}</a><span aria-hidden="true">·</span><a href="{% url 'seeker-terms' %}">{{ nav.terms }}</a><span aria-hidden="true">·</span><a href="{% url 'seeker-grievance' %}">{{ nav.grievance }}</a><span aria-hidden="true">·</span><a href="{{ osm_copyright }}" rel="noopener noreferrer">{{ nav.credit }}</a>
+    </p>
   </div>
 </footer>
 <div id="help" class="sheet-back help-sheet" role="dialog" aria-modal="true" aria-labelledby="help-title">

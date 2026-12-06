@@ -42,6 +42,7 @@
       {% if page.move_in_more %}<p class="muted">{{ page.move_in_more }}</p>{% endif %}
     </section>
 
+    {% if featured or views %}<div class="seen-row">{% if featured %}<span class="tag featured">{{ icons.premium }}<span>{{ featured }}</span></span>{% endif %}{% if views %}<span class="fact muted seen" data-views>{{ icons.eye }}<span>{{ views }}</span></span>{% endif %}</div>{% endif %}
     <div class="fact">{{ icons.calendar }}<span>{{ page.available }}</span></div>
     <div class="fact">{{ icons.place }}<span>{{ page.place }}</span></div>
     <div class="box trust{% if page.trust_warn %} warn{% endif %}">{% if page.trust_warn %}{{ icons.warn }}{% else %}{{ icons.trust }}{% endif %}<span>{{ page.trust }}</span></div>

@@ -1,0 +1,22 @@
+{# The place box (D-68): an area or a PIN code of Bengaluru, typed and picked from a list (static/seeker/area-pick.js), or the phone's place. Without the script it is a text box and the server reads the words. `where` comes from the view; `mode` = "find" or "post". #}
+<div class="where-pick" data-area-pick data-mode="{{ mode }}" data-lang="{{ lang }}" data-suggest="{% url 'seeker-areas' %}" data-here="{% url 'seeker-area-here' %}" data-finding="{{ where.finding }}" data-denied="{{ where.denied }}" data-near-words="{{ where.near_you }}">
+  {% if mode == "post" %}
+  <button class="btn btn-place" type="button" data-near hidden>{{ icons.my_location }}<span>{{ where.use_phone }}</span></button>
+  <p class="fact place-status{% if where.status_ok %} ok{% endif %}" data-where-status aria-live="polite">{{ where.status }}</p>
+  <label class="q-label small" for="where">{{ where.label }}</label>
+  {% endif %}
+  <div class="where-row">
+    <div class="field where-field">{% if mode == "post" %}{{ icons.place }}{% else %}{{ icons.search }}{% endif %}<input id="where" name="where" type="text" inputmode="search" enterkeyhint="{% if mode == 'post' %}next{% else %}search{% endif %}" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="{{ where.placeholder }}" value="{{ where.text }}" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="where-list" data-where-input></div>
+    {% if mode != "post" %}<button class="btn near-btn" type="button" data-near hidden>{{ icons.near_me }}<span>{{ where.near }}</span></button>{% endif %}
+  </div>
+  <ul class="suggest" id="where-list" role="listbox" aria-label="{{ where.label }}" hidden data-where-list></ul>
+  <input type="hidden" name="area" value="{{ where.area }}" data-where-area data-area>
+  {% if mode == "post" %}
+  <input type="hidden" name="lat" value="{{ where.lat }}" data-lat>
+  <input type="hidden" name="lng" value="{{ where.lng }}" data-lng>
+  {% else %}
+  <input type="hidden" name="pin" value="{{ where.pin }}" data-where-pin>
+  <input type="hidden" name="near" value="{{ where.near_value }}" data-where-near>
+  <p class="muted small where-status" data-where-status aria-live="polite"></p>
+  {% endif %}
+</div>

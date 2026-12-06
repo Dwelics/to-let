@@ -101,6 +101,14 @@ ROUTES: dict[str, str] = {
     "review-app": OPEN,
     "seeker-home": OPEN,  # a home seekers may see (P4-I01); anything else: the same 404 page
     "seeker-find": OPEN,  # search (P4-I02): the questions, plain GET forms
+    # The place box (D-68): Bengaluru's areas (public OpenStreetMap data) while typing, and the
+    # area of a point the person's own phone gave (answered, never kept).
+    "seeker-areas": OPEN,
+    "seeker-area-here": OPEN,
+    # Chats (D-68): the homes whose number this person got; nothing for anyone else.
+    "seeker-chats": OPEN,
+    # The eye (D-68): a reel seen on Watch counts once a day for this browser; a count, no person.
+    "seeker-seen": OPEN,
     "seeker-find-more": OPEN,
     "seeker-results": OPEN,  # only homes seekers may see; no personal data
     "seeker-map": OPEN,  # circles at masked points, never a pin
@@ -126,6 +134,8 @@ ROUTES: dict[str, str] = {
     "post-media-done": POSTER,
     "post-sample": POSTER,  # demo mode only, and then the poster's own
     "post-finish": POSTER,
+    "post-edit": POSTER,  # the review's Change (D-68): the poster's own post, before Send
+    "premium": OPEN,  # what Premium gives (D-68); names a home only to its own poster
     "post-status": POSTER,
     "seeker-contact": SEEKER_CODE,  # F2-06; F2-08 (the number) only to a signed-in seeker
     "seeker-contact-code": SEEKER_CODE,  # F2-07: the code; the only page with a script
@@ -234,6 +244,8 @@ SEEKER_FORM_METHODS = {
     "post-media-done": ["post"],
     "post-sample": ["post"],
     "post-finish": ["get", "post"],
+    "post-edit": ["get", "post"],
+    "seeker-seen": ["post"],
 }
 
 
@@ -566,7 +578,8 @@ def test_our_pages_carry_a_strict_content_security_policy(name):
 def test_seekers_pages_run_no_script_at_all():
     # Drawn on the server (ADR-0009): stricter than the staff pages, nothing may run.
     listing = make_listing_in(PublicationState.PUBLISHED)
-    pages = [url_of(n) for n in ("seeker-home", "seeker-find", "seeker-find-more",
+    # Find a home's start runs one small file of our own for its place box (D-68): checked below.
+    pages = [url_of(n) for n in ("seeker-home", "seeker-find-more",
                                  "seeker-results", "seeker-map", "seeker-around",
                                  "seeker-around-area")]  # fmt: skip
     for url in (*pages, reverse("seeker-home", args=[listing.public_id])):
@@ -594,6 +607,12 @@ def test_only_the_code_page_and_watch_run_a_script_and_only_our_own_file():
     assert rules["script-src"] == ["'self'"]
     assert rules["connect-src"] == ["'self'"]
     assert "'unsafe-inline'" not in watch["Content-Security-Policy"]
+    # The start's place box (D-68): our own file, and our own address only.
+    start = Client().get(url_of("seeker-find"))["Content-Security-Policy"]
+    rules = {part.split()[0]: part.split()[1:] for part in start.split(";") if part.strip()}
+    assert rules["script-src"] == ["'self'"]
+    assert rules["connect-src"] == ["'self'"]
+    assert "'unsafe-inline'" not in start
     for name in routes(SEEKER_CODE):
         if "post" not in methods_of(name) or "get" not in methods_of(name):
             continue

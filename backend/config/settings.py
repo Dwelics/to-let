@@ -268,6 +268,11 @@ WHATSAPP_VERIFY_TOKEN = env_str("WHATSAPP_VERIFY_TOKEN", "")
 # both sides, and WhatsApp itself proves the number (ADR-0011 D-62). Empty = the poster's
 # message shows only the code (demo mode: the demo phone at /demo/phone/ plays the owner).
 WHATSAPP_PUBLIC_NUMBER = env_str("WHATSAPP_PUBLIC_NUMBER", "")
+# Premium (D-68): a home shown first, marked Featured, for PREMIUM_DAYS. The owner asks on our
+# WhatsApp (or the Help number) and staff turn it on in the back office after the payment.
+# PREMIUM_PRICE_RUPEES = 0: the page says "ask us the price".
+PREMIUM_PRICE_RUPEES = env_int("PREMIUM_PRICE_RUPEES", default=0)
+PREMIUM_DAYS = env_int("PREMIUM_DAYS", default=7)
 
 # --- Phone-OTP login (ADR-0003) -------------------------------------------------------
 # NIST SP 800-63B §3.1.3: codes of 6+ random digits, used once, valid at most 10 minutes;

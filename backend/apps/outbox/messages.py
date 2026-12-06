@@ -21,6 +21,7 @@ owner_shared_again owner   whatsapp.shared2.body    bhk, area, code
 owner_shared_thanks owner  whatsapp.shared.thanks   (none)
 owner_shared_checking owner whatsapp.shared.checking (none)
 owner_shared_live  owner   whatsapp.shared.live     bhk, area
+poster_live        owner   whatsapp.live.body       bhk, area, link, premium
 
 - Every message's params also hold `lang`: "en" or "kn", the language of the template to send
   (the owner's or the seeker's own language). It is not a placeholder.
@@ -43,6 +44,8 @@ owner_shared_live  owner   whatsapp.shared.live     bhk, area
   owner_shared_checking when it is not shown yet (a check asks for a person, or the video is
   still being made): never "it is on To-Let now" before it is. When such a home is shown
   later (a reviewer, or the checks once the video is ready), owner_shared_live says so.
+- poster_live (D-68): an owner who posted their own home hears the moment it is shown, with
+  its link, and where to ask for Premium (more people see it).
 - Footer (owner_check, owner_check_again, owner_expired, seeker_alert): whatsapp.footer
   ("Reply STOP to stop these messages"); the webhook stops them when "STOP" comes back.
 - The sender must return the provider's message id (WhatsApp: messages[0].id, "wamid...."): a
@@ -105,6 +108,7 @@ OWNER_SHARED_AGAIN = "owner_shared_again"
 OWNER_SHARED_THANKS = "owner_shared_thanks"  # the yes: shown at once
 OWNER_SHARED_CHECKING = "owner_shared_checking"  # the yes: shown after a check
 OWNER_SHARED_LIVE = "owner_shared_live"  # ... and now it is shown
+POSTER_LIVE = "poster_live"  # an owner's own post is shown (D-68)
 # The messages that ask an owner about a home: a button tapped on them is an answer.
 OWNER_ASKS = (OWNER_CHECK, OWNER_CHECK_AGAIN, OWNER_EXPIRED)
 SHARED_ASKS = (OWNER_SHARED, OWNER_SHARED_AGAIN)
@@ -153,6 +157,7 @@ KINDS: dict[str, MessageKind] = {
     OWNER_SHARED_THANKS: MessageKind("whatsapp.shared.thanks"),
     OWNER_SHARED_CHECKING: MessageKind("whatsapp.shared.checking"),
     OWNER_SHARED_LIVE: MessageKind("whatsapp.shared.live", ("bhk", "area")),
+    POSTER_LIVE: MessageKind("whatsapp.live.body", ("bhk", "area", "link", "premium")),
     SEEKER_ALERT: MessageKind(
         "whatsapp.alert.body",
         ("search", "count", "link", "stop"),

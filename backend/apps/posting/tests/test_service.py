@@ -126,7 +126,7 @@ def test_the_basics_are_checked():
             relation="landlord",
             home_type="castle",
             bhk="9bhk",
-            listing_type="sale",
+            listing_type="auction",  # sale is a choice since D-68
             amount=0,
             deposit=-1,
             furnishing="gold",

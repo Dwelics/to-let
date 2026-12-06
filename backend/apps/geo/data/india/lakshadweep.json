@@ -1,0 +1,32 @@
+{
+ "name": "india-lakshadweep",
+ "state": "Lakshadweep",
+ "attribution": "© OpenStreetMap contributors",
+ "license": "ODbL-1.0",
+ "license_url": "https://opendatacommons.org/licenses/odbl/1-0/",
+ "copyright_url": "https://www.openstreetmap.org/copyright",
+ "source": {
+  "api": "Overpass API",
+  "osm_base": "2026-12-06T03:10:47Z",
+  "script": "scripts/fetch_osm_india.py"
+ },
+ "columns": [
+  "slug",
+  "name",
+  "name_kn",
+  "kind",
+  "pincode",
+  "district",
+  "lon",
+  "lat",
+  "osm",
+  "state",
+  "aliases"
+ ],
+ "areas": [
+["agatti-village-center-lakshadweep","Agatti Village Center","","neighbourhood","","",72.195201,10.865733,"n1601996870","Lakshadweep",[]],
+["andrott-lakshadweep","Andrott","","town","","",73.677063,10.81594,"n7166087633","Lakshadweep",[]],
+["kavaratti-lakshadweep","Kavaratti","","town","","",72.639464,10.56722,"n3995066055","Lakshadweep",[]],
+["minicoy-lakshadweep","Minicoy","","town","","",73.061857,8.289288,"n982044276","Lakshadweep",[]]
+ ]
+}

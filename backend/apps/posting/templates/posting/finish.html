@@ -13,6 +13,13 @@
   {% if missing %}
   <div class="box warn" role="note">{{ icons.warning }}<div class="stack">{% for m in missing %}<span>{{ m.words }}</span>{% endfor %}<a class="btn-link" href="{{ fix_href }}">{{ icons.videocam }}<span>{{ fix_words }}</span></a></div></div>
   {% endif %}
+  {# The last look before Send (D-68): every answer, each with Change. #}
+  <section class="review-card" aria-labelledby="review-title">
+    <h2 class="block-title" id="review-title">{{ review_title }}</h2>
+    <ul class="review-rows">
+      {% for r in review %}<li class="review-row"><span class="review-icon">{{ r.svg }}</span><div class="review-words"><span class="review-label">{{ r.label }}</span><span class="review-value">{{ r.value }}</span></div><a class="btn-link review-change" href="{{ r.href }}">{{ icons.edit }}<span>{{ change_words }}</span></a></li>{% endfor %}
+    </ul>
+  </section>
   <form id="send" class="find post-form" method="post" action="{{ request.get_full_path }}" novalidate>
     {% csrf_token %}
     {% if post.shared %}

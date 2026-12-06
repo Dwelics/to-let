@@ -16,11 +16,12 @@
       <span class="card-count">{{ icons.photos }}<span>{{ card.photo_count }}</span></span>
     </div>
     <div class="card-body">
+      {% if card.featured %}<span class="tag featured">{{ icons.premium }}<span>{{ card.featured }}</span></span>{% endif %}
       <h2 class="fact-big">{{ card.price }}</h2>
       {% if card.deposit %}<p class="p">{{ card.deposit }}</p>{% endif %}
       <p class="p strong">{{ card.move_in }}</p>
       <div class="fact">{{ icons.calendar }}<span>{{ card.available }}</span></div>
-      <div class="fact">{{ icons.place }}<span>{{ card.place }}</span></div>
+      <div class="fact">{{ icons.place }}<span>{{ card.place }}{% if card.away %} · <span class="card-away">{{ card.away }}</span>{% endif %}</span></div>
       <div class="box trust{% if card.trust_warn %} warn{% endif %}">{% if card.trust_warn %}{{ icons.warn }}{% else %}{{ icons.trust }}{% endif %}<span>{{ card.trust }}</span></div>
       <div class="fact">{{ icons.person }}<span>{{ card.lister }}</span></div>
       {% if card.tags %}<div class="tags">{% for tag in card.tags %}<span class="tag">{{ tag.svg }}<span>{{ tag.text }}</span></span>{% endfor %}</div>{% endif %}

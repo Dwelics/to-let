@@ -9,7 +9,9 @@ media pipeline (so they get the same fingerprints, checks and public copies as a
 from __future__ import annotations
 
 import logging
+import os
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from pathlib import Path
 
@@ -24,6 +26,8 @@ logger = logging.getLogger(__name__)
 FRAMES = 6  # [E] photos from one video
 TRIES = 3  # [E] frames tried around each moment; the sharpest is kept
 SPREAD = 0.6  # [E] seconds between the tries
+# [E] frames cut at the same time: a small server has 2-4 cores; each ffmpeg uses one.
+PARALLEL = max(2, min(4, os.cpu_count() or 2))
 
 
 def photos_from_video(post: Post) -> int:
@@ -41,11 +45,16 @@ def photos_from_video(post: Post) -> int:
         with source.open("wb") as file:
             storage.download(clip.variant_key("clip.mp4"), file, max_bytes=rules.MAX_CLIP_BYTES)
         duration = float(clip.duration_seconds)
+        tries = [(n, k, _moment(n, k, duration)) for n in range(FRAMES) for k in range(TRIES)]
+        # The frames are cut side by side (ffmpeg and the sharpness score run outside Python's
+        # lock): about 3 times faster than one after another (D-68).
+        with ThreadPoolExecutor(max_workers=PARALLEL) as pool:
+            scored = list(pool.map(lambda job: _frame(source, Path(folder), *job), tries))
         for n in range(FRAMES):
-            moment = duration * (n + 0.5) / FRAMES
-            best = _sharpest(source, Path(folder), n, moment, duration)
-            if best is None:
+            found = [row for row in scored if row is not None and row[0] == n]
+            if not found:
                 continue
+            best = max(found, key=lambda row: row[1])[2]
             try:
                 _add(post, best)
             except MediaError, MediaRejectedError:
@@ -55,22 +64,23 @@ def photos_from_video(post: Post) -> int:
     return added
 
 
-def _sharpest(source: Path, folder: Path, n: int, moment: float, duration: float) -> bytes | None:
-    best, best_score = None, -1.0
-    for k in range(TRIES):
-        at = min(max(moment + (k - TRIES // 2) * SPREAD, 0.0), max(duration - 0.1, 0.0))
-        frame = folder / f"f{n}-{k}.png"
-        try:
-            video.still_frame(source, frame, at_seconds=at)
-            still = images.open_photo(frame)
-        except MediaRejectedError:
-            continue
-        score = images.analyse(still.image).blur_score
-        if score > best_score:
-            out = BytesIO()
-            still.image.convert("RGB").save(out, "JPEG", quality=88, optimize=True)
-            best, best_score = out.getvalue(), score
-    return best
+def _moment(n: int, k: int, duration: float) -> float:
+    moment = duration * (n + 0.5) / FRAMES
+    return min(max(moment + (k - TRIES // 2) * SPREAD, 0.0), max(duration - 0.1, 0.0))
+
+
+def _frame(source: Path, folder: Path, n: int, k: int, at: float):
+    """(n, sharpness, JPEG bytes) of one frame, or None when ffmpeg can't cut it."""
+    frame = folder / f"f{n}-{k}.png"
+    try:
+        video.still_frame(source, frame, at_seconds=at)
+        still = images.open_photo(frame)
+    except MediaRejectedError:
+        return None
+    score = images.analyse(still.image).blur_score
+    out = BytesIO()
+    still.image.convert("RGB").save(out, "JPEG", quality=88, optimize=True)
+    return n, score, out.getvalue()
 
 
 def _add(post: Post, jpeg: bytes) -> None:

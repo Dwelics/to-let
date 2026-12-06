@@ -127,11 +127,14 @@ def test_wrong_basics_come_back_with_the_reasons(area):
     assert not Post.objects.exists()
 
 
-def test_a_place_outside_our_area_is_said(area):
-    response = signed_in(person()).post("/post/new/?as=owner", {**FORM, "lat": "13.2"})
+def test_a_place_outside_india_is_said(area):
+    # Dubai (D-69: any place in India is fine; farther than 150 km from all of them is not).
+    response = signed_in(person()).post(
+        "/post/new/?as=owner", {**FORM, "lat": "25.2", "lng": "55.27"}
+    )
 
     assert response.status_code == 400
-    assert "This place is outside it." in text(response)
+    assert "We could not find this place in India." in text(response)
 
 
 def test_a_blocked_person_is_told_why_they_cannot_post(area):
@@ -229,6 +232,9 @@ def test_the_owner_sends_and_their_home_is_shown(area):
     sent = client.post(f"/post/{public_id}/finish/", {"show_number": "yes", "weekly": "yes"})
 
     assert (sent.status_code, sent["Location"]) == (303, f"/post/{public_id}/")
+    # The page answered at once; the photos and checks run in a job (D-68): run it here.
+    assert Listing.objects.get(pk=post.listing_id).publication_state == PublicationState.DRAFT
+    service.advance_safely(post)
     assert Listing.objects.get(pk=post.listing_id).publication_state == PublicationState.PUBLISHED
     status = text(client.get(f"/post/{public_id}/"))
     assert 'data-stage="shown"' in status

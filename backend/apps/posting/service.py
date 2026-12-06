@@ -78,6 +78,8 @@ OWNER_ANSWER_WITHIN = timedelta(days=7)  # then a shared home is closed (no stri
 REMIND_AFTER = timedelta(days=2)  # one reminder on WhatsApp
 REWARD_NUMBERS = 3  # extra owner numbers for a shared home that goes live
 MAX_AMOUNT = 10_000_000  # ₹1 crore: anything above is a typing slip
+MAX_SALE_AMOUNT = 1_00_00_00_000  # ₹100 crore: a price for sale above it is a typing slip (D-68)
+MAX_ADDRESS = 300  # the typed address (Home.address keeps up to 300 characters)
 NOTICE = "posting-v1"  # the words the person agreed to on the post pages (copy deck §20)
 
 SHOWN_STATES = (PublicationState.PUBLISHED,)
@@ -152,6 +154,8 @@ class Basics:
     lat: float | None = None  # the phone's place (at the home)
     lng: float | None = None
     area: str = ""  # or the area chosen from the list (its slug)
+    address: str = ""  # house number and street, typed (D-68): encrypted, only staff see it
+    pincode: str = ""  # the home's PIN code, typed (D-69: any place in India); else the area's
 
 
 def check_basics(basics: Basics) -> dict[str, str]:
@@ -165,7 +169,8 @@ def check_basics(basics: Basics) -> dict[str, str]:
         wrong["bhk"] = "choose"
     if basics.listing_type not in ListingType.values:
         wrong["listing_type"] = "choose"
-    if not 0 < basics.amount <= MAX_AMOUNT:
+    biggest = MAX_SALE_AMOUNT if basics.listing_type == ListingType.SALE else MAX_AMOUNT
+    if not 0 < basics.amount <= biggest:
         wrong["amount"] = "amount"
     for name in ("deposit", "maintenance"):
         value = getattr(basics, name)
@@ -179,6 +184,12 @@ def check_basics(basics: Basics) -> dict[str, str]:
         wrong["available_from"] = "date_past"
     if (basics.lat is None or basics.lng is None) and not basics.area:
         wrong["place"] = "place"
+    if len(basics.address) > MAX_ADDRESS:
+        wrong["address"] = "address"
+    if basics.pincode and not (
+        len(basics.pincode) == 6 and basics.pincode.isdigit() and basics.pincode[0] in "12345678"
+    ):
+        wrong["pincode"] = "pincode"
     return wrong
 
 
@@ -190,10 +201,11 @@ def _place(basics: Basics) -> tuple[Point, Locality]:
             raise PostError("out_of_area")
         return point, locality
     locality = Locality.objects.filter(slug=basics.area, is_active=True).first()
-    if locality is None or locality.boundary is None:
+    centre = locality.centre() if locality is not None else None
+    if centre is None:
         raise PostError("out_of_area")
-    # Seekers only ever see the area (ADR-0005); without the phone's place, the area's middle.
-    centre = locality.boundary.point_on_surface
+    # Seekers only ever see the area (ADR-0005); without the phone's place, the area's point
+    # (Bengaluru's areas, D-68) or a point inside its drawn shape.
     return Point(centre.x, centre.y, srid=4326), locality
 
 
@@ -207,9 +219,15 @@ def start(user: User, basics: Basics) -> Post:
         raise PostError(next(iter(wrong.values())))
     point, locality = _place(basics)
     lease = basics.listing_type == ListingType.LEASE
+    sale = basics.listing_type == ListingType.SALE
     with transaction.atomic():
         home = Home.objects.create(
-            locality=locality, location=point, home_type=basics.home_type, bhk=basics.bhk
+            locality=locality,
+            location=point,
+            home_type=basics.home_type,
+            bhk=basics.bhk,
+            address=basics.address.strip() or None,
+            pincode=basics.pincode or locality.pincode,
         )
         lister = _owner_lister(user) if basics.relation == Relation.OWNER else None
         listing = Listing.objects.create(
@@ -219,9 +237,10 @@ def start(user: User, basics: Basics) -> Post:
             source=Source.OWNER_SELF if basics.relation == Relation.OWNER else Source.SHARED,
             created_by=user,
             listing_type=basics.listing_type,
-            rent_amount=None if lease else basics.amount,
+            rent_amount=None if lease or sale else basics.amount,
             lease_amount=basics.amount if lease else None,
-            deposit_amount=None if lease else basics.deposit,
+            sale_amount=basics.amount if sale else None,
+            deposit_amount=None if lease or sale else basics.deposit,
             maintenance_amount=basics.maintenance,
             furnishing=basics.furnishing,
             # None = not said (the database refuses an empty list); each kind once.
@@ -245,6 +264,48 @@ def start(user: User, basics: Basics) -> Post:
         )
     contributor(user)
     return post
+
+
+def update_basics(post: Post, basics: Basics) -> None:
+    """The poster changes the basics before Send (the review on the last step, D-68). After
+    Send the home is checked and shown as it was sent: a change then is a new post."""
+    post.refresh_from_db()  # Send may have happened in another request
+    if post.sent_at is not None:
+        raise PostError("already_sent", status=409)
+    wrong = check_basics(basics)
+    if wrong:
+        raise PostError(next(iter(wrong.values())))
+    point, locality = _place(basics)
+    lease = basics.listing_type == ListingType.LEASE
+    sale = basics.listing_type == ListingType.SALE
+    listing = post.listing
+    home = listing.home
+    with transaction.atomic():
+        home.locality = locality
+        home.location = point
+        home.home_type = basics.home_type
+        home.bhk = basics.bhk
+        home.address = basics.address.strip() or None
+        home.pincode = basics.pincode or locality.pincode
+        home.save()
+        listing.listing_type = basics.listing_type
+        listing.rent_amount = None if lease or sale else basics.amount
+        listing.lease_amount = basics.amount if lease else None
+        listing.sale_amount = basics.amount if sale else None
+        listing.deposit_amount = None if lease or sale else basics.deposit
+        listing.maintenance_amount = basics.maintenance
+        listing.furnishing = basics.furnishing
+        listing.tenant_types = list(dict.fromkeys(basics.tenant_types)) or None
+        listing.available_from = basics.available_from
+        listing.save()
+        post.place_by_phone = basics.lat is not None
+        post.save(update_fields=["place_by_phone"])
+        audit.record(
+            actor=post.poster,
+            action="posting.change",
+            target=listing,
+            changes={"place_by_phone": post.place_by_phone},
+        )
 
 
 def _owner_lister(user: User) -> Lister:
@@ -309,10 +370,17 @@ def what_is_missing(post: Post) -> list[str]:
 
 
 def send(
-    post: Post, *, show_number: bool = True, whatsapp_chat: bool = False, weekly: bool = True
+    post: Post,
+    *,
+    show_number: bool = True,
+    whatsapp_chat: bool = False,
+    weekly: bool = True,
+    advance_now: bool = True,
 ) -> Post:
     """The poster taps Send. The owner: their own permissions, and "it's free" from the app.
-    Shared: the owner gets the question on WhatsApp, with the code (D-62)."""
+    Shared: the owner gets the question on WhatsApp, with the code (D-62). `advance_now=False`
+    leaves the photos and the checks to a background job (the website's Send, D-68: the page
+    answers at once and shows the steps as they happen)."""
     missing = what_is_missing(post)
     if missing:
         raise PostError(f"missing_{missing[0]}", status=409)
@@ -343,8 +411,31 @@ def send(
         _owner_says_free(listing, post.poster, now)
     else:
         ask_owner(post)
-    advance_safely(post)
+    if advance_now:
+        advance_safely(post)
+    else:
+        from apps.posting import tasks  # the jobs module imports this one
+
+        post_id = post.pk
+        transaction.on_commit(lambda: tasks.queue_advance(post_id))
     return post
+
+
+def on_media_ready(sender, *, media, **kwargs) -> None:
+    """media_ready (apps/media/signals.py): a sent post whose video was still being made moves
+    on now, in a job of its own (D-68), not at the next minute."""
+    from apps.posting import tasks  # the jobs module imports this one
+
+    if media.kind != MediaKind.CLIP:
+        return
+    post = Post.objects.filter(
+        listing_id=media.listing_id,
+        sent_at__isnull=False,
+        listing__publication_state=PublicationState.DRAFT,
+    ).first()
+    if post is not None:
+        post_id = post.pk
+        transaction.on_commit(lambda: tasks.queue_advance(post_id))
 
 
 def _unique_code() -> str:
@@ -584,8 +675,28 @@ def on_listing_approved(sender, *, listing: Listing, by: User | None, **kwargs) 
 
 def tell_owner_shown(post: Post) -> bool:
     """A shared home whose owner heard "we check it first" is shown now: tell the owner. (When
-    it was shown at once, the reply to the yes said so already, and nothing more is sent.)"""
+    it was shown at once, the reply to the yes said so already, and nothing more is sent.)
+    An owner's own post: "your home is live", with its link and Premium (D-68)."""
     listing = post.listing
+    if post.relation == Relation.OWNER and listing.lister_id is not None:
+        lister = listing.lister
+        lang = lister.preferred_language or "en"
+        site = messages.site_url()
+        _message, created = enqueue(
+            key=f"{messages.POSTER_LIVE}:{post.pk}",
+            channel=Channel.WHATSAPP,
+            template=messages.POSTER_LIVE,
+            lister=lister,
+            params={
+                "bhk": t(f"choice.bhk.{listing.home.bhk}", lang),
+                "area": listing.home.locality.name,
+                "link": f"{site}/homes/{listing.public_id}/",
+                "premium": f"{site}/premium/?home={listing.public_id}",
+                "lang": lang,
+            },
+            listing=listing,
+        )
+        return created
     told_checking = OutboxMessage.objects.filter(
         listing=listing, template=messages.OWNER_SHARED_CHECKING
     ).exists()

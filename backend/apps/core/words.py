@@ -46,6 +46,17 @@ def money(amount: int, lang: str) -> str:
     return t("fmt.money", lang, amount=group(amount))
 
 
+def big_money(amount: int, lang: str) -> str:
+    """How people say a big price (D-68): "₹85 lakh", "₹1.2 crore"; smaller ones in full."""
+    if amount >= 1_00_00_000:
+        n = f"{amount / 1_00_00_000:.2f}".rstrip("0").rstrip(".")
+        return t("fmt.crore", lang, n=n)
+    if amount >= 1_00_000:
+        n = f"{amount / 1_00_000:.1f}".rstrip("0").rstrip(".")
+        return t("fmt.lakh", lang, n=n)
+    return money(amount, lang)
+
+
 def months(n: int, lang: str) -> str:
     return t("fmt.one_month", lang) if n == 1 else t("fmt.months", lang, n=n)
 

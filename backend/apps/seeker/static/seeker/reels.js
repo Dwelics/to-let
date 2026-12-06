@@ -58,6 +58,23 @@
     if (video && video.preload === "none" && !costly) video.preload = "metadata";
   }
 
+  // The eye (D-68): a reel on screen for 2 s counts as seen, once (the server counts a browser
+  // once a day for a home).
+  const token = () => {
+    const input = feed.querySelector("[name=csrfmiddlewaretoken]");
+    return input ? input.value : "";
+  };
+  let seenTimer = 0;
+  function countSeen(reel) {
+    clearTimeout(seenTimer);
+    if (!reel.dataset.seen || reel.dataset.counted) return;
+    seenTimer = setTimeout(() => {
+      reel.dataset.counted = "1";
+      fetch(reel.dataset.seen, { method: "POST", credentials: "same-origin", headers: { "X-CSRFToken": token() } })
+        .catch(() => {});
+    }, 2000);
+  }
+
   const watcher = new IntersectionObserver((entries) => {
     for (const entry of entries) {
       const reel = entry.target;
@@ -65,6 +82,7 @@
         current = reel;
         play(reel);
         warm(reels[reels.indexOf(reel) + 1]);
+        countSeen(reel);
       } else {
         pause(reel);
       }

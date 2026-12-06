@@ -71,7 +71,8 @@ REQUIRED ones are there (it says exactly which).
    phone number for WhatsApp, and an approved message template for every key in
    `backend/apps/outbox/messages.py` (the owner's weekly "still free?" and its replies, the
    seeker's alert, and Post a home's question to the owner, its reminder, the two replies to the
-   owner's yes and "your home is on To-Let now"; their words are in the copy deck §5, §18 and §20).
+   owner's yes and "your home is on To-Let now", and `poster_live`: an owner's own home is live,
+   with its link and Premium; their words are in the copy deck §5, §18 and §20).
    Put `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_APP_SECRET` and
    `WHATSAPP_TEMPLATES` (JSON, e.g.
    `{"owner_check": {"name": "owner_weekly_check", "language": {"en": "en", "kn": "kn"}}}`).
@@ -80,6 +81,9 @@ REQUIRED ones are there (it says exactly which).
    `PRIVACY_NOTICE_VERSION` (e.g. `2027-01-v1`).
 5. **A grievance officer** (IT Rules 2021) — a name and contact for the help pages.
 6. **The help number** seekers and the team call: `SEEKER_HELP_PHONE`, `TEAM_HELP_PHONE`.
+   `WHATSAPP_PUBLIC_NUMBER` is where owners ask for Premium; `PREMIUM_PRICE_RUPEES` (empty: the
+   page says "ask us the price") and `PREMIUM_DAYS` (7). Staff turn Premium on in the back
+   office (Listings → the action "Premium") after the owner pays.
 7. After a week of working HTTPS, raise `DJANGO_SECURE_HSTS_SECONDS` to `31536000`.
 
 ## 5. Other ways

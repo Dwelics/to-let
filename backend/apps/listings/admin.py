@@ -7,8 +7,10 @@
 - What each role may do: apps/ops/roles.py.
 """
 
+from datetime import timedelta
 from typing import ClassVar
 
+from django.conf import settings
 from django.contrib import admin
 from django.contrib.gis.admin import GISModelAdmin
 from django.urls import reverse
@@ -175,10 +177,34 @@ class ListingAdmin(ListingConsoleMixin, admin.ModelAdmin):
         "updated_at",
     )
     inlines = (ListingMediaInline, AvailabilityEventInline)
+    actions = ("make_premium", "end_premium")
 
     @admin.display(description="Locality", ordering="home__locality__name")
     def locality(self, obj: Listing) -> str:
         return str(obj.home.locality)
+
+    # Premium (D-68): after the owner paid, a home is shown first and marked Featured.
+    @admin.action(description="Premium: show first, marked Featured, for PREMIUM_DAYS days")
+    def make_premium(self, request, queryset) -> None:
+        until = timezone.now() + timedelta(days=settings.PREMIUM_DAYS)
+        for listing in queryset:
+            listing.featured_until = until
+            listing.save(update_fields=["featured_until", "updated_at"])
+            audit.record(
+                actor=request.user,
+                action="listing.premium",
+                target=listing,
+                changes={"featured_until": until.isoformat()},
+            )
+        self.message_user(request, f"{queryset.count()} home(s) Featured until {until:%d %b %Y}.")
+
+    @admin.action(description="Premium: end it now")
+    def end_premium(self, request, queryset) -> None:
+        for listing in queryset.exclude(featured_until__isnull=True):
+            listing.featured_until = None
+            listing.save(update_fields=["featured_until", "updated_at"])
+            audit.record(actor=request.user, action="listing.premium_end", target=listing)
+        self.message_user(request, "Premium ended.")
 
     @admin.display(description="Change history (audit log)")
     def change_history(self, obj: Listing) -> str:

@@ -21,6 +21,7 @@ from django.contrib.gis.measure import D
 from django.db import transaction
 
 from apps.core import audit
+from apps.geo.areas import area_for_point
 from apps.listings.models import Home, Locality
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
@@ -108,13 +109,16 @@ def load_localities(paths: list[Path] | None = None, *, dry_run: bool = False) -
 
 def locality_for_point(point: Point) -> Locality | None:
     """The most specific active locality whose shape holds `point` (a sector before its
-    layout), or None. Uses the GiST index on `Locality.boundary`."""
-    return (
+    layout); else a block, suburb or village within 3 km (Bengaluru's areas are points, D-68);
+    else the nearest place anywhere in India (D-69); else None (outside India). Uses the GiST
+    indexes on `boundary` and `point`."""
+    drawn = (
         Locality.objects.filter(is_active=True, boundary__covers=point)
         .annotate(boundary_area=Area("boundary"))
         .order_by("boundary_area", "pk")
         .first()
     )
+    return drawn or area_for_point(point)
 
 
 def pin_problem(home: Home) -> str | None:

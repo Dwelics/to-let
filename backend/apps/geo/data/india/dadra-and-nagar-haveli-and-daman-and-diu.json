@@ -1,0 +1,35 @@
+{
+ "name": "india-dadra-and-nagar-haveli-and-daman-and-diu",
+ "state": "Dadra and Nagar Haveli and Daman and Diu",
+ "attribution": "© OpenStreetMap contributors",
+ "license": "ODbL-1.0",
+ "license_url": "https://opendatacommons.org/licenses/odbl/1-0/",
+ "copyright_url": "https://www.openstreetmap.org/copyright",
+ "source": {
+  "api": "Overpass API",
+  "osm_base": "2026-12-06T03:10:47Z",
+  "script": "scripts/fetch_osm_india.py"
+ },
+ "columns": [
+  "slug",
+  "name",
+  "name_kn",
+  "kind",
+  "pincode",
+  "district",
+  "lon",
+  "lat",
+  "osm",
+  "state",
+  "aliases"
+ ],
+ "areas": [
+["dadra-dadra-and-nagar-haveli-and-daman-and-diu","Dadra","","town","396193","",72.965201,20.322801,"n2875975265","Dadra and Nagar Haveli and Daman and Diu",[]],
+["daman-dadra-and-nagar-haveli-and-daman-and-diu","Daman","ದಮನ್","city","396210","",72.833173,20.41697,"n3148784714","Dadra and Nagar Haveli and Daman and Diu",[]],
+["dholar-dadra-and-nagar-haveli-and-daman-and-diu","Dholar","","suburb","396220","",72.831596,20.393623,"n2883541118","Dadra and Nagar Haveli and Daman and Diu",[]],
+["diu-dadra-and-nagar-haveli-and-daman-and-diu","Diu","","town","362520","",70.985364,20.713778,"n708952315","Dadra and Nagar Haveli and Daman and Diu",[]],
+["fort-dadra-and-nagar-haveli-and-daman-and-diu","Fort","","suburb","396220","",72.832445,20.407398,"n1519122083","Dadra and Nagar Haveli and Daman and Diu",[]],
+["khadoli-dadra-and-nagar-haveli-and-daman-and-diu","Khadoli","","town","396230","",73.030921,20.163961,"n2638172083","Dadra and Nagar Haveli and Daman and Diu",[]],
+["silvassa-dadra-and-nagar-haveli-and-daman-and-diu","Silvassa","ಸಿಲ್ವಾಸ","city","396230","",73.004579,20.273677,"n245687871","Dadra and Nagar Haveli and Daman and Diu",[]]
+ ]
+}
